@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="root">
+      <UniqueIdentifier>{1A6F3C2E-9B47-4D18-8E2A-6C5D7F0B9A31}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="build">
+      <UniqueIdentifier>{8eab4af5-4525-4539-887c-3de195541f58}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="main">
+      <UniqueIdentifier>{b6c751a7-1761-457d-9a55-ab68668f82fa}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="utils">
+      <UniqueIdentifier>{0650f9d8-e36e-4a95-9ce6-f5c28a480017}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="image">
+      <UniqueIdentifier>{a3f2a550-76fc-4811-82db-7661b3a90a3e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party">
+      <UniqueIdentifier>{3D8C5E1A-7B24-4F93-A6C1-8E0D2B5F7C19}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\miniz">
+      <UniqueIdentifier>{4E9D6F2B-8C35-4A74-B1D8-9F3E6C0A4B27}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Public">
+      <UniqueIdentifier>{46726734-0127-4be8-bd22-f50b64c14439}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="build\stdafx.cpp">
+      <Filter>build</Filter>
+    </ClCompile>
+    <ClCompile Include="main\CallBacks.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="main\ControleeCleanup.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="main\ErrorText.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="main\Injecter.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="main\main.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="main\modifyvideostream.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="main\vars.cpp">
+      <Filter>main</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\CustomhKey.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\FilePath.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\NetWork.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\Protect.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\stringtable.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\System.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\ThreadTimer.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\Tool.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\UIAccess.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\ZipUtils.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="image\picture_util.cpp">
+      <Filter>image</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Public\ShareMemory.cpp">
+      <Filter>Public</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\miniz\ioapi.c">
+      <Filter>third_party\miniz</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\miniz\iowin32.c">
+      <Filter>third_party\miniz</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\miniz\mztools.c">
+      <Filter>third_party\miniz</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\miniz\unzip.c">
+      <Filter>third_party\miniz</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\miniz\zip.c">
+      <Filter>third_party\miniz</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="base_config.h">
+      <Filter>root</Filter>
+    </ClInclude>
+    <ClInclude Include="base_export.h">
+      <Filter>root</Filter>
+    </ClInclude>
+    <ClInclude Include="core.h">
+      <Filter>root</Filter>
+    </ClInclude>
+    <ClInclude Include="Strdef.h">
+      <Filter>root</Filter>
+    </ClInclude>
+    <ClInclude Include="build\build_config.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="build\defines.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="build\stdafx.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="build\winsdk_config.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="main\ControleeCleanup.h">
+      <Filter>main</Filter>
+    </ClInclude>
+    <ClInclude Include="main\custom_util.h">
+      <Filter>main</Filter>
+    </ClInclude>
+    <ClInclude Include="main\ErrorText.h">
+      <Filter>main</Filter>
+    </ClInclude>
+    <ClInclude Include="main\main.h">
+      <Filter>main</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CustomhKey.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\NetWork.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\Protect.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\stringtable.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\System.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\ThreadTimer.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\Tool.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\ZipUtils.h">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="image\picture_util.h">
+      <Filter>image</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Public\ShareMemory.h">
+      <Filter>Public</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\crypt.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\ints.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\ioapi.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\iowin32.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\mztools.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\skipset.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\unzip.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\zconf.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\zip.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\miniz\zlib.h">
+      <Filter>third_party\miniz</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

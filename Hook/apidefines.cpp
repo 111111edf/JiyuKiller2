@@ -1,0 +1,50 @@
+#include "pch.h"
+#include <apidefines.h>
+BitBltFunc OriginalBitBlt;
+SetWindowPosFunc OriginalSetWindowPos;
+CreateWindowExWFunc OriginalCreateWindowExW;
+CreateWindowExAFunc OriginalCreateWindowExA;
+SetWindowLongFunc OriginalSetWindowLongA;
+SetWindowLongFunc OriginalSetWindowLongW;
+SetWindowLongFunc OriginalSetWindowLongPtr;
+MoveWindowFunc OriginalMoveWindow;
+SetCursorPosFunc OriginalSetCursorPos;
+mouse_eventFunc Originalmouse_event;
+SendInputFunc OriginalSendInput;
+CreateProcessWFunc OriginalCreateProcessW;
+CreateToolhelp32SnapshotFunc OriginalCreateToolhelp32Snapshot;
+TerminateProcessFunc OriginalTerminateProcess;
+ExitWindowsExFunc OriginalExitWindowsEx;
+DwmEnableCompositionFunc OriginalDwmEnableComposition;
+SendMessageAFunc OriginalSendMessageA;
+SendMessageWFunc OriginalSendMessageW;
+PostMessageAFunc OriginalPostMessageA;
+PostMessageWFunc OriginalPostMessageW;
+SetForegroundWindowFunc OriginalSetForegroundWindow;
+SetFocusFunc OriginalSetFocus;
+BringWindowToTopFunc OriginalBringWindowToTop;
+WindowFromPointFunc OriginalWindowFromPoint;
+WindowFromPhysicalPointFunc OriginalWindowFromPhysicalPoint;
+GetForegroundWindowFunc OriginalGetForegroundWindow;
+GetCaptureFunc OriginalGetCapture;
+EnumWindowsFunc OriginalEnumWindows;
+EnumChildWindowsFunc OriginalEnumChildWindows;
+GetWindowFunc OriginalGetWindow;
+GetTopWindowFunc OriginalGetTopWindow;
+NtQuerySystemInformationFunc OriginalNtQuerySystemInformation;
+WinExecFunc OriginalWinExec;
+CreateDCWFunc OriginalCreateDCW;
+LoadLibraryWFunc OriginalLoadLibraryW;
+LoadLibraryExWFunc OriginalLoadLibraryExW;
+// 仅极域
+namespace Mythware_only {
+LibTDMasterFunc OriginalTDMaster_LocalInputToRemoteHost;
+LibTDMasterFunc OriginalTDMaster_LockLocalInput;
+LibTDMasterFunc OriginalTDMaster_BeginSimulate;
+sub10020710Func Originalsub10020710;
+
+void* Pattern_wFulScrWindowed_Address;
+
+void* Pattern_callsub10020710_1;
+void* Pattern_callsub10020710_2;
+}

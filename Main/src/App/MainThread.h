@@ -1,0 +1,11 @@
+#pragma once
+#include "Base/thread/thread_manager.h"
+using namespace nbase;
+class MainThread : public FrameworkThread {
+public:
+    MainThread() : FrameworkThread("MainThread") {}
+    virtual ~MainThread() {}
+protected:
+    virtual void Init() override;
+    virtual void Cleanup() override;
+};
