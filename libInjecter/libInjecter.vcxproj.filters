@@ -1,0 +1,693 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="build">
+      <UniqueIdentifier>{48ab0488-6e13-47b1-80ba-483761acdc02}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="RemoteMem">
+      <UniqueIdentifier>{fcb39b81-803d-4407-8adb-3a7161386b0a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="shellcode">
+      <UniqueIdentifier>{881bf291-d839-4b8e-a472-e9bef741f58c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party">
+      <UniqueIdentifier>{d05d54a3-ba60-4f64-a582-d7b5225f501b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\asmjit">
+      <UniqueIdentifier>{209f2171-3cac-4120-a566-0b85d65100f9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\asmjit\x86">
+      <UniqueIdentifier>{c8b9f25a-4b63-4427-9924-f7e93c419207}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\asmjit\core">
+      <UniqueIdentifier>{a772f430-66a9-43d5-966e-b0c12a75a581}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\asmjit\ujit">
+      <UniqueIdentifier>{180d14b7-4df3-4461-823d-be632dfa7010}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\asmjit\axl">
+      <UniqueIdentifier>{661d0f58-dce8-4ed8-8e2a-de792e91eb21}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\asmjit\arm">
+      <UniqueIdentifier>{a3b88881-a103-4f17-98fc-d9f6eb29331c}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="build\stdafx.cpp">
+      <Filter>build</Filter>
+    </ClCompile>
+    <ClCompile Include="RemoteMem\remotememoryIO.cpp">
+      <Filter>RemoteMem</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_inst_api.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_inst_db.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_inst_test.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_operand_test.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_ra_pass.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_assembler.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_builder.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_compiler.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_emit_helper.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_formatter.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\x86\x86_func.cpp">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\arch_traits.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\assembler.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\builder.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\code_holder.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\code_holder_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\code_writer.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\compiler.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\const_pool.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\const_pool_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\cpu_info.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\debug_utils.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\emit_helper.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\emitter.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\emitter_utils.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\environment.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\error.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\error_handler.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\formatter.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\func.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\func_args_context.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\func_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\inst.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\inst_db.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\jit_allocator.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\jit_allocator_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\jit_runtime.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\logger.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\operand_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\pauth.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\ra_local.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\ra_pass.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\ra_stack.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\string.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\string_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\target.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\type.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\virt_mem.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\core\virt_mem_test.cpp">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\ujit\vec_const_table.cpp">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\ujit\uni_compiler_a64.cpp">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\ujit\uni_compiler_x86.cpp">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_bit_set.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_bit_set_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_hash.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_hash_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_list_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_tree_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_vector.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena_vector_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\bit_set_ops_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\commons_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\mem_ops_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\string_index_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\string_utils_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\algorithm_test.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\axl\arena.cpp">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_compiler.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_emit_helper.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_formatter.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_func.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_inst_api.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_inst_db.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_inst_test.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_operand_test.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_ra_pass.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\arm_formatter.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_assembler.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\asmjit\arm\a64_builder.cpp">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClCompile>
+    <ClCompile Include="shellcode\ShellcodeBuilder.cpp">
+      <Filter>shellcode</Filter>
+    </ClCompile>
+    <ClCompile Include="RemoteMem\IAT.cpp" />
+    <ClCompile Include="RemoteMem\Pattern.cpp" />
+    <ClCompile Include="RemoteMem\call.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="build\stdafx.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="build\winsdk_config.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="build\build_config.h">
+      <Filter>build</Filter>
+    </ClInclude>
+    <ClInclude Include="base_config.h" />
+    <ClInclude Include="RemoteMem\remotememoryIO.h">
+      <Filter>RemoteMem</Filter>
+    </ClInclude>
+    <ClInclude Include="libInjecter.h" />
+    <ClInclude Include="shellcode\ShellcodeBuilder.h">
+      <Filter>shellcode</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\asmjit.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\build_scope_begin.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\build_scope_end.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\host.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\a64.h">
+      <Filter>third_party\asmjit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_globals.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_inst_api_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_inst_db.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_inst_db_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_opcode_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_operand.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_ra_pass_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_arch_traits_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_assembler.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_builder.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_compiler.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_emit_helper_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_emitter.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_formatter_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\x86\x86_func_p.h">
+      <Filter>third_party\asmjit\x86</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\arch_commons.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\arch_traits.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\assembler.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\build_defs.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\builder.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\builder_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\code_buffer.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\code_holder.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\code_writer_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\compiler.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\compiler_defs.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\const_pool.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\cpu_info.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\debug_utils.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\emit_helper_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\emitter.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\emitter_utils_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\environment.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\error.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\error_handler.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\fixup.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\formatter.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\formatter_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\func.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\func_args_context_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\globals.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\inst.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\inst_db_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\jit_allocator.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\jit_runtime.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\logger.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\misc_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\operand.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\os_utils.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\os_utils_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\pauth.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\pauth_utils_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_assignment_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_cfg_block_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_cfg_builder_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_constraints_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_defs_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_inst_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_local_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_pass_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_reg_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\ra_stack_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\string.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\target.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\type.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\virt_mem.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\api_build_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\core\api_build_test_p.h">
+      <Filter>third_party\asmjit\core</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit\vec_const_table.h">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit\ujit_base.h">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit\uni_compiler.h">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit\uni_compiler_utils_p.h">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit\uni_condition.h">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\ujit\uni_op.h">
+      <Filter>third_party\asmjit\ujit</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_bit_set_p.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_hash.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_list.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_pool.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_string.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_tree.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\arena_vector.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\bit_set_ops.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\build_integration.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\commons.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\inplace_array.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\inplace_bit_set.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\inplace_queue.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\inplace_stack.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\inplace_storage.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\inplace_string.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\mem_ops.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\span.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\string_index.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\string_utils.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\support_p.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\axl\algorithm.h">
+      <Filter>third_party\asmjit\axl</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_compiler.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_emit_helper_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_emitter.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_formatter_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_func_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_globals.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_inst_api_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_inst_db.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_inst_db_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_operand.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_ra_pass_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\arm_formatter_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\arm_globals.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\arm_utils.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_arch_traits_p.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_assembler.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\asmjit\arm\a64_builder.h">
+      <Filter>third_party\asmjit\arm</Filter>
+    </ClInclude>
+    <ClInclude Include="RemoteMem\IAT.h" />
+    <ClInclude Include="RemoteMem\Pattern.h" />
+    <ClInclude Include="RemoteMem\call.h" />
+    <ClInclude Include="base_export.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="cpp.hint" />
+    <None Include="third_party\asmjit\axl\README.md">
+      <Filter>third_party\asmjit\axl</Filter>
+    </None>
+    <None Include="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <Natvis Include="third_party\asmjit\asmjit.natvis">
+      <Filter>third_party\asmjit</Filter>
+    </Natvis>
+  </ItemGroup>
+</Project>

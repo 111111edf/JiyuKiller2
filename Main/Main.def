@@ -1,0 +1,4 @@
+LIBRARY "Main.dll"
+
+EXPORTS
+    CPlApplet    @1

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="media">
+      <UniqueIdentifier>{A0B1C2D3-E4F5-4678-9ABC-DEF012345678}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="3rdparty">
+      <UniqueIdentifier>{B1C2D3E4-F506-4789-ABCD-EF0123456789}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="media\media.cpp">
+      <Filter>media</Filter>
+    </ClCompile>
+    <ClCompile Include="media\directsound.cpp">
+      <Filter>media</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="media\media.h">
+      <Filter>media</Filter>
+    </ClInclude>
+    <ClInclude Include="media\directsound.h">
+      <Filter>media</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" />
+  </ItemGroup>
+</Project>
