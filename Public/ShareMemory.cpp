@@ -1,0 +1,20 @@
+#include "ShareMemory.h"
+
+ShareMain::ShareMain()
+    : VideoStreamType(VideoStreamType::Color)
+    , Width(0)
+    , Height(0)
+    , EnableModifyVideoStream(false)
+    , AllowWindowed(false)
+    , DisableBlockInput(false)
+    , DisableCheckProcesses(false)
+    , DisableCloseProgram(false)
+    , DisableControlerWindowTopmost(false)
+    , DisableRemoteControl(false)
+    , DisableRemoteRun(false)
+    , DisableRemoteShutdown(false)
+    , dataSize(0)
+    , format(ImageFormat::UNKNOWN)
+    , pid(0)
+    , type(ControlerType::Unkonwn)
+{ }

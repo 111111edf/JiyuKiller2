@@ -1,0 +1,17 @@
+# Visual Studio / MSBuild 中间产物
+.vs/
+Temp/
+Run/
+*.tlog
+*.log
+*.idb
+*.ilk
+*.pdb
+*.obj
+*.LastBuildState
+
+# 资源编辑器缓存（VS 会自动重建）
+*.aps
+
+# 打包临时文件
+*.zip.tmp

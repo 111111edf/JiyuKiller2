@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    OpenSSL is vendored under Base/third_party/openssl.  Its prebuilt static
+    libraries are selected by platform/configuration.  The link directives live
+    in Base/encrypt/openssl_link.h (included by the EVP wrappers) and the TLS
+    wrapper encrypt/encrypt.cpp; projects that do not use OpenSSL are unaffected.
+  -->
+  <PropertyGroup>
+    <OpenSslRoot>$(MSBuildThisFileDirectory)Base\third_party\openssl</OpenSslRoot>
+    <OpenSslConfig Condition="'$(Configuration)' == 'Debug'">debug</OpenSslConfig>
+    <OpenSslConfig Condition="'$(OpenSslConfig)' == ''">release</OpenSslConfig>
+    <OpenSslDir>$(OpenSslRoot)\dist\$(Platform)\$(OpenSslConfig)</OpenSslDir>
+    <OpenSslIncludeDir>$(OpenSslDir)\include</OpenSslIncludeDir>
+    <OpenSslLibDir>$(OpenSslDir)\lib</OpenSslLibDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(OpenSslIncludeDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(OpenSslLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

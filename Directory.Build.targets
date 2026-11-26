@@ -1,0 +1,12 @@
+<Project>
+  <!-- Ensure every executable gets the OpenSSL library directory even when a
+       project overrides AdditionalLibraryDirectories without appending the
+       inherited value. -->
+  <Target Name="AddOpenSslLibraryPath" BeforeTargets="Link">
+    <ItemGroup Condition="'$(OpenSslLibDir)' != ''">
+      <Link Update="@(Link)">
+        <AdditionalLibraryDirectories>$(OpenSslLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      </Link>
+    </ItemGroup>
+  </Target>
+</Project>

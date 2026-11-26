@@ -1,0 +1,52 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClInclude Include="Hooks.h" />
+    <ClInclude Include="helper.h" />
+    <ClInclude Include="pch.h">
+      <Filter>res</Filter>
+    </ClInclude>
+    <ClInclude Include="apidefines.h" />
+    <ClInclude Include="hook_guard.hpp" />
+    <ClInclude Include="WindowFilter.h" />
+    <ClInclude Include="3rdparty\minhook\include\MinHook.h" />
+    <ClInclude Include="3rdparty\minhook\src\hde\hde32.h" />
+    <ClInclude Include="3rdparty\minhook\src\hde\hde64.h" />
+    <ClInclude Include="3rdparty\minhook\src\hde\pstdint.h" />
+    <ClInclude Include="3rdparty\minhook\src\hde\table32.h" />
+    <ClInclude Include="3rdparty\minhook\src\hde\table64.h" />
+    <ClInclude Include="3rdparty\minhook\src\buffer.h" />
+    <ClInclude Include="3rdparty\minhook\src\trampoline.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="exports.cpp" />
+    <ClCompile Include="helper\helper.cpp">
+      <Filter>helper</Filter>
+    </ClCompile>
+    <ClCompile Include="pch.cpp">
+      <Filter>res</Filter>
+    </ClCompile>
+    <ClCompile Include="dllmain.cpp" />
+    <ClCompile Include="apidefines.cpp" />
+    <ClCompile Include="3rdparty\minhook\src\hde\hde32.c" />
+    <ClCompile Include="3rdparty\minhook\src\hde\hde64.c" />
+    <ClCompile Include="3rdparty\minhook\src\buffer.c" />
+    <ClCompile Include="3rdparty\minhook\src\hook.c" />
+    <ClCompile Include="3rdparty\minhook\src\trampoline.c" />
+    <ClCompile Include="Hooks.cpp" />
+    <ClCompile Include="WindowFilter.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="helper">
+      <UniqueIdentifier>{9353ea91-2fda-4cb6-aa4c-14b638fe47f4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="res">
+      <UniqueIdentifier>{3886f6db-5a3d-41e8-965c-0c1d681d35ed}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Hook.def">
+      <Filter>res</Filter>
+    </None>
+  </ItemGroup>
+</Project>

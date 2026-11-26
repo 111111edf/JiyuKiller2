@@ -1,0 +1,701 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Cpl_Debug|Win32">
+      <Configuration>Cpl_Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Cpl_Debug|x64">
+      <Configuration>Cpl_Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Cpl_Release|Win32">
+      <Configuration>Cpl_Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Cpl_Release|x64">
+      <Configuration>Cpl_Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{db9539eb-d469-4574-a96e-3fd969030aac}</ProjectGuid>
+    <RootNamespace>Main</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0.22621.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|Win32'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets>
+    </CustomBuildBeforeTargets>
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|Win32'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets />
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets>
+    </CustomBuildBeforeTargets>
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|Win32'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets />
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets>
+    </CustomBuildBeforeTargets>
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|x64'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets />
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets>
+    </CustomBuildBeforeTargets>
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|x64'">
+    <OutDir>..\Run\$(Configuration)_$(Platform)\</OutDir>
+    <IntDir>..\Temp\$(ProjectName)\</IntDir>
+    <CustomBuildBeforeTargets />
+    <GenerateManifest>false</GenerateManifest>
+    <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
+    <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>
+      </ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <Manifest>
+      <AdditionalManifestFiles>$(ProjectDir)resources\$(ProjectName).manifest</AdditionalManifestFiles>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_CPL_MODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <Manifest>
+      <AdditionalManifestFiles>$(ProjectDir)resources\$(ProjectName).manifest</AdditionalManifestFiles>
+    </Manifest>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>false</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <SetChecksum>true</SetChecksum>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>
+      </ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>false</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;_CPL_MODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <SetChecksum>true</SetChecksum>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>
+      </ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions);_CPL_MODE</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>false</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <SetChecksum>true</SetChecksum>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>
+      </ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>false</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions);_CPL_MODE</PreprocessorDefinitions>
+      <ConformanceMode>false</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <EnableFiberSafeOptimizations>true</EnableFiberSafeOptimizations>
+      <AssemblerOutput>All</AssemblerOutput>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
+      <SetChecksum>true</SetChecksum>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
+    </Link>
+    <PreBuildEvent>
+      <Command>cd /d "$(ProjectDir)resources"
+"$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes</Command>
+    </PreBuildEvent>
+    <CustomBuildStep>
+      <Command></Command>
+    </CustomBuildStep>
+    <PostBuildEvent>
+      <Command>$(SolutionDir)upload.exe $(Configuration)_$(Platform)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="resources\resource.h" />
+    <ClInclude Include="src\App\MainThread.h" />
+    <ClInclude Include="src\App\MainWindow.h" />
+    <ClInclude Include="src\Bootstrap\AppGlobal.h" />
+    <ClInclude Include="src\Common\CheckUIAccess.h" />
+    <ClInclude Include="src\Common\Console.h" />
+    <ClInclude Include="src\Common\CustomDefines.h" />
+    <ClInclude Include="src\Common\Logger.h" />
+    <ClInclude Include="src\Common\UiHelper.h" />
+    <ClInclude Include="src\Controls\CustomItems.h" />
+    <ClInclude Include="src\Controls\CustomVideoPlayer.h" />
+    <ClInclude Include="src\Pages\Pages.h" />
+    <ClInclude Include="src\Script\UserScript.h" />
+    <ClInclude Include="third_party\lua\lapi.h" />
+    <ClInclude Include="third_party\lua\lauxlib.h" />
+    <ClInclude Include="third_party\lua\lcode.h" />
+    <ClInclude Include="third_party\lua\lctype.h" />
+    <ClInclude Include="third_party\lua\ldebug.h" />
+    <ClInclude Include="third_party\lua\ldo.h" />
+    <ClInclude Include="third_party\lua\lfunc.h" />
+    <ClInclude Include="third_party\lua\lgc.h" />
+    <ClInclude Include="third_party\lua\ljumptab.h" />
+    <ClInclude Include="third_party\lua\llex.h" />
+    <ClInclude Include="third_party\lua\llimits.h" />
+    <ClInclude Include="third_party\lua\lmem.h" />
+    <ClInclude Include="third_party\lua\lobject.h" />
+    <ClInclude Include="third_party\lua\lopcodes.h" />
+    <ClInclude Include="third_party\lua\lopnames.h" />
+    <ClInclude Include="third_party\lua\lparser.h" />
+    <ClInclude Include="third_party\lua\lprefix.h" />
+    <ClInclude Include="third_party\lua\lstate.h" />
+    <ClInclude Include="third_party\lua\lstring.h" />
+    <ClInclude Include="third_party\lua\ltable.h" />
+    <ClInclude Include="third_party\lua\ltm.h" />
+    <ClInclude Include="third_party\lua\lua.h" />
+    <ClInclude Include="third_party\lua\lua.hpp" />
+    <ClInclude Include="third_party\lua\luaconf.h" />
+    <ClInclude Include="third_party\lua\lualib.h" />
+    <ClInclude Include="third_party\lua\lundump.h" />
+    <ClInclude Include="third_party\lua\lvm.h" />
+    <ClInclude Include="third_party\lua\lzio.h" />
+    <ClInclude Include="third_party\luabridge\Any.h" />
+    <ClInclude Include="third_party\luabridge\Array.h" />
+    <ClInclude Include="third_party\luabridge\Deque.h" />
+    <ClInclude Include="third_party\luabridge\detail\CFunctions.h" />
+    <ClInclude Include="third_party\luabridge\detail\ClassInfo.h" />
+    <ClInclude Include="third_party\luabridge\detail\Config.h" />
+    <ClInclude Include="third_party\luabridge\detail\Converter.h" />
+    <ClInclude Include="third_party\luabridge\detail\Coroutine.h" />
+    <ClInclude Include="third_party\luabridge\detail\Enum.h" />
+    <ClInclude Include="third_party\luabridge\detail\Errors.h" />
+    <ClInclude Include="third_party\luabridge\detail\Expected.h" />
+    <ClInclude Include="third_party\luabridge\detail\FlagSet.h" />
+    <ClInclude Include="third_party\luabridge\detail\FuncTraits.h" />
+    <ClInclude Include="third_party\luabridge\detail\Globals.h" />
+    <ClInclude Include="third_party\luabridge\detail\Invoke.h" />
+    <ClInclude Include="third_party\luabridge\detail\Iterator.h" />
+    <ClInclude Include="third_party\luabridge\detail\LuaException.h" />
+    <ClInclude Include="third_party\luabridge\detail\LuaHelpers.h" />
+    <ClInclude Include="third_party\luabridge\detail\LuaRef.h" />
+    <ClInclude Include="third_party\luabridge\detail\Namespace.h" />
+    <ClInclude Include="third_party\luabridge\detail\Options.h" />
+    <ClInclude Include="third_party\luabridge\detail\Overload.h" />
+    <ClInclude Include="third_party\luabridge\detail\Result.h" />
+    <ClInclude Include="third_party\luabridge\detail\ScopeGuard.h" />
+    <ClInclude Include="third_party\luabridge\detail\Stack.h" />
+    <ClInclude Include="third_party\luabridge\detail\TypeTraits.h" />
+    <ClInclude Include="third_party\luabridge\detail\Userdata.h" />
+    <ClInclude Include="third_party\luabridge\Dump.h" />
+    <ClInclude Include="third_party\luabridge\FlatMap.h" />
+    <ClInclude Include="third_party\luabridge\FlatSet.h" />
+    <ClInclude Include="third_party\luabridge\ForwardList.h" />
+    <ClInclude Include="third_party\luabridge\List.h" />
+    <ClInclude Include="third_party\luabridge\LuaBridge.h" />
+    <ClInclude Include="third_party\luabridge\Map.h" />
+    <ClInclude Include="third_party\luabridge\MultiMap.h" />
+    <ClInclude Include="third_party\luabridge\Set.h" />
+    <ClInclude Include="third_party\luabridge\Span.h" />
+    <ClInclude Include="third_party\luabridge\StdExpected.h" />
+    <ClInclude Include="third_party\luabridge\UnorderedMap.h" />
+    <ClInclude Include="third_party\luabridge\UnorderedMultiMap.h" />
+    <ClInclude Include="third_party\luabridge\UnorderedSet.h" />
+    <ClInclude Include="third_party\luabridge\Variant.h" />
+    <ClInclude Include="third_party\luabridge\Vector.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\App\MainThread.cpp" />
+    <ClCompile Include="src\App\MainWindow.cpp" />
+    <ClCompile Include="src\Bootstrap\AppGlobal.cpp" />
+    <ClCompile Include="src\Bootstrap\InitProtect.cpp" />
+    <ClCompile Include="src\Common\CheckUIAccess.cpp" />
+    <ClCompile Include="src\Common\Console.cpp" />
+    <ClCompile Include="src\Common\Logger.cpp" />
+    <ClCompile Include="src\Controls\CustomBaseItem.cpp" />
+    <ClCompile Include="src\Controls\CustomButton.cpp" />
+    <ClCompile Include="src\Controls\CustomCombo.cpp" />
+    <ClCompile Include="src\Controls\CustomCommonItem.cpp" />
+    <ClCompile Include="src\Controls\CustomEdit.cpp" />
+    <ClCompile Include="src\Controls\CustomhKeyPanel.cpp" />
+    <ClCompile Include="src\Controls\CustomSwitch.cpp" />
+    <ClCompile Include="src\Controls\CustomTitleBar.cpp" />
+    <ClCompile Include="src\Controls\CustomVideoPlayer.cpp" />
+    <ClCompile Include="src\Controls\Tool.cpp" />
+    <ClCompile Include="src\Entry.cpp" />
+    <ClCompile Include="src\Pages\Page.cpp" />
+    <ClCompile Include="src\Pages\PageManager.cpp" />
+    <ClCompile Include="src\Script\UserScript.cpp" />
+    <ClCompile Include="src\Script\UserScriptBridge.cpp" />
+    <ClCompile Include="src\Script\UserScriptPage.cpp" />
+    <ClCompile Include="third_party\lua\lapi.c" />
+    <ClCompile Include="third_party\lua\lauxlib.c" />
+    <ClCompile Include="third_party\lua\lbaselib.c" />
+    <ClCompile Include="third_party\lua\lcode.c" />
+    <ClCompile Include="third_party\lua\lcorolib.c" />
+    <ClCompile Include="third_party\lua\lctype.c" />
+    <ClCompile Include="third_party\lua\ldblib.c" />
+    <ClCompile Include="third_party\lua\ldebug.c" />
+    <ClCompile Include="third_party\lua\ldo.c" />
+    <ClCompile Include="third_party\lua\ldump.c" />
+    <ClCompile Include="third_party\lua\lfunc.c" />
+    <ClCompile Include="third_party\lua\lgc.c" />
+    <ClCompile Include="third_party\lua\linit.c" />
+    <ClCompile Include="third_party\lua\liolib.c" />
+    <ClCompile Include="third_party\lua\llex.c" />
+    <ClCompile Include="third_party\lua\lmathlib.c" />
+    <ClCompile Include="third_party\lua\lmem.c" />
+    <ClCompile Include="third_party\lua\loadlib.c" />
+    <ClCompile Include="third_party\lua\lobject.c" />
+    <ClCompile Include="third_party\lua\lopcodes.c" />
+    <ClCompile Include="third_party\lua\loslib.c" />
+    <ClCompile Include="third_party\lua\lparser.c" />
+    <ClCompile Include="third_party\lua\lstate.c" />
+    <ClCompile Include="third_party\lua\lstring.c" />
+    <ClCompile Include="third_party\lua\lstrlib.c" />
+    <ClCompile Include="third_party\lua\ltable.c" />
+    <ClCompile Include="third_party\lua\ltablib.c" />
+    <ClCompile Include="third_party\lua\ltm.c" />
+    <ClCompile Include="third_party\lua\luac.c" />
+    <ClCompile Include="third_party\lua\lundump.c" />
+    <ClCompile Include="third_party\lua\lutf8lib.c" />
+    <ClCompile Include="third_party\lua\lvm.c" />
+    <ClCompile Include="third_party\lua\lzio.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UILib\Duilib\DuiLib.vcxproj">
+      <Project>{e106acd7-4e53-4aee-942b-d0dd426db34e}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\UILib\third_party\cef_wrapper\libcef_dll_wrapper.vcxproj">
+      <Project>{a9d6dc71-c0dc-4549-aea0-3b15b44e86a9}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\UILib\ui_components\ui_components.vcxproj">
+      <Project>{0149ba6e-3c0a-426d-aa0a-0b9ec7742f19}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Xml Include="resources\themes\default\global.xml">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|x64'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|x64'">false</ExcludedFromBuild>
+    </Xml>
+    <Xml Include="resources\themes\default\MainWindow\Main.xml">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|Win32'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Debug|x64'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Cpl_Release|x64'">false</ExcludedFromBuild>
+    </Xml>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include=".gitignore" />
+    <None Include="README.md" />
+    <None Include="Main.def" />
+    <None Include="resources\0" />
+    <None Include="resources\lang\en_US.ini" />
+    <None Include="resources\lang\zh_CN.ini" />
+    <None Include="resources\Main.manifest" />
+    <None Include="resources\Main_EnableXPStyle.manifest" />
+    <None Include="resources\res.zip" />
+    <None Include="resources\Style.zip" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="resources\Main.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="resources\icon.ico" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

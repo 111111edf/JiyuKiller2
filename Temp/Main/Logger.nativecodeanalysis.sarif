@@ -1,0 +1,4111 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "ruleId": "C26117",
+          "message": {
+            "text": "正在释放函数 Logger::log 中未保留的锁定 lock。"
+          },
+          "analysisTarget": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                },
+                "region": {
+                  "startLine": 413,
+                  "startColumn": 13
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Logger::log",
+                  "decoratedName": "?log@Logger@@QAAXW4LogLevel@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@11H1PBDZZ",
+                  "kind": "function"
+                }
+              ]
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 409,
+                            "startColumn": 10
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n“lock”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 412,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level == 6”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 413,
+                            "startColumn": 13
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "C26117",
+          "message": {
+            "text": "正在释放函数 Logger::log 中未保留的锁定 lock。"
+          },
+          "analysisTarget": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                },
+                "region": {
+                  "startLine": 422,
+                  "startColumn": 17
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Logger::log",
+                  "decoratedName": "?log@Logger@@QAAXW4LogLevel@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@11H1PBDZZ",
+                  "kind": "function"
+                }
+              ]
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 409,
+                            "startColumn": 10
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n“lock”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 412,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level == 6”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.empty”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 418,
+                            "startColumn": 51
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 418,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 419,
+                            "startColumn": 18
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 419,
+                            "startColumn": 47
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 47
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 31
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.!=”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 57
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 78
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.->->second.enabled”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 53
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 53
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 53
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“allotemp.1”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 420,
+                            "startColumn": 47
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 422,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 422,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "C26117",
+          "message": {
+            "text": "正在释放函数 Logger::log 中未保留的锁定 lock。"
+          },
+          "analysisTarget": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                },
+                "region": {
+                  "startLine": 433,
+                  "startColumn": 13
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Logger::log",
+                  "decoratedName": "?log@Logger@@QAAXW4LogLevel@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@11H1PBDZZ",
+                  "kind": "function"
+                }
+              ]
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 409,
+                            "startColumn": 10
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n“lock”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 412,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level == 6”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.empty”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 427,
+                            "startColumn": 18
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 427,
+                            "startColumn": 46
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 429,
+                            "startColumn": 51
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 429,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 49
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 49
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 48
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 29
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 29
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 432,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level < effective_level”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 433,
+                            "startColumn": 13
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "C26110",
+          "message": {
+            "text": "调用函数 std::lock_guard<std::recursive_mutex>::~lock_guard<std::recursive_mutex> 之前，调用方保留锁定 lock 失败。"
+          },
+          "analysisTarget": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                },
+                "region": {
+                  "startLine": 455,
+                  "startColumn": 84
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Logger::log",
+                  "decoratedName": "?log@Logger@@QAAXW4LogLevel@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@11H1PBDZZ",
+                  "kind": "function"
+                }
+              ]
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 409,
+                            "startColumn": 10
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "C26117",
+          "message": {
+            "text": "正在释放函数 Logger::log 中未保留的锁定 lock。"
+          },
+          "analysisTarget": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                },
+                "region": {
+                  "startLine": 538,
+                  "startColumn": 17
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Logger::log",
+                  "decoratedName": "?log@Logger@@QAAXW4LogLevel@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@11H1PBDZZ",
+                  "kind": "function"
+                }
+              ]
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 409,
+                            "startColumn": 10
+                          }
+                        },
+                        "message": {
+                          "text": "“this”是当前函数的形式参数"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n“lock”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 412,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level == 6”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.empty”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 427,
+                            "startColumn": 18
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 427,
+                            "startColumn": 46
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 429,
+                            "startColumn": 51
+                          }
+                        },
+                        "message": {
+                          "text": "在初始化的情况下声明了“lock”"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 429,
+                            "startColumn": 55
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n已将“lock”的锁分配别名以锁定“this->mutex_”\n“this->mutex_”的锁计数已递增"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 49
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 49
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 48
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 29
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "“this->mutex_”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 432,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level < effective_level”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 436,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 437,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 437,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 439,
+                            "startColumn": 13
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 439,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 439,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 440,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 440,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 442,
+                            "startColumn": 25
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“needed_size < 0”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 445,
+                            "startColumn": 27
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/Program/MSVS/2022/Community/VC/Tools/MSVC/14.44.35207/include/vector"
+                          },
+                          "region": {
+                            "startLine": 678,
+                            "startColumn": 103
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 445,
+                            "startColumn": 41
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 446,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 446,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 447,
+                            "startColumn": 61
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 447,
+                            "startColumn": 38
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 447,
+                            "startColumn": 18
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 448,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 448,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 450,
+                            "startColumn": 21
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 450,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 452,
+                            "startColumn": 51
+                          }
+                        },
+                        "message": {
+                          "text": "在初始化的情况下声明了“lock”"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 452,
+                            "startColumn": 55
+                          }
+                        },
+                        "message": {
+                          "text": "已将“lock”的锁分配别名以锁定“this->mutex_”\n“this->mutex_”的锁计数已递增"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 25
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 36
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->show_timestamp_”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 54
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 54
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 52
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 34
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“destroy_temporary.35”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“destroy_temporary.34”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 458,
+                            "startColumn": 25
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 458,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 459,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 459,
+                            "startColumn": 28
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.empty”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 32
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 468,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->color_mode_ == 2”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 52
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 478,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 481,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->color_mode_ == 1”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 38
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 52
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 35
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 59
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 66
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 38
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 492,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->show_tags_”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 506,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->color_mode_ != 2”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 512,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 515,
+                            "startColumn": 53
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 515,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 515,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 518,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 521,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 521,
+                            "startColumn": 23
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 521,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 1
+                          }
+                        },
+                        "message": {
+                          "text": "“this->mutex_”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 525,
+                            "startColumn": 51
+                          }
+                        },
+                        "message": {
+                          "text": "在初始化的情况下声明了“lock”"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 525,
+                            "startColumn": 55
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n已将“lock”的锁分配别名以锁定“this->mutex_”\n“this->mutex_”的锁计数已递增"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 528,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->console_output_”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.._N”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "“this->mutex_”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "C26117",
+          "message": {
+            "text": "正在释放函数 Logger::log 中未保留的锁定 lock。"
+          },
+          "analysisTarget": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                },
+                "region": {
+                  "startLine": 546,
+                  "startColumn": 21,
+                  "endLine": 546,
+                  "endColumn": 40
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "Logger::log",
+                  "decoratedName": "?log@Logger@@QAAXW4LogLevel@@ABV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@11H1PBDZZ",
+                  "kind": "function"
+                }
+              ]
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 409,
+                            "startColumn": 10
+                          }
+                        },
+                        "message": {
+                          "text": "“this”是当前函数的形式参数"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n“lock”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 412,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level == 6”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 416,
+                            "startColumn": 23
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.empty”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 427,
+                            "startColumn": 18
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 427,
+                            "startColumn": 46
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 429,
+                            "startColumn": 51
+                          }
+                        },
+                        "message": {
+                          "text": "在初始化的情况下声明了“lock”"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 429,
+                            "startColumn": 55
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n已将“lock”的锁分配别名以锁定“this->mutex_”\n“this->mutex_”的锁计数已递增"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 49
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 49
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 48
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 29
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 430,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "“this->mutex_”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 432,
+                            "startColumn": 19
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“level < effective_level”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 436,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 437,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 437,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 439,
+                            "startColumn": 13
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 439,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 439,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 440,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 440,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 442,
+                            "startColumn": 25
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“needed_size < 0”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 445,
+                            "startColumn": 27
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/Program/MSVS/2022/Community/VC/Tools/MSVC/14.44.35207/include/vector"
+                          },
+                          "region": {
+                            "startLine": 678,
+                            "startColumn": 103
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 445,
+                            "startColumn": 41
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 446,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 446,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 447,
+                            "startColumn": 61
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 447,
+                            "startColumn": 38
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 447,
+                            "startColumn": 18
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 448,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 448,
+                            "startColumn": 9
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 450,
+                            "startColumn": 21
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 450,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 452,
+                            "startColumn": 51
+                          }
+                        },
+                        "message": {
+                          "text": "在初始化的情况下声明了“lock”"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 452,
+                            "startColumn": 55
+                          }
+                        },
+                        "message": {
+                          "text": "已将“lock”的锁分配别名以锁定“this->mutex_”\n“this->mutex_”的锁计数已递增"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 25
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 36
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->show_timestamp_”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 54
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 54
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 52
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 34
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 84
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“destroy_temporary.35”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“destroy_temporary.34”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 455,
+                            "startColumn": 79
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 458,
+                            "startColumn": 25
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 458,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 459,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 459,
+                            "startColumn": 28
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.empty”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 32
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 468,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->color_mode_ == 2”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 52
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 470,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 478,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 481,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->color_mode_ == 1”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 38
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 52
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 28
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 35
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 59
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 66
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 483,
+                            "startColumn": 55
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 484,
+                            "startColumn": 38
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 492,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->show_tags_”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 506,
+                            "startColumn": 29
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->color_mode_ != 2”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 512,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 515,
+                            "startColumn": 53
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 515,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 515,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 518,
+                            "startColumn": 24
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 521,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 521,
+                            "startColumn": 23
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 521,
+                            "startColumn": 36
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 1
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 465,
+                            "startColumn": 1
+                          }
+                        },
+                        "message": {
+                          "text": "“this->mutex_”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 525,
+                            "startColumn": 51
+                          }
+                        },
+                        "message": {
+                          "text": "在初始化的情况下声明了“lock”"
+                        }
+                      },
+                      "kinds": [
+                        "Declaration"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 525,
+                            "startColumn": 55
+                          }
+                        },
+                        "message": {
+                          "text": "“lock”是一个新锁\n已将“lock”的锁分配别名以锁定“this->mutex_”\n“this->mutex_”的锁计数已递增"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 528,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“this->console_output_”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 17
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.._N”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 33
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 54
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 538,
+                            "startColumn": 54
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“result.is_open”进行分支。“true”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 540,
+                            "startColumn": 29
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 540,
+                            "startColumn": 42
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 542,
+                            "startColumn": 17
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 542,
+                            "startColumn": 31
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 542,
+                            "startColumn": 45
+                          }
+                        }
+                      },
+                      "importance": "unimportant"
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 544,
+                            "startColumn": 27
+                          }
+                        },
+                        "message": {
+                          "text": "基于条件“4 <= level”进行分支。“false”分支已被占用"
+                        }
+                      },
+                      "kinds": [
+                        "Branch"
+                      ]
+                    },
+                    {
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+                          },
+                          "region": {
+                            "startLine": 546,
+                            "startColumn": 35
+                          }
+                        },
+                        "message": {
+                          "text": "“this->mutex_”的锁计数已递减"
+                        }
+                      },
+                      "kinds": [
+                        "Assignment"
+                      ],
+                      "importance": "essential"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "tool": {
+        "driver": {
+          "name": "PREfast",
+          "fullName": "MSVC Code Analysis",
+          "version": "14.44.35228.0",
+          "informationUri": "https://aka.ms/cpp/ca"
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.cpp"
+          },
+          "roles": [
+            "analysisTarget"
+          ],
+          "hashes": {
+            "sha-256": "763321cec96b84b0749699a19eec44b04bebc703ffb2abc781d56b216fafdbda"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///F:/proj/JK2/logger/LiteLog.hpp"
+          },
+          "roles": [
+            "resultFile"
+          ],
+          "hashes": {
+            "sha-256": "91509f230ce6139a6ffb09967a38decb05de3c514eb66d39378ddb5eef21ecc5"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///F:/Program/MSVS/2022/Community/VC/Tools/MSVC/14.44.35207/include/vector"
+          },
+          "roles": [
+            "resultFile"
+          ],
+          "hashes": {
+            "sha-256": "351604d91a2ceac79f9bd9448c0553cccc22711e22955b5938eaf41de98334a6"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/main/util/logger.h"
+          },
+          "hashes": {
+            "sha-256": "571d9a25915def0c7463434ae31521232d908e4b991d5cff694a3d190b1ca4c9"
+          }
+        }
+      ]
+    }
+  ]
+}

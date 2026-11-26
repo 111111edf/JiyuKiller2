@@ -1,0 +1,496 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClInclude Include="resources\resource.h">
+      <Filter>resources</Filter>
+    </ClInclude>
+    <ClInclude Include="src\App\MainThread.h">
+      <Filter>src\App</Filter>
+    </ClInclude>
+    <ClInclude Include="src\App\MainWindow.h">
+      <Filter>src\App</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Bootstrap\AppGlobal.h">
+      <Filter>src\Bootstrap</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Common\CheckUIAccess.h">
+      <Filter>src\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Common\Console.h">
+      <Filter>src\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Common\CustomDefines.h">
+      <Filter>src\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Common\Logger.h">
+      <Filter>src\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Common\UiHelper.h">
+      <Filter>src\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Controls\CustomItems.h">
+      <Filter>src\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Controls\CustomVideoPlayer.h">
+      <Filter>src\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Pages\Pages.h">
+      <Filter>src\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\UserScript.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lapi.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lauxlib.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lcode.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lctype.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\ldebug.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\ldo.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lfunc.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lgc.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\ljumptab.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\llex.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\llimits.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lmem.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lobject.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lopcodes.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lopnames.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lparser.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lprefix.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lstate.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lstring.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\ltable.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\ltm.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lua.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lua.hpp">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\luaconf.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lualib.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lundump.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lvm.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lua\lzio.h">
+      <Filter>third_party\Lua</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Any.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Array.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Deque.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\CFunctions.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\ClassInfo.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Config.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Converter.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Coroutine.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Enum.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Errors.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Expected.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\FlagSet.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\FuncTraits.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Globals.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Invoke.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Iterator.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\LuaException.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\LuaHelpers.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\LuaRef.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Namespace.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Options.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Overload.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Result.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\ScopeGuard.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Stack.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\TypeTraits.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\detail\Userdata.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Dump.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\FlatMap.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\FlatSet.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\ForwardList.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\List.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\LuaBridge.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Map.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\MultiMap.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Set.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Span.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\StdExpected.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\UnorderedMap.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\UnorderedMultiMap.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\UnorderedSet.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Variant.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\luabridge\Vector.h">
+      <Filter>third_party\LuaBridge</Filter>
+    </ClInclude>
+    <ClCompile Include="src\App\MainThread.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
+    <ClCompile Include="src\App\MainWindow.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Bootstrap\AppGlobal.cpp">
+      <Filter>src\Bootstrap</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Bootstrap\InitProtect.cpp">
+      <Filter>src\Bootstrap</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Common\CheckUIAccess.cpp">
+      <Filter>src\Common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Common\Console.cpp">
+      <Filter>src\Common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Common\Logger.cpp">
+      <Filter>src\Common</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomBaseItem.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomButton.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomCombo.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomCommonItem.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomEdit.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomhKeyPanel.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomSwitch.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomTitleBar.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\CustomVideoPlayer.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Controls\Tool.cpp">
+      <Filter>src\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Entry.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Pages\Page.cpp">
+      <Filter>src\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Pages\PageManager.cpp">
+      <Filter>src\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\UserScript.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\UserScriptBridge.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\UserScriptPage.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lapi.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lauxlib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lbaselib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lcode.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lcorolib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lctype.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ldblib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ldebug.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ldo.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ldump.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lfunc.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lgc.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\linit.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\liolib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\llex.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lmathlib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lmem.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\loadlib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lobject.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lopcodes.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\loslib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lparser.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lstate.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lstring.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lstrlib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ltable.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ltablib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\ltm.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\luac.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lundump.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lutf8lib.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lvm.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lua\lzio.c">
+      <Filter>third_party\Lua</Filter>
+    </ClCompile>
+    <Xml Include="resources\themes\default\global.xml">
+      <Filter>resources</Filter>
+    </Xml>
+    <Xml Include="resources\themes\default\MainWindow\Main.xml">
+      <Filter>resources</Filter>
+    </Xml>
+    <None Include="resources\0">
+      <Filter>resources</Filter>
+    </None>
+    <None Include="resources\lang\zh_CN.ini">
+      <Filter>resources</Filter>
+    </None>
+    <None Include="resources\Main.manifest">
+      <Filter>resources</Filter>
+    </None>
+    <None Include="resources\Main_EnableXPStyle.manifest">
+      <Filter>resources</Filter>
+    </None>
+    <None Include="resources\res.zip">
+      <Filter>resources</Filter>
+    </None>
+    <None Include="resources\Style.zip">
+      <Filter>resources</Filter>
+    </None>
+    <None Include="Main.def" />
+    <None Include="README.md" />
+    <ResourceCompile Include="resources\Main.rc">
+      <Filter>resources</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="src">
+      <UniqueIdentifier>{17aed267-776c-4574-9b88-af80f4032309}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\App">
+      <UniqueIdentifier>{95767536-9cb7-4776-b8e7-2805e7317350}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Bootstrap">
+      <UniqueIdentifier>{fabd7d4e-da0d-45c8-8de9-5214d41f2797}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Common">
+      <UniqueIdentifier>{c96aacf2-93e8-4f99-8a91-34e72da2ed3f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Controls">
+      <UniqueIdentifier>{f31f977a-f2a5-4bb4-9ee1-d3de397e343d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Pages">
+      <UniqueIdentifier>{965c69be-91e2-41e5-86f6-87635caf1b98}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Script">
+      <UniqueIdentifier>{d1df57a7-b6e5-4747-9b42-02358e191b56}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party">
+      <UniqueIdentifier>{f0773271-42e3-4008-aafa-15b00c3d5c2e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\Lua">
+      <UniqueIdentifier>{c61eebfb-7b7f-4b2a-9bb6-305a898fc7c2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="third_party\LuaBridge">
+      <UniqueIdentifier>{f90c8a4b-d460-4049-83b7-3d95d870b59d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="resources">
+      <UniqueIdentifier>{83ed4875-2a8a-4c3c-912b-cdf264066c42}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include=".gitignore" />
+    <None Include="resources\lang\en_US.ini" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="resources\icon.ico" />
+  </ItemGroup>
+</Project>

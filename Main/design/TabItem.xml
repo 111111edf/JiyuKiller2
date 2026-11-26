@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListContainerElement class="TabItem">
+	<Control width="32" height="32"/>
+	<Control width="8"/>
+	<Label class="h2" margin="40,0,0,0" text="程序设置"/>
+</ListContainerElement>

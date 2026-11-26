@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Global>
+	<!--所有字体-->
+	<Font id="syste12" name="system" size="12"/>
+	<Font id="syste14" name="system" size="14" default="true"/>
+	<Font id="syste16" name="system" size="16"/>
+	<Font id="syste18" name="system" size="18"/>
+	<Font id="syste20" name="system" size="20"/>
+	<Font id="syste22" name="system" size="22"/>
+	<Font id="systebold_12" name="system" size="12" bold="true"/>
+	<Font id="systebold_14" name="system" size="14" bold="true"/>
+	<Font id="systebold_16" name="system" size="16" bold="true"/>
+	<Font id="systebold_18" name="system" size="18" bold="true"/>
+	<Font id="systebold_20" name="system" size="20" bold="true"/>
+	<Font id="systebold_22" name="system" size="22" bold="true"/>
+	<Font id="arial_12" name="arial" size="12"/>
+	<Font id="arial_14" name="arial" size="14"/>
+	<Font id="arial_16" name="arial" size="16"/>
+	<Font id="arial_18" name="arial" size="18"/>
+	<Font id="arial_20" name="arial" size="20"/>
+	<Font id="arial_22" name="arial" size="22"/>
+	<Font id="arial_bold_12" name="arial" size="12" bold="true"/>
+	<Font id="arial_bold_14" name="arial" size="14" bold="true"/>
+	<Font id="arial_bold_16" name="arial" size="16" bold="true"/>
+	<Font id="arial_bold_18" name="arial" size="18" bold="true"/>
+	<Font id="arial_bold_20" name="arial" size="20" bold="true"/>
+	<Font id="arial_bold_22" name="arial" size="22" bold="true"/>
+	<Font id="systeunderline_12" name="system" size="12" underline="true"/>
+	<Font id="systeunderline_14" name="system" size="14" underline="true"/>
+	<Font id="systeunderline_16" name="system" size="16" underline="true"/>
+	<Font id="systeunderline_18" name="system" size="18" underline="true"/>
+	<Font id="systeunderline_20" name="system" size="20" underline="true"/>
+	<Font id="systeunderline_22" name="system" size="22" underline="true"/>
+	<TextColor name="BackgroundDefault" value="#FFFFFFFF"/>
+	<TextColor name="BackgroundTransparent15" value="#F0FFFFFF"/>
+	<TextColor name="BackgroundTransparent14" value="#E0FFFFFF"/>
+	<TextColor name="BackgroundTransparent13" value="#D0FFFFFF"/>
+	<TextColor name="BackgroundTransparent12" value="#C0FFFFFF"/>
+	<TextColor name="BackgroundTransparent11" value="#B0FFFFFF"/>
+	<TextColor name="BackgroundTransparent10" value="#A0FFFFFF"/>
+	<TextColor name="BackgroundTransparent9" value="#90FFFFFF"/>
+	<TextColor name="BackgroundTransparent8" value="#80FFFFFF"/>
+	<TextColor name="BackgroundTransparent7" value="#70FFFFFF"/>
+	<TextColor name="BackgroundTransparent6" value="#60FFFFFF"/>
+	<TextColor name="BackgroundTransparent5" value="#50FFFFFF"/>
+	<TextColor name="BackgroundTransparent4" value="#40FFFFFF"/>
+	<TextColor name="BackgroundTransparent3" value="#30FFFFFF"/>
+	<TextColor name="BackgroundTransparent2" value="#20FFFFFF"/>
+	<TextColor name="BackgroundTransparent1" value="#10FFFFFF"/>
+	<TextColor name="RedTransparent15" value="#F0F00000"/>
+	<TextColor name="RedTransparent14" value="#E0F00000"/>
+	<TextColor name="RedTransparent13" value="#D0F00000"/>
+	<TextColor name="RedTransparent12" value="#C0F00000"/>
+	<TextColor name="RedTransparent11" value="#B0F00000"/>
+	<TextColor name="RedTransparent10" value="#A0F00000"/>
+	<TextColor name="RedTransparent9" value="#90F00000"/>
+	<TextColor name="RedTransparent8" value="#80F00000"/>
+	<TextColor name="RedTransparent7" value="#70F00000"/>
+	<TextColor name="RedTransparent6" value="#60F00000"/>
+	<TextColor name="RedTransparent5" value="#50F00000"/>
+	<TextColor name="RedTransparent4" value="#40F00000"/>
+	<TextColor name="RedTransparent3" value="#30F00000"/>
+	<TextColor name="RedTransparent2" value="#20F00000"/>
+	<TextColor name="RedTransparent1" value="#10F00000"/>
+	<TextColor name="ThemeTransparent15" value="#F0281E60"/>
+	<TextColor name="ThemeTransparent14" value="#E0281E60"/>
+	<TextColor name="ThemeTransparent13" value="#D0281E60"/>
+	<TextColor name="ThemeTransparent12" value="#C0281E60"/>
+	<TextColor name="ThemeTransparent11" value="#B0281E60"/>
+	<TextColor name="ThemeTransparent10" value="#A0281E60"/>
+	<TextColor name="ThemeTransparent9" value="#90281E60"/>
+	<TextColor name="ThemeTransparent8" value="#80281E60"/>
+	<TextColor name="ThemeTransparent7" value="#70281E60"/>
+	<TextColor name="ThemeTransparent6" value="#60281E60"/>
+	<TextColor name="ThemeTransparent5" value="#50281E60"/>
+	<TextColor name="ThemeTransparent4" value="#40281E60"/>
+	<TextColor name="ThemeTransparent3" value="#30281E60"/>
+	<TextColor name="ThemeTransparent2" value="#20281E60"/>
+	<TextColor name="ThemeTransparent1" value="#10281E60"/>
+	<TextColor name="ThemeLighter1" value="#FF645d8c"/>
+	<TextColor name="ThemeDefault" value="#FF281E60"/>
+	<TextColor name="TextDefault" value="#FF000000"/>
+	<TextColor name="TextDefaultDisable" value="#CC000000"/>
+	<TextColor name="TextContent" value="#FF7A7E87"/>
+	<TextColor name="TextContentWhite" value="#FFFFFFFF"/>
+	<TextColor name="TextWhite" value="#FFFFFFFF"/>
+	<TextColor name="TextWhiteDisable" value="#CCFFFFFF"/>
+
+	<Class name="h1" value="normaltextcolor=&quot;TextWhite&quot; font=&quot;systebold_16&quot; valign=&quot;center&quot;"/>
+	<Class name="h1Black" value="normaltextcolor=&quot;TextDefault&quot; font=&quot;systebold_16&quot; valign=&quot;center&quot;"/>
+	<Class name="h2" value="normaltextcolor=&quot;TextWhite&quot; font=&quot;systebold_14&quot; valign=&quot;center&quot;"/>
+	<Class name="h2Black" value="normaltextcolor=&quot;TextDefault&quot; font=&quot;systebold_14&quot; valign=&quot;center&quot;"/>
+	<Class name="Content" value="normaltextcolor=&quot;TextDefault&quot; font=&quot;syste14&quot; valign=&quot;center&quot;"/>
+	<Class name="ContentWhite" value="normaltextcolor=&quot;TextWhite&quot; font=&quot;syste14&quot; valign=&quot;center&quot;"/>
+	<Class name="Content2" value="normaltextcolor=&quot;TextContent&quot; font=&quot;syste12&quot; valign=&quot;center&quot;"/>
+	<Class name="Content2White" value="normaltextcolor=&quot;TextContentWhite&quot; font=&quot;syste12&quot; valign=&quot;center&quot;"/>
+	<Class name="TabItem" value="hotcolor=&quot;BackgroundTransparent2&quot; pushedcolor=&quot;BackgroundTransparent3&quot;
+				 selectednormalcolor=&quot;ThemeLighter1&quot; maxheight=&quot;32&quot; width=&quot;128&quot;
+				 mousechild=&quot;false&quot;"/>
+
+	<Class name="btn_wnd_min" value="width=&quot;auto&quot; height=&quot;auto&quot; normalimage=&quot;file='../public/button/WindowMin'&quot; hotcolor=&quot;BackgroundTransparent3&quot; pushedcolor=&quot;BackgroundTransparent4&quot;"/>
+	<Class name="btn_wnd_close" value="width=&quot;auto&quot; height=&quot;auto&quot; normalimage=&quot;file='../public/button/WindowClose'&quot; hotcolor=&quot;RedTransparent6&quot; pushedcolor=&quot;RedTransparent2&quot;"/>
+	<Class name="btn_wnd_max" value="width=&quot;auto&quot; height=&quot;auto&quot; normalimage=&quot;file='../public/button/WindowMax'&quot; hotcolor=&quot;BackgroundTransparent3&quot; pushedcolor=&quot;BackgroundTransparent4&quot;"/>
+	<Class name="btn_wnd_restore" value="width=&quot;auto&quot; height=&quot;auto&quot; normalimage=&quot;file='../public/button/WindowResume'&quot; hotcolor=&quot;BackgroundTransparent3&quot; pushedcolor=&quot;BackgroundTransparent4&quot;"/>
+
+	<Class name="IconApply" forenormalimage="file='../public/icon/Apply' dest='4,4,24,24'"/>
+	<Class name="IconEdit" forenormalimage="file='../public/icon/Edit' dest='4,4,24,24'"/>
+	<Class name="IconClear" forenormalimage="file='../public/icon/Clear' dest='4,4,24,24'"/>
+	<Class name="IconCancel" forenormalimage="file='../public/icon/Cancel' dest='4,4,24,24'"/>
+	<Class name="IconBack" forenormalimage="file='../public/icon/Back' dest='4,4,24,24'"/>
+
+	<Class name="Switch" value="normalimage=&quot;file='../public/switch/switchDefault' source='0,0,44,24'&quot;
+								hotimage=&quot;file='../public/switch/switchDefault' source='44,0,88,24'&quot;
+								pushedimage=&quot;file='../public/switch/switchDefault' source='88,0,132,24'&quot;
+								disabledimage=&quot;file='../public/switch/switchDefault' source='132,0,176,24'&quot;
+								selectednormalimage=&quot;file='../public/switch/switchselected' source='0,0,44,24'&quot; 
+								selectedhotimage=&quot;file='../public/switch/switchselected' source='44,0,88,24'&quot;
+								selectedpushedimage=&quot;file='../public/switch/switchselected' source='88,0,132,24'&quot;
+								selecteddisabledimage=&quot;file='../public/switch/switchselected' source='132,0,176,24'&quot;"/>
+	<Class name="Button" value="normalimage=&quot;file='../public/button/ButtonDefault' source='0,0,32,32' corner='6,6,6,6'&quot; 
+								hotimage=&quot;file='../public/button/ButtonDefault' source='32,0,64,32' corner='6,6,6,6'&quot;
+								pushedimage=&quot;file='../public/button/ButtonDefault' source='64,0,96,32' corner='6,6,6,6'&quot;
+								disabledimage=&quot;file='../public/button/ButtonDefault' source='96,0,128,32' corner='6,6,6,6'&quot;"/>
+	<Class name="ComboList" value="bkcolor=&quot;BackgroundDefault&quot; bordersize=&quot;1&quot; bordercolor=&quot;ThemeTransparent2&quot;"/>
+	<Class name="Combo" value="forenormalimage=&quot;file='../public/icon/drop' dest='-1,4,-1,24' corner='0,0,17,0'&quot;"/>
+	<Class name="ButtonText" value="normaltextcolor=&quot;TextWhite&quot;
+									disabledtextcolor=&quot;TextWhiteDisable&quot;"/>
+	<Class name="EditText" value="normaltextcolor=&quot;TextDefault&quot;
+								  disabledtextcolor=&quot;TextDefaultDisable&quot;"/>
+	<Class name="ListItem" value="bkcolor=&quot;BackgroundDefault&quot;
+								  halign=&quot;left&quot; valign=&quot;center&quot; mousechild=&quot;false&quot;
+								  hotimage=&quot;file='../public/list/item' source='0,0,32,32' corner='6,6,6,6'&quot;
+								  selectednormalimage=&quot;file='../public/list/item' source='32,0,64,32' corner='6,6,6,6'&quot;
+								  selectedtextcolor=&quot;TextWhite&quot;
+								  minheight=&quot;24&quot;
+								  textpadding=&quot;4,0,4,0&quot;"/>
+	<Class name="ListItem_Btn" value="bkcolor=&quot;BackgroundDefault&quot;
+								  halign=&quot;left&quot; valign=&quot;center&quot; mousechild=&quot;false&quot;
+								  hotimage=&quot;file='../public/list/item' source='0,0,32,32' corner='6,6,6,6'&quot;
+								  minheight=&quot;24&quot;
+								  textpadding=&quot;4,0,4,0&quot;"/>
+	<Class name="vscrollbar" width="8" fadealpha="true" thumbnormalimage="file='../public/vscrollbar/thumb_normal.png'  corner='4,3,3,3'" thumbhotimage="file='../public/vscrollbar/thumb_hovered.png' corner='3,3,3,3'" showbutton1="false" showbutton2="false" />
+	<Class name="hscrollbar" height="8" fadealpha="true" thumbnormalimage="file='../public/hscrollbar/thumb_normal.png' corner='4,3,3,3'" thumbhotimage="file='../public/hscrollbar/thumb_hovered.png' corner='3,3,3,3'" showbutton1="false" showbutton2="false"/>
+
+	<Class name="Group" value="bkimage=&quot;file='../public/group/group' source='0,0,18,18' corner='5,5,5,5'&quot;"/>
+
+	<Class name="Edit" value="normalimage=&quot;file='../public/edit/Edit' source='0,0,32,32' corner='6,6,6,6'&quot; 
+							  hotimage=&quot;file='../public/edit/Edit' source='32,0,64,32' corner='6,6,6,6'&quot;
+							  focusedimage=&quot;file='../public/edit/Edit' source='64,0,96,32' corner='6,6,6,6'&quot;
+							  disabledimage=&quot;file='../public/edit/Edit' source='96,0,128,32' corner='6,6,6,6'&quot;"/>
+
+	<Class name="List_View" value="vscrollbar=&quot;true&quot;
+								autovscroll=&quot;true&quot;
+								header=&quot;hidden&quot;
+								fixedscrollbar=&quot;true&quot;
+								vscrollbarClass=&quot;VScrollBar&quot;
+								itemhotimage=&quot;file='List_View' source='0,0,32,32' corner='4,4,4,4'&quot;
+								itemselectedimage=&quot;file='List_View' source='32,0,64,32' corner='4,4,4,4'&quot;
+								textpadding=&quot;4,0,4,0&quot;
+								itemfont=&quot;1&quot;
+								itemselectedbkcolor=&quot;#00000000&quot;
+								itemhotbkcolor=&quot;#00000000&quot;
+								itemtextpadding=&quot;4,0,4,0&quot;"/>
+
+	<Class name="ComboBox" value="textpadding=&quot;4,6,4,6&quot; 
+							normalimage=&quot;file='btn' source='0,0,32,32' corner='6,6,6,6'&quot; 
+							hotimage=&quot;file='btn' source='32,0,64,32' corner='6,6,6,6'&quot;
+							pushedimage=&quot;file='btn' source='64,0,96,32' corner='6,6,6,6'&quot;
+							itemhotimage=&quot;file='List_View' source='0,0,32,32' corner='6,6,6,6'&quot;
+							itemselectedimage=&quot;file='List_View' source='32,0,64,32' corner='6,6,6,6'&quot;
+							itemtextpadding=&quot;4,-2,4,-2&quot; 
+							itemfont=&quot;1&quot;
+							itemhotbkcolor=&quot;#00000000&quot;
+							itemselectedbkcolor=&quot;#00000000&quot;
+							textcolor=&quot;#FFFFFFFF&quot;"/>
+	<Class name="TabBtn" value="hotimage=&quot;file='Group_Default' source='0,0,32,32' corner='4,4,4,4'&quot; 
+							pushedimage=&quot;file='Group_Default' source='32,0,64,32' corner='4,4,4,4'&quot;
+							selectedimage=&quot;file='btn' source='0,0,32,32' corner='4,4,4,4'&quot; 
+							selectedhotimage=&quot;file='btn' source='32,0,64,32' corner='4,4,4,4'&quot; 
+							selectedpushedimage=&quot;file='btn' source='64,0,96,32' corner='4,4,4,4'&quot; 
+							textcolor=&quot;#FF000000&quot;
+							selectedtextcolor=&quot;#FFFFFFFF&quot;"/>
+
+</Global>

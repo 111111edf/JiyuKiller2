@@ -1,0 +1,99 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json",
+  "runs": [
+    {
+      "results": [],
+      "tool": {
+        "driver": {
+          "name": "PREfast",
+          "fullName": "MSVC Code Analysis",
+          "version": "14.44.35228.0",
+          "informationUri": "https://aka.ms/cpp/ca"
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/main/base/src/global.cpp"
+          },
+          "roles": [
+            "analysisTarget"
+          ],
+          "hashes": {
+            "sha-256": "e5e823d322923603ed1f159290a4ea106aebded8cd81f297937b6175d0d905ba"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/main/base/global.h"
+          },
+          "hashes": {
+            "sha-256": "68c3dc4923bd76d190ca49c571fa84fe37076605e5d6fca24e3b570e9deb12a6"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/utils/stringtable.h"
+          },
+          "hashes": {
+            "sha-256": "b2a387b55f749fcf2252905911de8f61b4cc5b09f5f92946408a42e55924a8ad"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/base_config.h"
+          },
+          "hashes": {
+            "sha-256": "bcdda75ddf9e3abae0a5f1343ac7a51f18754643607e472657da301a2a8a0aae"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/build/build_config.h"
+          },
+          "hashes": {
+            "sha-256": "5ed79932d7e8f2a157cb30e161f2b1344eebec147a3d701873915e408bf6acf1"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/build/defines.h"
+          },
+          "hashes": {
+            "sha-256": "e5f81cfc87d9933f3a71fa4f663fd1a44de6ff619d5c55efe4c8cd0626c706b8"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/build/winsdk_config.h"
+          },
+          "hashes": {
+            "sha-256": "cde2501b065a32ec9ae612769f01a9283e9e9be11c6ada89b30dacc206a665f0"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/utils/system.h"
+          },
+          "hashes": {
+            "sha-256": "d71cb1320a0b4e42a135e747daefb683557fb4c33d273941fe05972bbed302c4"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/core/utils/tool.h"
+          },
+          "hashes": {
+            "sha-256": "0574b2852197296fe548eda0cee37379cce39ef0eaf3696686282d53f9d675f2"
+          }
+        }
+      ]
+    }
+  ]
+}

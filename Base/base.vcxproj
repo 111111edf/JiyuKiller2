@@ -1,0 +1,431 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="12.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="base.h" />
+    <ClInclude Include="base_config.h" />
+    <ClInclude Include="base_export.h" />
+    <ClInclude Include="base_types.h" />
+    <ClInclude Include="build\build_config.h" />
+    <ClInclude Include="build\stdafx.h" />
+    <ClInclude Include="build\winsdk_config.h" />
+    <ClInclude Include="build\xp_style_manifest_win.h" />
+    <ClInclude Include="callback\callback.h" />
+    <ClInclude Include="compiler_specific.h" />
+    <ClInclude Include="encrypt\aes.h" />
+    <ClInclude Include="encrypt\chacha20.h" />
+    <ClInclude Include="encrypt\crypto_buffer.h" />
+    <ClInclude Include="encrypt\des.h" />
+    <ClInclude Include="encrypt\digest.h" />
+    <ClInclude Include="encrypt\encrypt.h" />
+    <ClInclude Include="encrypt\hmac_sha256.h" />
+    <ClInclude Include="encrypt\md5.h" />
+    <ClInclude Include="encrypt\openssl_link.h" />
+    <ClInclude Include="encrypt\rsa.h" />
+    <ClInclude Include="encrypt\sha1.h" />
+    <ClInclude Include="encrypt\sha256.h" />
+    <ClInclude Include="encrypt\sha512.h" />
+    <ClInclude Include="encrypt\symmetric_cipher.h" />
+    <ClInclude Include="error.h" />
+    <ClInclude Include="file\file_path.h" />
+    <ClInclude Include="file\file_util.h" />
+    <ClInclude Include="framework\default_message_pump.h" />
+    <ClInclude Include="framework\message_loop.h" />
+    <ClInclude Include="framework\message_loop_proxy.h" />
+    <ClInclude Include="framework\message_pump.h" />
+    <ClInclude Include="framework\observer_list.h" />
+    <ClInclude Include="framework\task.h" />
+    <ClInclude Include="framework\win_io_message_pump.h" />
+    <ClInclude Include="framework\win_message_pump.h" />
+    <ClInclude Include="framework\win_ui_message_pump.h" />
+    <ClInclude Include="hardware\cpu.h" />
+    <ClInclude Include="macros.h" />
+    <ClInclude Include="memory\blockbuffer.h" />
+    <ClInclude Include="memory\lazy_instance.h" />
+    <ClInclude Include="memory\deleter.h" />
+    <ClInclude Include="memory\singleton.h" />
+    <ClInclude Include="network\http_util.h" />
+    <ClInclude Include="network\wss_util.h" />
+    <ClInclude Include="network\network_util.h" />
+    <ClInclude Include="network\nio_base.h" />
+    <ClInclude Include="network\socket.h" />
+    <ClInclude Include="port.h" />
+    <ClInclude Include="synchronization\lock.h" />
+    <ClInclude Include="synchronization\semaphore.h" />
+    <ClInclude Include="synchronization\waitable_event.h" />
+    <ClInclude Include="third_party\chrome\atomicops.h" />
+    <ClInclude Include="third_party\chrome\atomicops_internals_arm_gcc.h" />
+    <ClInclude Include="third_party\chrome\atomicops_internals_atomicword_compat.h" />
+    <ClInclude Include="third_party\chrome\atomicops_internals_x86_gcc.h" />
+    <ClInclude Include="third_party\chrome\atomicops_internals_x86_macosx.h" />
+    <ClInclude Include="third_party\chrome\atomicops_internals_x86_msvc.h" />
+    <ClInclude Include="third_party\convert_utf\ConvertUTF.h" />
+    <ClInclude Include="third_party\modp_b64\modp_b64.h" />
+    <ClInclude Include="third_party\modp_b64\modp_b64_data.h" />
+    <ClInclude Include="thread\framework_thread.h" />
+    <ClInclude Include="thread\thread.h" />
+    <ClInclude Include="thread\thread_local.h" />
+    <ClInclude Include="thread\thread_manager.h" />
+    <ClInclude Include="time\time.h" />
+    <ClInclude Include="util\at_exit.h" />
+    <ClInclude Include="util\base64.h" />
+    <ClInclude Include="util\cmd_line_args.h" />
+    <ClInclude Include="util\stringize_macros.h" />
+    <ClInclude Include="util\string_number_conversions.h" />
+    <ClInclude Include="util\json_util.h" />
+    <ClInclude Include="util\string_util.h" />
+    <ClInclude Include="util\template_util.h" />
+    <ClInclude Include="util\unicode.h" />
+    <ClInclude Include="util\valuemap.h" />
+    <ClInclude Include="util\zip_util.h" />
+    <ClInclude Include="third_party\minizip-ng\mz.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_config.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_crypt.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_os.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_strm.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_strm_mem.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_strm_os.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_strm_pkcrypt.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_strm_wzaes.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_strm_zlib.h" />
+    <ClInclude Include="third_party\minizip-ng\mz_zip.h" />
+    <ClInclude Include="third_party\minizip-ng\compat\ioapi.h" />
+    <ClInclude Include="third_party\minizip-ng\compat\unzip.h" />
+    <ClInclude Include="third_party\minizip-ng\compat\zip.h" />
+    <ClInclude Include="win32\display_util.h" />
+    <ClInclude Include="win32\dwm_util.h" />
+    <ClInclude Include="win32\object_watcher.h" />
+    <ClInclude Include="win32\path_util.h" />
+    <ClInclude Include="win32\picture_util.h" />
+    <ClInclude Include="win32\pixel_data.h" />
+    <ClInclude Include="win32\platform_string_util.h" />
+    <ClInclude Include="win32\process_util.h" />
+    <ClInclude Include="win32\scoped_win_handle.h" />
+    <ClInclude Include="win32\security_util.h" />
+    <ClInclude Include="win32\services_util.h" />
+    <ClInclude Include="win32\shared_memory.h" />
+    <ClInclude Include="win32\Shell_util.h" />
+    <ClInclude Include="win32\winntEx.h" />
+    <ClInclude Include="win32\win_util.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="build\stdafx.cpp" />
+    <ClCompile Include="encrypt\aes.cpp" />
+    <ClCompile Include="encrypt\chacha20.cpp" />
+    <ClCompile Include="encrypt\crypto_buffer.cpp" />
+    <ClCompile Include="encrypt\des.cpp" />
+    <ClCompile Include="encrypt\digest.cpp" />
+    <ClCompile Include="encrypt\encrypt.cpp" />
+    <ClCompile Include="encrypt\hmac_sha256.cpp" />
+    <ClCompile Include="encrypt\md5.cpp" />
+    <ClCompile Include="encrypt\rsa.cpp" />
+    <ClCompile Include="encrypt\sha1.cpp" />
+    <ClCompile Include="encrypt\sha256.cpp" />
+    <ClCompile Include="encrypt\sha512.cpp" />
+    <ClCompile Include="encrypt\symmetric_cipher.cpp" />
+    <ClCompile Include="file\file_util.cpp" />
+    <ClCompile Include="file\file_util_posix.cpp" />
+    <ClCompile Include="file\file_util_win.cpp" />
+    <ClCompile Include="framework\default_message_pump.cpp" />
+    <ClCompile Include="framework\message_loop.cpp" />
+    <ClCompile Include="framework\message_loop_proxy.cpp" />
+    <ClCompile Include="framework\message_pump.cpp" />
+    <ClCompile Include="framework\win_io_message_pump.cpp" />
+    <ClCompile Include="framework\win_message_pump.cpp" />
+    <ClCompile Include="framework\win_ui_message_pump.cpp" />
+    <ClCompile Include="hardware\cpu.cpp" />
+    <ClCompile Include="network\Client.cpp" />
+    <ClCompile Include="network\Connection.cpp" />
+    <ClCompile Include="network\ConnLike.cpp" />
+    <ClCompile Include="network\datagram.cpp" />
+    <ClCompile Include="network\http_util.cpp" />
+    <ClCompile Include="network\wss_util.cpp" />
+    <ClCompile Include="network\iocp.cpp" />
+    <ClCompile Include="network\network_util.cpp" />
+    <ClCompile Include="network\server.cpp" />
+    <ClCompile Include="network\socket.cpp" />
+    <ClCompile Include="synchronization\lock_posix.cpp" />
+    <ClCompile Include="synchronization\lock_win.cpp" />
+    <ClCompile Include="synchronization\semaphore_posix.cpp" />
+    <ClCompile Include="synchronization\semaphore_win.cpp" />
+    <ClCompile Include="synchronization\waitable_event_posix.cpp" />
+    <ClCompile Include="synchronization\waitable_event_win.cpp" />
+    <ClCompile Include="third_party\chrome\atomicops_internals_x86_gcc.cc" />
+    <ClCompile Include="third_party\convert_utf\ConvertUTF.c" />
+    <ClCompile Include="third_party\modp_b64\modp_b64.cc" />
+    <ClCompile Include="thread\framework_thread.cpp" />
+    <ClCompile Include="thread\thread_local_posix.cpp" />
+    <ClCompile Include="thread\thread_local_win.cpp" />
+    <ClCompile Include="thread\thread_manager.cpp" />
+    <ClCompile Include="thread\thread_posix.cpp" />
+    <ClCompile Include="thread\thread_win.cpp" />
+    <ClCompile Include="time\time.cpp" />
+    <ClCompile Include="time\time_posix.cpp" />
+    <ClCompile Include="time\time_win.cpp" />
+    <ClCompile Include="util\at_exit.cpp" />
+    <ClCompile Include="util\base64.cpp" />
+    <ClCompile Include="util\cmd_line_args.cpp" />
+    <ClCompile Include="util\string_number_conversions.cpp" />
+    <ClCompile Include="util\json_util.cpp" />
+    <ClCompile Include="util\string_util.cpp" />
+    <ClCompile Include="util\zip_util.cpp" />
+    <ClCompile Include="third_party\minizip-ng\mz_zip.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_strm.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_strm_mem.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_strm_zlib.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_strm_pkcrypt.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_strm_wzaes.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_crypt.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_crypt_openssl.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_os.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_os_win32.c" />
+    <ClCompile Include="third_party\minizip-ng\mz_strm_os_win32.c" />
+    <ClCompile Include="third_party\minizip-ng\compat\ioapi.c" />
+    <ClCompile Include="third_party\minizip-ng\compat\unzip.c" />
+    <ClCompile Include="third_party\minizip-ng\compat\zip.c" />
+    <ClCompile Include="win32\display_util.cpp" />
+    <ClCompile Include="win32\dwm_util.cpp" />
+    <ClCompile Include="win32\object_watcher.cpp" />
+    <ClCompile Include="win32\path_util.cpp" />
+    <ClCompile Include="win32\picture_util.cpp" />
+    <ClCompile Include="win32\pixel_data.cpp" />
+    <ClCompile Include="win32\platform_string_util.cpp" />
+    <ClCompile Include="win32\process_util.cpp" />
+    <ClCompile Include="win32\security_util.cpp" />
+    <ClCompile Include="win32\services_util.cpp" />
+    <ClCompile Include="third_party\zlib\adler32.c" />
+    <ClCompile Include="third_party\zlib\compress.c" />
+    <ClCompile Include="third_party\zlib\crc32.c" />
+    <ClCompile Include="third_party\zlib\deflate.c" />
+    <ClCompile Include="third_party\zlib\gzclose.c" />
+    <ClCompile Include="third_party\zlib\gzlib.c" />
+    <ClCompile Include="third_party\zlib\gzread.c" />
+    <ClCompile Include="third_party\zlib\gzwrite.c" />
+    <ClCompile Include="third_party\zlib\infback.c" />
+    <ClCompile Include="third_party\zlib\inffast.c" />
+    <ClCompile Include="third_party\zlib\inflate.c" />
+    <ClCompile Include="third_party\zlib\inftrees.c" />
+    <ClCompile Include="third_party\zlib\trees.c" />
+    <ClCompile Include="third_party\zlib\uncompr.c" />
+    <ClCompile Include="third_party\zlib\zutil.c" />
+    <ClCompile Include="win32\shared_memory.cpp" />
+    <ClCompile Include="win32\Shell_util.cpp" />
+    <ClCompile Include="win32\win_util.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="PropertySheet.props" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{8D9A6595-717A-41C8-B468-0011A72BE3D1}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>base</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0.22621.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <SpectreMitigation>false</SpectreMitigation>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <SpectreMitigation>false</SpectreMitigation>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <SpectreMitigation>false</SpectreMitigation>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+    <SpectreMitigation>false</SpectreMitigation>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(SolutionDir)Lib\$(Platform)_d</OutDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <IntDir>$(SolutionDir)Temp\$(ProjectName)\$(Configuration)_$(Platform)\</IntDir>
+    <TargetName>$(ProjectName)_d</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <TargetName>$(ProjectName)_d</TargetName>
+    <OutDir>$(SolutionDir)Lib\$(Platform)_d</OutDir>
+    <IntDir>$(SolutionDir)Temp\$(ProjectName)\$(Configuration)_$(Platform)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(SolutionDir)Lib\$(Platform)</OutDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <IntDir>$(SolutionDir)Temp\$(ProjectName)\$(Configuration)_$(Platform)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(SolutionDir)Lib\$(Platform)</OutDir>
+    <IntDir>$(SolutionDir)Temp\$(ProjectName)\$(Configuration)_$(Platform)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <PrecompiledHeader>
+      </PrecompiledHeader>
+      <WarningLevel>Level4</WarningLevel>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;NOMINMAX;CURL_STATICLIB;HAVE_ZLIB;ZLIB_COMPAT;HAVE_PKCRYPT;HAVE_WZAES;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <AdditionalIncludeDirectories>$(OpenSslIncludeDir);$(ProjectDir)third_party\zlib;$(ProjectDir)third_party\minizip-ng;$(ProjectDir)third_party\minizip-ng\compat;$(ProjectDir)third_party\json;.\;..\</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4100;4127;4244;4245;4310;4355;4505;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;iphlpapi.lib;snmpapi.lib;Netapi32.lib;ntdll.lib;Gdi32.lib;Shell32.lib;Comdlg32.lib;Psapi.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Lib>
+      <AdditionalLibraryDirectories>$(ProjectDir)..\..\libs\</AdditionalLibraryDirectories>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PrecompiledHeader>
+      </PrecompiledHeader>
+      <WarningLevel>Level4</WarningLevel>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_LIB;NOMINMAX;CURL_STATICLIB;HAVE_ZLIB;ZLIB_COMPAT;HAVE_PKCRYPT;HAVE_WZAES;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <AdditionalIncludeDirectories>$(OpenSslIncludeDir);$(ProjectDir)third_party\zlib;$(ProjectDir)third_party\minizip-ng;$(ProjectDir)third_party\minizip-ng\compat;$(ProjectDir)third_party\json;.\;..\</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4100;4127;4244;4245;4310;4355;4505;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;iphlpapi.lib;snmpapi.lib;Netapi32.lib;ntdll.lib;Gdi32.lib;Shell32.lib;Comdlg32.lib;Psapi.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Lib>
+      <AdditionalLibraryDirectories>$(ProjectDir)..\..\libs\x64\</AdditionalLibraryDirectories>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+      <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <PrecompiledHeader>
+      </PrecompiledHeader>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;NOMINMAX;CURL_STATICLIB;HAVE_ZLIB;ZLIB_COMPAT;HAVE_PKCRYPT;HAVE_WZAES;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <AdditionalIncludeDirectories>$(OpenSslIncludeDir);$(ProjectDir)third_party\zlib;$(ProjectDir)third_party\minizip-ng;$(ProjectDir)third_party\minizip-ng\compat;$(ProjectDir)third_party\json;.\;..\</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4100;4127;4189;4244;4245;4310;4355;4505;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>ws2_32.lib;iphlpapi.lib;snmpapi.lib;Netapi32.lib;ntdll.lib;Gdi32.lib;Shell32.lib;Comdlg32.lib;Psapi.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Lib>
+      <AdditionalLibraryDirectories>$(ProjectDir)..\..\libs\</AdditionalLibraryDirectories>
+      <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <PrecompiledHeader>
+      </PrecompiledHeader>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_LIB;NOMINMAX;CURL_STATICLIB;HAVE_ZLIB;ZLIB_COMPAT;HAVE_PKCRYPT;HAVE_WZAES;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <AdditionalIncludeDirectories>$(OpenSslIncludeDir);$(ProjectDir)third_party\zlib;$(ProjectDir)third_party\minizip-ng;$(ProjectDir)third_party\minizip-ng\compat;$(ProjectDir)third_party\json;.\;..\</AdditionalIncludeDirectories>
+      <DisableSpecificWarnings>4100;4127;4189;4244;4245;4310;4355;4505;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <OmitFramePointers>false</OmitFramePointers>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>ws2_32.lib;iphlpapi.lib;snmpapi.lib;Netapi32.lib;ntdll.lib;Gdi32.lib;Shell32.lib;Comdlg32.lib;Psapi.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Lib>
+      <AdditionalLibraryDirectories>$(ProjectDir)..\..\libs\x64\</AdditionalLibraryDirectories>
+      <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

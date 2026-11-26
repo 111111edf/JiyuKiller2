@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window size="580,400" mininfo="580,400" caption="0,0,90,32" shadowattached="false" sizebox="0,0,0,0">
+	<VBox padding="0,0,0,0" name="root">
+		<HBox height="32" bkcolor="BackgroundDefault" name="titlebkg">
+			<HBox bkcolor="ThemeTransparent9" name="title">
+				<Control width="8"/>
+				<Label class="h1" text="Toolkit"/>
+				<Control width="stretch"/>
+				<Button class="btn_wnd_min" name="minbtn" width="45"/>
+				<Button class="btn_wnd_max" name="maxbtn" width="45"/>
+				<Button class="btn_wnd_restore" name="restorebtn" width="45" visible="false"/>
+				<Button class="btn_wnd_close" name="closebtn" width="45"/>
+			</HBox>
+		</HBox>
+		<HBox bkcolor="BackgroundDefault">
+			<ListBox bkcolor="ThemeTransparent6" width="128" name="Tab"/>
+			<VBox name="RightView"/>
+		</HBox>
+	</VBox>
+</Window>

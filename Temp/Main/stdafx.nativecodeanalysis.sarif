@@ -1,0 +1,323 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://schemastore.azurewebsites.net/schemas/json/sarif-2.1.0-rtm.5.json",
+  "runs": [
+    {
+      "results": [],
+      "tool": {
+        "driver": {
+          "name": "PREfast",
+          "fullName": "MSVC Code Analysis",
+          "version": "14.44.35228.0",
+          "informationUri": "https://aka.ms/cpp/ca"
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "artifacts": [
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/main/build/stdafx.cpp"
+          },
+          "roles": [
+            "analysisTarget"
+          ],
+          "hashes": {
+            "sha-256": "abdb183a1e15811f38fcb9526abc923975f7d6a12b2ce0e53abf7cca0561da9d"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/main/build/stdafx.h"
+          },
+          "hashes": {
+            "sha-256": "2343afd7bbfe32ed638db36c1892cbd5372591c32920d42380a6255baac3d148"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/util/string_util.h"
+          },
+          "hashes": {
+            "sha-256": "2ae575a23a1ec0c5638395203322b94726a4e3493bc9ffef9938fcc84c80a3ba"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/base_export.h"
+          },
+          "hashes": {
+            "sha-256": "cb2e107ccfc61f52e170e6c242a4957ee069b4178ae7c83c59605b1692a39d1d"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/base_config.h"
+          },
+          "hashes": {
+            "sha-256": "1d539931ea6134259cce7141c25753ee47b08454f1feec2932923ee54a98a24e"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/port.h"
+          },
+          "hashes": {
+            "sha-256": "587a08118bce40457f2a4c1c91ae284f5e2d7790a6d873f9355e91bec1f02447"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/build/build_config.h"
+          },
+          "hashes": {
+            "sha-256": "1126a978f2ae76217a509c6faf455c626aaf8aea2bf48c7ca3572949c32b6989"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/build/winsdk_config.h"
+          },
+          "hashes": {
+            "sha-256": "b04674e2073efa12a9ef9056e3c3bf2c461e8ed7c44ee703840e297e1727b7da"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/base_types.h"
+          },
+          "hashes": {
+            "sha-256": "631bb6ea9c123ea0327ff3040b73cd83dd1dcab9b01c9107d1741a880b8395c3"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/util/unicode.h"
+          },
+          "hashes": {
+            "sha-256": "0dd0690f27ea7dbfe7cc4d8c216310b6820bff3e5983ee274db3739392bf7f7d"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/util/string_number_conversions.h"
+          },
+          "hashes": {
+            "sha-256": "6554046de545480aaa38011d236df50c37fa942751d7b42d26760446c1d4b544"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/memory/singleton.h"
+          },
+          "hashes": {
+            "sha-256": "19b44b08ecb5910b6a9657c70af72525ff8be2b956ffd59d30b85ffa3f907c30"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/util/at_exit.h"
+          },
+          "hashes": {
+            "sha-256": "7abefbb09965021735efeed01c8f324dedfecd0bc908ceecf5ebea4555b72237"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/callback/callback.h"
+          },
+          "hashes": {
+            "sha-256": "9ae4342e764ce27ccf50132e30b840a149ea495dc8be53b841763024f1f7f94f"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/synchronization/lock.h"
+          },
+          "hashes": {
+            "sha-256": "7ebfdf954038b1f9583ad0951002b1e173712ba0023e6062e3909e67de47c01e"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/win32/platform_string_util.h"
+          },
+          "hashes": {
+            "sha-256": "1eaffd057b10e20b7617c28f96d1f22887687f2a7af42606fe328b68052c4968"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/win32/path_util.h"
+          },
+          "hashes": {
+            "sha-256": "fe692552933f6a14e414ccb9680121305d3d8bda58a186f8cd632ff3c15f9b0d"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/win32/win_util.h"
+          },
+          "hashes": {
+            "sha-256": "5ebd979aaf2bef5633b98381d9c4f257d04f96dbd9e58810c2dec786724ff481"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/thread/thread_manager.h"
+          },
+          "hashes": {
+            "sha-256": "11f36c135671c85f89c867bc4a6ec90c282e0416b9dd140c286a6cebc8035d28"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/thread/framework_thread.h"
+          },
+          "hashes": {
+            "sha-256": "86de3f0eadcdf84de42578c7c0054e64a141297b9d22fe7bc6bc57d673010e25"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/thread/thread.h"
+          },
+          "hashes": {
+            "sha-256": "34b9ce40cd39a08c9afcb8d0037a5d701a195901e86ace4f0caa8db613d8b2b2"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/thread/thread_local.h"
+          },
+          "hashes": {
+            "sha-256": "5bb431fcfcacc8f50683d07c584cc20f508405f0506fd63b2f34441b2ffde870"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/macros.h"
+          },
+          "hashes": {
+            "sha-256": "4559f10abea010d8d5d164156e8201af74a3898da34ce5731e1fa4e0628959fa"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/message_loop.h"
+          },
+          "hashes": {
+            "sha-256": "9f026c7adb66acd0d45351ab0a1521439aabd3a1c4ff1076b205c852985a271a"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/default_message_pump.h"
+          },
+          "hashes": {
+            "sha-256": "8981dd0d468e72920db564e69e8f514f2ca3807f782f89f4cf7732b6cf294335"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/message_pump.h"
+          },
+          "hashes": {
+            "sha-256": "93b06bba1e3220c43a31f989a6d3741fcfd4f809cfc3639bf9a7c01c630b1fc2"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/time/time.h"
+          },
+          "hashes": {
+            "sha-256": "e3ae59f4bd425f3f04733d08c9add441b2ecd6aa0bf21bb52d80fda7a2a9c6d8"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/synchronization/waitable_event.h"
+          },
+          "hashes": {
+            "sha-256": "c972561b2d85eb44430af4b19337a0fda3aa3d1fbf1ac4706efe03b96608b8b4"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/message_loop_proxy.h"
+          },
+          "hashes": {
+            "sha-256": "e53c33cad8c4f9cd25f325baed5dc9cbde297cc99b6c3ea4c838493ecb7b84b2"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/observer_list.h"
+          },
+          "hashes": {
+            "sha-256": "23574d87d4bfaf2b8c5f5eecd9aab946bb9f19574887120207c40dde1259d686"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/win_io_message_pump.h"
+          },
+          "hashes": {
+            "sha-256": "f0a98c7996217031b7e47a29b37d257452f93df57dbdff140f2d73e80caf57bf"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/win_message_pump.h"
+          },
+          "hashes": {
+            "sha-256": "aa087ee55ed1c157b140443c6984181130af5691138e9f7b720c98c708e26347"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/win32/scoped_win_handle.h"
+          },
+          "hashes": {
+            "sha-256": "1a87d38ef43db5339f719f8ea7695e5ee8b0364747f43233fefcd80b4448ab42"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/win_ui_message_pump.h"
+          },
+          "hashes": {
+            "sha-256": "8408ce21f7372493163deb0d40cec39ffec2fe5ba03ca8272956d25c2d438106"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/file/file_util.h"
+          },
+          "hashes": {
+            "sha-256": "56a86c8011ba1afc86c8f7fc09383136dd09e60de9700d74cc9c0b762ee057ed"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/file/file_path.h"
+          },
+          "hashes": {
+            "sha-256": "c3e4c25fb3f42cd2a133e505e51d1395830cb423f97edcc7fde77f69d16edb12"
+          }
+        },
+        {
+          "location": {
+            "uri": "file:///f:/proj/jk2/base/framework/task.h"
+          },
+          "hashes": {
+            "sha-256": "5de513dc19ed0bd34a59875a661b1a76ab4c9cbfa17b4ba201e8e1a486f60c64"
+          }
+        }
+      ]
+    }
+  ]
+}

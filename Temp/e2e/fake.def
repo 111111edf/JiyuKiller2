@@ -1,0 +1,5 @@
+LIBRARY "libTDDesk2.dll"
+
+EXPORTS
+    QueryScreen=_QueryScreen@4
+    QueryMixed=_QueryMixed@4
