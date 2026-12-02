@@ -430,11 +430,16 @@ extern bool BindPort(WORD port);
 extern bool SendUDPData(const BYTE* pData, size_t Datasize);
 // 关机/重启
 extern bool SendRemoteShutdown(UINT32 ipaddr, DWORD type, std::wstring Content, DWORD delay = 0);
+// 远程消息（教师端）
 extern bool SendCOMDChat(UINT32 ipaddr, std::wstring Content);
+// 远程打开URL
 extern bool SendCOMDOpenUrl(UINT32 ipaddr, std::wstring Url);
+// 远程命令
 extern bool SendCOMDOpenProgram(UINT32 ipaddr, std::wstring Path, std::wstring Args,
 	DWORD Show = 0, DWORD Fallback = 1);
+// 远程黑屏
 extern bool SendCOMDLockInput(UINT32 ipaddr, bool LockInput, bool TimerFlag, DWORD Timeout);
+// 远程消息
 extern bool SendRemoteChat(UINT32 ipaddr, std::wstring Content);
 extern bool SendRemoteBlackscreen(UINT32 ipaddr, BOOL LockInput, DWORD Timeout = 10);
 extern bool SendRemoteUnlockBlackscreen(UINT32 ipaddr);
