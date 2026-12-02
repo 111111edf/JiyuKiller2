@@ -1,6 +1,6 @@
 LIBRARY "Hook.dll"
 
 EXPORTS
-    Refush @3
-    Init=?Init@@YGKXZ @1
+    Init @1
     UnInit @2
+    Refush @3

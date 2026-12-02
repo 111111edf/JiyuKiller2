@@ -29,7 +29,7 @@
 
 > 这三项是代码/工程现状，不是本文档改动造成的；细节见对应模块文档。
 
-1. **x64 的 `Hook.dll` 当前不导出 `Init`**：`Hook/Hook.def` 把 `Init` 写成 32 位 `__stdcall` 修饰名 `?Init@@YGKXZ`，x64 链接后导出表只有 `Refush`、`UnInit`（已用 `dumpbin /exports Run\Debug_x64\Hook.dll` 核实）。`Core` 注入时 `RemoteGetProcAddress("Init")` 会失败，**x64 注入不可用**；修复方式见 `docs/08-hook.md` §12。
+1. **`Hook.dll` 的导出名已统一**：旧 `Hook.def` 使用 32 位修饰名，导致 x64 不导出 `Init`，且 `Init` 会与 `base.lib` 的 `FrameworkThread::Init` 冲突（LNK4022/LNK2001）。现已改为 `exports.cpp` 使用 `extern "C"` + 按平台选择 `Hook.Win32.def` / `Hook.x64.def`，两种位数都导出 `Init`/`UnInit`/`Refush`（已用 `dumpbin` 验证）。
 2. **Release 的 CRT 已统一为 `/MT`**：原先 `DuiLib`、`ui_components` 的 Release 用 `/MD`，与 `Main`/`Base`/`Core`/`Media` 的 `/MT` 冲突；仓库中的工程文件已改为 `MultiThreaded`。如果使用旧的 `Lib` 产物，请先清理 `Temp`/`Lib` 再重建，避免把旧的 `/MD` 目标文件链接进 `/MT` 程序。
 3. **`ui_components` 与 `libcef_dll_wrapper` 目前只“链接”不“使用”**：Main 源码没有引用它们的符号，链接器不会抽出任何目标文件；但 `Main.vcxproj` 的链接清单包含它们，删除工程会缺库。它们属于“构建期参与、运行期未使用”。
 

@@ -2,9 +2,9 @@
 #include "Hooks.h"
 #include "Public/ShareMemory.h"
 #include "libInjecter/libInjecter.h"
-#define EXPORT __declspec(dllexport)
 using namespace RemoteMemory;
-EXPORT BOOL __stdcall Refush(RemoteArg* Arg) {
+extern "C" {
+BOOL __stdcall Refush(RemoteArg* Arg) {
 	switch (Arg->type) {
 		case 0: {
 			if (!pSharememoryData) return FALSE;
@@ -21,10 +21,11 @@ EXPORT BOOL __stdcall Refush(RemoteArg* Arg) {
 	}
 	return FALSE;
 }
-EXPORT DWORD __stdcall Init() {
+DWORD __stdcall Init() {
 	return Load() ? 0 : Lasterror;
 }
-EXPORT BOOL __stdcall UnInit() {
+BOOL __stdcall UnInit() {
 	UnLoad();
 	return TRUE;
 }
+} // extern "C"
