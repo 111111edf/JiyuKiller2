@@ -128,6 +128,13 @@ public:
 	ListBox*			DeviceList				= nullptr; // 高级功能 - 设备列表
 	Button*				DeviceList_Refushbtn	= nullptr; // 高级功能 - 设备列表刷新按钮
 	RichEdit*			DeviceList_searchbox	= nullptr; // 高级功能 - 设备列表搜索框
+	HBox*				rpfgroup_tip			= nullptr; // 高级功能 - 远程电源操作 - 提示分组
+	RichEdit*			rpfgroup_tip_edit		= nullptr; // 高级功能 - 远程电源操作 - 提示
+	HBox*				rpfgroup_time			= nullptr; // 高级功能 - 远程电源操作 - 倒计时分组
+	RichEdit*			rpfgroup_time_edit		= nullptr; // 高级功能 - 远程电源操作 - 倒计时
+	CheckBox*			rpfgroup_check			= nullptr; // 高级功能 - 远程电源操作 - 友好模式复选框
+	bool				IsUseFriendlymode		= false;   // 高级功能 - 远程电源操作 - 启用友好模式
+	DWORD				rpftime					= 0;       // 高级功能 - 远程电源操作 - 倒计时数据
 	std::wstring		SearchDevice;					   // 高级功能 - 设备列表 - 搜索关键词
 	std::mutex			SearchDevice_mtx;
 
