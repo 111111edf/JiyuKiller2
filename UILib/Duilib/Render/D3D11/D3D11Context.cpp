@@ -31,6 +31,28 @@ constexpr int kMaxClipShapes = 8;
 constexpr float kFarPointDistance = 100000.0f;
 constexpr size_t kMaxImageCacheEntries = 256;
 
+// GPU render targets are allocated in steps instead of tracking the window size
+// one pixel at a time. An interactive resize delivers a WM_SIZE per pixel, and
+// recreating every surface (content + MSAA + depth + staging) that often stalls
+// the GPU and spikes video memory; on Windows 7 that pressure reaches DWM,
+// which shares the adapter and cannot budget it the way WDDM 1.2+ does.
+constexpr int kSurfaceGranularity = 256;
+// Keep a larger surface while the window only shrinks moderately, so dragging a
+// window smaller does not recreate surfaces per pixel either.
+constexpr int kSurfaceShrinkRatio = 2;
+// D3D11 2D texture limit for the feature levels this backend creates devices
+// with; a larger target cannot be allocated at all.
+constexpr int kMaxTargetSize = 16384;
+
+int SurfaceCapacity(int size)
+{
+	if (size <= 0)
+		return kSurfaceGranularity;
+	if (size >= kMaxTargetSize)
+		return kMaxTargetSize;
+	return (size + kSurfaceGranularity - 1) / kSurfaceGranularity * kSurfaceGranularity;
+}
+
 struct Vertex
 {
 	float x = 0.0f;
@@ -130,12 +152,21 @@ struct RenderContext_D3D11::Impl
 	HBITMAP oldBitmap = NULL;
 	GdiBitmap bitmap;
 
+	// Logical target size (what the window and the DIB mirror use).
 	int width = 0;
 	int height = 0;
+	// Allocated GPU surface size, always >= width/height and rounded up so a
+	// resize reuses the existing surfaces whenever the new size fits.
+	int surfaceWidth = 0;
+	int surfaceHeight = 0;
 	bool flipBitmap = true;
 
 	bool d3dReady = false;
 	UINT sampleCount = 1;
+	// Interactive move/resize hint: while the user drags a window border the
+	// targets are rebuilt without MSAA, then restored when the drag ends.
+	bool interactiveResize = false;
+	bool surfacesInteractive = false;
 
 	ID3D11Texture2D* contentTexture = nullptr;
 	ID3D11Texture2D* msaaTexture = nullptr;
@@ -181,6 +212,7 @@ struct RenderContext_D3D11::Impl
 	void ReleaseD3D();
 	void ReleaseImageCache();
 	bool CreateD3D();
+	bool CreateSurfaces(UINT samples, int capacityWidth, int capacityHeight);
 	bool ClearTargets(const UiRect& rcDirty = UiRect());
 	void SyncToDib();
 	void UploadDibToTexture();
@@ -297,6 +329,15 @@ void RenderContext_D3D11::Impl::ReleaseD3D()
 		}
 	};
 
+	// The immediate context keeps a reference to every view that is still bound,
+	// and D3D11 defers object destruction while such a reference exists. Without
+	// unbinding first, releasing the surfaces during a resize would keep the
+	// previous (possibly MSAA) surface set resident while the next one is
+	// allocated, doubling video memory use exactly when DWM needs it.
+	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
+	if (context)
+		context->ClearState();
+
 	ReleaseShadowSurfaces();
 	release(dsv);
 	release(contentSrv);
@@ -309,7 +350,16 @@ void RenderContext_D3D11::Impl::ReleaseD3D()
 	release(vertexBuffer);
 	vertexCapacity = 0;
 	d3dReady = false;
-};
+	sampleCount = 1;
+	surfacesInteractive = false;
+	surfaceWidth = 0;
+	surfaceHeight = 0;
+
+	// Process the deferred destruction now so the video memory is actually
+	// returned before the caller allocates the replacement surfaces.
+	if (context)
+		context->Flush();
+}
 
 bool RenderContext_D3D11::Impl::CreateD3D()
 {
@@ -321,22 +371,78 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 	if (!d3dDevice)
 		return false;
 
-	sampleCount = device.SampleCount();
+	// An interactive resize changes the window size one pixel at a time. Reuse
+	// the current surfaces as long as the requested size still fits and they are
+	// not more than twice the capacity the new size would need (so a shrink only
+	// rebuilds them when it saves real memory, not on every small step).
+	const int capacityWidth = SurfaceCapacity(width);
+	const int capacityHeight = SurfaceCapacity(height);
+	if (d3dReady && surfacesInteractive == interactiveResize &&
+		surfaceWidth >= width && surfaceHeight >= height &&
+		surfaceWidth <= capacityWidth * kSurfaceShrinkRatio &&
+		surfaceHeight <= capacityHeight * kSurfaceShrinkRatio)
+	{
+		return true;
+	}
+
+	ReleaseD3D();
+
+	// Prefer the device's highest MSAA level, but fall back for this target when
+	// the allocation is rejected (video memory limits, depth format support
+	// differences) instead of leaving the window without a render target. Failing
+	// the whole context here used to black out the window until its size changed
+	// again, because Resize kept returning "unchanged" for the broken size.
+	// While the user drags the window there is no MSAA at all: the resolve and
+	// the larger clears are pure latency on a resize that is already busy.
+	UINT candidates[4] = { 0, 0, 0, 0 };
+	UINT candidateCount = 0;
+	if (!interactiveResize)
+	{
+		for (UINT samples = device.SampleCount(); samples > 1; samples /= 2)
+			candidates[candidateCount++] = samples;
+	}
+	candidates[candidateCount++] = 1;
+
+	for (UINT index = 0; index < candidateCount; ++index)
+	{
+		if (CreateSurfaces(candidates[index], capacityWidth, capacityHeight))
+		{
+			surfacesInteractive = interactiveResize;
+			return true;
+		}
+		ReleaseD3D();
+	}
+
+	return false;
+}
+
+bool RenderContext_D3D11::Impl::CreateSurfaces(UINT samples, int capacityWidth, int capacityHeight)
+{
+	ID3D11Device* d3dDevice = D3D11Device::Instance().Device();
+	if (!d3dDevice || capacityWidth <= 0 || capacityHeight <= 0)
+		return false;
+	// D3D11 rejects anything larger than the 2D texture limit; fail cleanly
+	// instead of handing an out-of-range size (or an overflowed one) to the
+	// runtime.
+	if (capacityWidth > kMaxTargetSize || capacityHeight > kMaxTargetSize)
+		return false;
+	if (samples == 0)
+		samples = 1;
 
 	D3D11_TEXTURE2D_DESC description{};
-	description.Width = static_cast<UINT>(width);
-	description.Height = static_cast<UINT>(height);
+	description.Width = static_cast<UINT>(capacityWidth);
+	description.Height = static_cast<UINT>(capacityHeight);
 	description.MipLevels = 1;
 	description.ArraySize = 1;
 	description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-	description.SampleDesc.Count = sampleCount;
+	description.SampleDesc.Count = samples;
 	description.SampleDesc.Quality = 0;
 	description.Usage = D3D11_USAGE_DEFAULT;
 	description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
 
 	HRESULT result = E_FAIL;
 
-	if (sampleCount > 1)
+	if (samples > 1)
 	{
 		D3D11_TEXTURE2D_DESC msaaDescription = description;
 		msaaDescription.BindFlags = D3D11_BIND_RENDER_TARGET;
@@ -374,12 +480,12 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 		return false;
 
 	D3D11_TEXTURE2D_DESC depthDescription{};
-	depthDescription.Width = static_cast<UINT>(width);
-	depthDescription.Height = static_cast<UINT>(height);
+	depthDescription.Width = static_cast<UINT>(capacityWidth);
+	depthDescription.Height = static_cast<UINT>(capacityHeight);
 	depthDescription.MipLevels = 1;
 	depthDescription.ArraySize = 1;
 	depthDescription.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-	depthDescription.SampleDesc.Count = sampleCount;
+	depthDescription.SampleDesc.Count = samples;
 	depthDescription.Usage = D3D11_USAGE_DEFAULT;
 	depthDescription.BindFlags = D3D11_BIND_DEPTH_STENCIL;
 	result = d3dDevice->CreateTexture2D(&depthDescription, nullptr, &depthTexture);
@@ -391,8 +497,8 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 		return false;
 
 	D3D11_TEXTURE2D_DESC stagingDescription{};
-	stagingDescription.Width = static_cast<UINT>(width);
-	stagingDescription.Height = static_cast<UINT>(height);
+	stagingDescription.Width = static_cast<UINT>(capacityWidth);
+	stagingDescription.Height = static_cast<UINT>(capacityHeight);
 	stagingDescription.MipLevels = 1;
 	stagingDescription.ArraySize = 1;
 	stagingDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -404,6 +510,9 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 		return false;
 
 	d3dReady = true;
+	sampleCount = samples;
+	surfaceWidth = capacityWidth;
+	surfaceHeight = capacityHeight;
 	msaaSeeded = true;
 	textureDirty = false;
 	return true;
@@ -415,46 +524,103 @@ bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight, bool flip)
 		newWidth = 1;
 	if (newHeight <= 0)
 		newHeight = 1;
+	// The targets cannot exceed the D3D11 2D texture limit. Clamping keeps the
+	// context usable (the last corner of an absurdly large window is simply not
+	// rendered) instead of failing every allocation and going black.
+	if (newWidth > kMaxTargetSize)
+		newWidth = kMaxTargetSize;
+	if (newHeight > kMaxTargetSize)
+		newHeight = kMaxTargetSize;
 
-	if (bitmap.GetWidth() == newWidth && bitmap.GetHeight() == newHeight && width > 0 && height > 0)
+	const bool sameBitmap = bitmap.GetWidth() == newWidth && bitmap.GetHeight() == newHeight &&
+		flipBitmap == flip && width > 0 && height > 0;
+
+	// Unchanged size with working surfaces: Window::Paint keeps its dirty rect.
+	if (sameBitmap && d3dReady && surfacesInteractive == interactiveResize)
 		return false;
 
-	if (oldBitmap && hdc)
+	// A previous surface creation may have failed (for example when the window
+	// grew past the video memory limit). Retrying it here is what recovers such
+	// a window, so "same size" must not short-circuit the surface setup.
+	if (!sameBitmap)
 	{
-		::SelectObject(hdc, oldBitmap);
-		oldBitmap = NULL;
+		// The DIB mirror is allocated in the same 256px steps as the GPU
+		// targets, so an interactive resize only copies the new logical rect
+		// into the existing allocation instead of re-creating (and zeroing) a
+		// multi-megabyte DIB on every step.
+		const int capacityWidth = SurfaceCapacity(newWidth);
+		const int capacityHeight = SurfaceCapacity(newHeight);
+		const bool reuseBitmap = bitmap.GetStride() > 0 && bitmap.GetFlip() == flip &&
+			bitmap.GetStride() >= newWidth && bitmap.GetCapacityHeight() >= newHeight &&
+			bitmap.GetStride() <= capacityWidth * kSurfaceShrinkRatio &&
+			bitmap.GetCapacityHeight() <= capacityHeight * kSurfaceShrinkRatio;
+
+		if (!reuseBitmap)
+		{
+			if (oldBitmap && hdc)
+			{
+				::SelectObject(hdc, oldBitmap);
+				oldBitmap = NULL;
+			}
+
+			ReleaseD3D();
+
+			width = newWidth;
+			height = newHeight;
+			flipBitmap = flip;
+
+			if (!bitmap.Init(hdc, width, height, flip, capacityWidth, capacityHeight))
+			{
+				width = 0;
+				height = 0;
+				return false;
+			}
+
+			oldBitmap = static_cast<HBITMAP>(::SelectObject(hdc, bitmap.GetBitmap()));
+		}
+		else
+		{
+			width = newWidth;
+			height = newHeight;
+			if (!bitmap.SetLogicalSize(width, height))
+			{
+				// Should not happen (the reuse test guarantees it fits); fall back
+				// to a full allocation rather than leaving an inconsistent size.
+				if (oldBitmap && hdc)
+				{
+					::SelectObject(hdc, oldBitmap);
+					oldBitmap = NULL;
+				}
+				ReleaseD3D();
+				if (!bitmap.Init(hdc, width, height, flip, capacityWidth, capacityHeight))
+				{
+					width = 0;
+					height = 0;
+					return false;
+				}
+				oldBitmap = static_cast<HBITMAP>(::SelectObject(hdc, bitmap.GetBitmap()));
+			}
+		}
+
+		bitmap.Clear(UiRect(0, 0, width, height));
+
+		clip = ClipState();
+		clip.bounds = UiRect(0, 0, width, height);
+		clipStack.clear();
+		saveStack.clear();
+		windowOrg = CPoint(0, 0);
+		if (hdc)
+		{
+			::SetWindowOrgEx(hdc, 0, 0, nullptr);
+			::SelectClipRgn(hdc, nullptr);
+		}
 	}
 
-	ReleaseD3D();
-
-	width = newWidth;
-	height = newHeight;
-	flipBitmap = flip;
-
-	if (!bitmap.Init(hdc, width, height, flip))
-	{
-		width = 0;
-		height = 0;
-		return false;
-	}
-
-	oldBitmap = static_cast<HBITMAP>(::SelectObject(hdc, bitmap.GetBitmap()));
-	bitmap.Clear();
-
+	// Reuses the current GPU surfaces whenever the new size fits them, so an
+	// interactive resize does not destroy and recreate them for every WM_SIZE.
 	CreateD3D();
 	if (!d3dReady)
 		ReleaseD3D();
-
-	clip = ClipState();
-	clip.bounds = UiRect(0, 0, width, height);
-	clipStack.clear();
-	saveStack.clear();
-	windowOrg = CPoint(0, 0);
-	if (hdc)
-	{
-		::SetWindowOrgEx(hdc, 0, 0, nullptr);
-		::SelectClipRgn(hdc, nullptr);
-	}
 
 	msaaSeeded = true;
 	textureDirty = false;
@@ -531,8 +697,13 @@ void RenderContext_D3D11::Impl::Clear(const UiRect& rcDirty)
 	if (bitmap.GetBits())
 	{
 		// For a partial clear the DIB outside the dirty rect must already match
-		// the GPU texture; otherwise SyncToDib below cannot restore it.
-		if (!rcDirty.IsRectEmpty())
+		// the GPU texture; otherwise SyncToDib below cannot restore it. A full
+		// clear overwrites every pixel of both, so syncing first is pure
+		// overhead - including the whole-DIB upload that every layered paint
+		// used to perform before repainting the same area.
+		const bool fullClear = rcDirty.IsRectEmpty() ||
+			(rcDirty.left <= 0 && rcDirty.top <= 0 && rcDirty.right >= width && rcDirty.bottom >= height);
+		if (!fullClear)
 		{
 			if (dibMayBeModified)
 				UploadDibToTexture();
@@ -580,24 +751,33 @@ void RenderContext_D3D11::Impl::SyncToDib()
 	if (sampleCount > 1 && msaaTexture && contentTexture)
 		context->ResolveSubresource(contentTexture, 0, msaaTexture, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
 
-	context->CopyResource(stagingTexture, contentTexture);
+	// Only the logical window area is mirrored into the DIB; the GPU surfaces may
+	// be larger than the window (see kSurfaceGranularity).
+	const D3D11_BOX area = { 0, 0, 0, static_cast<UINT>(width), static_cast<UINT>(height), 1 };
+	context->CopySubresourceRegion(stagingTexture, 0, 0, 0, 0, contentTexture, 0, &area);
 
 	D3D11_MAPPED_SUBRESOURCE mapped{};
 	if (SUCCEEDED(context->Map(stagingTexture, 0, D3D11_MAP_READ, 0, &mapped)))
 	{
 		const BYTE* source = static_cast<const BYTE*>(mapped.pData);
-		const int destinationPitch = width * 4;
-		if (flipBitmap)
+		const int rowBytes = width * 4;
+		const int destinationPitch = bitmap.GetStride() * 4;
+		// Guard against a driver reporting a pitch smaller than one row; copying
+		// then would read past the mapped surface.
+		if (source != nullptr && mapped.RowPitch >= static_cast<UINT>(rowBytes))
 		{
-			for (int y = 0; y < height; ++y)
-				std::memcpy(destination + static_cast<size_t>(y) * destinationPitch,
-					source + static_cast<size_t>(y) * mapped.RowPitch, destinationPitch);
-		}
-		else
-		{
-			for (int y = 0; y < height; ++y)
-				std::memcpy(destination + static_cast<size_t>(height - 1 - y) * destinationPitch,
-					source + static_cast<size_t>(y) * mapped.RowPitch, destinationPitch);
+			if (flipBitmap)
+			{
+				for (int y = 0; y < height; ++y)
+					std::memcpy(destination + static_cast<size_t>(y) * destinationPitch,
+						source + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
+			}
+			else
+			{
+				for (int y = 0; y < height; ++y)
+					std::memcpy(destination + static_cast<size_t>(height - 1 - y) * destinationPitch,
+						source + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
+			}
 		}
 		context->Unmap(stagingTexture, 0);
 	}
@@ -620,21 +800,30 @@ void RenderContext_D3D11::Impl::UploadDibToTexture()
 
 	ID3D11ShaderResourceView* nullView = nullptr;
 	context->PSSetShaderResources(0, 1, &nullView);
+	// UpdateSubresource must not target a resource that is still bound for output.
+	context->OMSetRenderTargets(0, nullptr, nullptr);
 
+	// The DIB is window sized (with a possibly larger allocation) while the
+	// content texture is rounded up to the surface capacity, so the copy is
+	// restricted to the logical area; source rows follow the DIB stride.
+	const int sourceStride = bitmap.GetStride() * 4;
 	const int sourcePitch = width * 4;
+	const D3D11_BOX area = { 0, 0, 0, static_cast<UINT>(width), static_cast<UINT>(height), 1 };
 	if (flipBitmap)
 	{
-		context->UpdateSubresource(contentTexture, 0, nullptr, source,
-			static_cast<UINT>(sourcePitch), 0);
+		context->UpdateSubresource(contentTexture, 0, &area, source,
+			static_cast<UINT>(sourceStride),
+			static_cast<UINT>(sourceStride) * static_cast<UINT>(height));
 	}
 	else
 	{
+		const UINT depthPitch = static_cast<UINT>(sourcePitch) * static_cast<UINT>(height);
 		std::vector<BYTE> flipped(static_cast<size_t>(sourcePitch) * height);
 		for (int y = 0; y < height; ++y)
 			std::memcpy(flipped.data() + static_cast<size_t>(y) * sourcePitch,
-				source + static_cast<size_t>(height - 1 - y) * sourcePitch, sourcePitch);
-		context->UpdateSubresource(contentTexture, 0, nullptr, flipped.data(),
-			static_cast<UINT>(sourcePitch), 0);
+				source + static_cast<size_t>(height - 1 - y) * sourceStride, sourcePitch);
+		context->UpdateSubresource(contentTexture, 0, &area, flipped.data(),
+			static_cast<UINT>(sourcePitch), depthPitch);
 	}
 
 	textureDirty = true;
@@ -664,7 +853,25 @@ void RenderContext_D3D11::Impl::SeedMsaa()
 	draw.color[0] = draw.color[1] = draw.color[2] = draw.color[3] = 1.0f;
 	draw.opacity = 1.0f;
 
-	std::vector<Vertex> quad = BuildQuadVertices(UiRect(0, 0, width, height), 0.0f, 0.0f, 1.0f, 1.0f);
+	// The content texture is allocated at the rounded-up surface capacity
+	// (for example 768x512 for a 592x419 target). Sampling it with UV 0..1 would
+	// copy the whole capacity texture, including the unused right/bottom area, and
+	// shrink the logical frame by width/capacity on every MSAA re-seed. That shrink
+	// accumulates until the UI appears as a small copy in the top-left corner.
+	float uMax = 1.0f;
+	float vMax = 1.0f;
+	if (contentTexture)
+	{
+		D3D11_TEXTURE2D_DESC desc{};
+		contentTexture->GetDesc(&desc);
+		if (desc.Width > 0)
+			uMax = static_cast<float>(width) / static_cast<float>(desc.Width);
+		if (desc.Height > 0)
+			vMax = static_cast<float>(height) / static_cast<float>(desc.Height);
+	}
+
+	std::vector<Vertex> quad = BuildQuadVertices(UiRect(0, 0, width, height),
+		0.0f, 0.0f, uMax, vMax);
 	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
 	SubmitVertices(quad, pipeline.psCopy, contentSrv, pipeline.samplerClamp, draw,
 		pipeline.blendDisabled, pipeline.depthDisabled, 0);
@@ -811,6 +1018,11 @@ bool RenderContext_D3D11::Impl::EnsureVertexCapacity(UINT count)
 
 	ID3D11Device* device = D3D11Device::Instance().Device();
 	if (!device)
+		return false;
+
+	// A vertex buffer is limited to 128 MB and the size math must not overflow.
+	const UINT maxVertices = 128u * 1024u * 1024u / sizeof(Vertex);
+	if (count > maxVertices)
 		return false;
 
 	if (vertexBuffer)
@@ -1082,6 +1294,13 @@ bool RenderContext_D3D11::Impl::GetImageTexture(HBITMAP hBitmap, bool alphaChann
 	imageHeight = bitmapInfo.bmHeight;
 	if (imageWidth <= 0 || imageHeight <= 0)
 		return false;
+	// A damaged or hostile HBITMAP can describe an enormous surface; refuse it
+	// before the width*height*4 byte sizes below overflow or exhaust memory.
+	if (static_cast<size_t>(imageWidth) * static_cast<size_t>(imageHeight) >
+		static_cast<size_t>(64) * 1024 * 1024)
+	{
+		return false;
+	}
 
 	auto found = imageCache.find(hBitmap);
 	if (found != imageCache.end())
@@ -1486,6 +1705,21 @@ bool RenderContext_D3D11::Resize(int width, int height, bool flipBItmap)
 	return impl_->Resize(width, height, flipBItmap);
 }
 
+void RenderContext_D3D11::SetInteractiveResize(bool bInteractive)
+{
+	if (impl_->interactiveResize == bInteractive)
+		return;
+
+	impl_->interactiveResize = bInteractive;
+	// The surfaces are rebuilt on the next Resize()/paint, which also reports a
+	// size change so the window repaints completely with the new quality.
+}
+
+UINT RenderContext_D3D11::TargetSampleCount() const
+{
+	return impl_->d3dReady ? impl_->sampleCount : 1;
+}
+
 void RenderContext_D3D11::Clear(const UiRect& rcDirty)
 {
 	impl_->Clear(rcDirty);
@@ -1518,7 +1752,9 @@ std::unique_ptr<IRenderContext> RenderContext_D3D11::Clone()
 	{
 		clone->Resize(impl_->width, impl_->height, impl_->flipBitmap);
 		clone->SetRenderTransparent(impl_->transparent);
-		clone->BitBlt(0, 0, impl_->width, impl_->height, GetDC());
+		HDC source = GetDC();
+		if (source != NULL)
+			clone->BitBlt(0, 0, impl_->width, impl_->height, source);
 	}
 	return clone;
 }
@@ -1661,7 +1897,7 @@ HRESULT RenderContext_D3D11::BitBlt(int x, int y, int cx, int cy, HDC hdcSrc,
 	int xSrc, int yScr, DWORD rop)
 {
 	impl_->SyncToDib();
-	if (!impl_->hdc)
+	if (!impl_->hdc || !hdcSrc)
 		return E_FAIL;
 	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
 	BOOL result = ::BitBlt(impl_->hdc, x, y, cx, cy, hdcSrc, xSrc, yScr, rop);
@@ -1673,7 +1909,7 @@ bool RenderContext_D3D11::StretchBlt(int xDest, int yDest, int widthDest, int he
 	HDC hdcSrc, int xSrc, int yScr, int widthSrc, int heightSrc, DWORD rop)
 {
 	impl_->SyncToDib();
-	if (!impl_->hdc)
+	if (!impl_->hdc || !hdcSrc)
 		return false;
 	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
 	int oldMode = ::SetStretchBltMode(impl_->hdc, HALFTONE);
@@ -1688,7 +1924,7 @@ bool RenderContext_D3D11::AlphaBlend(int xDest, int yDest, int widthDest, int he
 	HDC hdcSrc, int xSrc, int yScr, int widthSrc, int heightSrc, BYTE uFade)
 {
 	impl_->SyncToDib();
-	if (!impl_->hdc)
+	if (!impl_->hdc || !hdcSrc)
 		return false;
 	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
 	BLENDFUNCTION blend = { AC_SRC_OVER, 0, uFade, AC_SRC_ALPHA };

@@ -47,21 +47,24 @@ public:
 
 	/**
 	* @brief 设置进度条背景颜色
-	* @param[in] strColor要设置的背景颜色字符串，该字符串必须在 global.xml 中存在
+	* @param[in] strColor 要设置的背景颜色，可以是颜色名称（global.xml 或窗口内定义），
+	*                     也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	* @return 无
 	*/
 	void SetBackgroudColor(const std::wstring& strColor);
 
 	/**
 	* @brief 设置进度条前景颜色
-	* @param[in] strColor要设置的前景颜色字符串，该字符串必须在 global.xml 中存在
+	* @param[in] strColor 要设置的前景颜色，可以是颜色名称（global.xml 或窗口内定义），
+	*                     也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	* @return 无
 	*/
 	void SetForegroudColor(const std::wstring& strColor);
 
 	/**
 	* @brief 设置进度条前景渐变颜色，与 SetForegroudColor 同时使用，可以不设置,则无渐变效果
-	* @param[in] strColor要设置的前景渐变颜色字符串，该字符串必须在 global.xml 中存在
+	* @param[in] strColor 要设置的前景渐变颜色，可以是颜色名称（global.xml 或窗口内定义），
+	*                     也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	* @return 无
 	*/
 	void SetCircleGradientColor(const std::wstring& strColor);

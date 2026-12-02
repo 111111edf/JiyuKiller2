@@ -4,6 +4,11 @@
 
 LANGUAGE 0,0
 
+// Application manifest, embedded verbatim as RT_MANIFEST (resource ID 1).
+// The project links with /MANIFEST:NO, so this resource is the only manifest
+// in the image and its content comes straight from Main.manifest (no merge).
+1 24 "Main.manifest"
+
 IDI_ICON ICON DISCARDABLE "icon.ico"
 IDR_ZIP_DATA ZIP "res.zip"
 IDR_THEME THEME "Style.zip"

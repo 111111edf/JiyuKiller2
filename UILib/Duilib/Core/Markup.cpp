@@ -444,7 +444,8 @@ bool CMarkup::_Parse(LPTSTR& pstrText, ULONG iParent)
         if( pstrText[0] == _T('/') && pstrText[1] == _T('>') )
         {
             pEl->iData = pstrText - m_pstrXML;
-            *pstrText = _T('\0');
+            pstrText[0] = _T('\0');
+            pstrText[1] = _T('\0');
             pstrText += 2;
         }
         else
@@ -514,6 +515,7 @@ void CMarkup::_SkipIdentifier(LPTSTR& pstr) const
 bool CMarkup::_ParseAttributes(LPTSTR& pstrText)
 {   
     if( *pstrText == _T('>') ) return true;
+    if( *pstrText == _T('/') && pstrText[1] == _T('>') ) return true;
     *pstrText++ = _T('\0');
     _SkipWhitespace(pstrText);
     while( *pstrText != _T('\0') && *pstrText != _T('>') && *pstrText != _T('/') ) {

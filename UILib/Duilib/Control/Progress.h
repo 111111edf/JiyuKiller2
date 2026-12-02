@@ -104,7 +104,8 @@ public:
 
 	/**
 	 * @brief 设置进度条背景颜色
-	 * @param[in] 要设置的背景颜色字符串，该字符串必须在 global.xml 中存在
+	 * @param[in] 要设置的背景颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *            也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void SetProgressColor(const std::wstring& strProgressColor);

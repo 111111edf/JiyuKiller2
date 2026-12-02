@@ -8,7 +8,7 @@
 #include "Render/D3D11/D3D11Device.h"
 #include "Render/D3D11/D3D11Shaders.h"
 #include "Render/D3D11/D3D11Text.h"
-
+#include "Base/win32/platform_string_util.h"
 #include <d3dcompiler.h>
 #include <cstring>
 
@@ -45,18 +45,6 @@ D3DCompileFn LoadCompiler()
 		return nullptr;
 	}();
 	return compiler;
-}
-
-std::wstring Utf8ToWide(const char* text)
-{
-	if (!text)
-		return std::wstring();
-	int length = ::MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
-	if (length <= 1)
-		return std::wstring();
-	std::wstring result(static_cast<size_t>(length - 1), L'\0');
-	::MultiByteToWideChar(CP_UTF8, 0, text, -1, &result[0], length);
-	return result;
 }
 
 template <typename T>
@@ -205,6 +193,7 @@ bool D3D11Device::CreateDevice()
 
 bool D3D11Device::CompileShader(const char* entry, const char* target, ID3DBlob** blob)
 {
+	using namespace nbase::win32;
 	D3DCompileFn compiler = LoadCompiler();
 	if (!compiler)
 	{
@@ -220,11 +209,11 @@ bool D3D11Device::CompileShader(const char* entry, const char* target, ID3DBlob*
 	if (FAILED(result))
 	{
 		std::wstring message = L"shader compile failed: ";
-		message += Utf8ToWide(entry);
+		message += MBCSToUnicode(entry);
 		if (errorBlob)
 		{
 			message += L"\n";
-			message += Utf8ToWide(static_cast<const char*>(errorBlob->GetBufferPointer()));
+			message += MBCSToUnicode(static_cast<const char*>(errorBlob->GetBufferPointer()));
 			errorBlob->Release();
 		}
 		SetError(message);
@@ -243,6 +232,13 @@ bool D3D11Device::CreatePipeline()
 
 	if (!CompileShader("VSMain", "vs_4_0", &vertexBlob))
 		return false;
+	// Defensive: a compiler that reports success without returning a blob would
+	// otherwise be dereferenced below.
+	if (vertexBlob == nullptr)
+	{
+		SetError(L"vertex shader compiler returned no blob");
+		return false;
+	}
 	if (FAILED(device_->CreateVertexShader(vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(),
 		nullptr, &pipeline_.vsMain)))
 	{
@@ -268,6 +264,11 @@ bool D3D11Device::CreatePipeline()
 	auto createPixelShader = [this, &pixelBlob](const char* entry, ID3D11PixelShader** shader) -> bool {
 		if (!CompileShader(entry, "ps_4_0", &pixelBlob))
 			return false;
+		if (pixelBlob == nullptr)
+		{
+			SetError(L"pixel shader compiler returned no blob");
+			return false;
+		}
 		HRESULT hr = device_->CreatePixelShader(pixelBlob->GetBufferPointer(), pixelBlob->GetBufferSize(),
 			nullptr, shader);
 		pixelBlob->Release();

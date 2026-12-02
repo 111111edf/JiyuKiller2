@@ -1,4 +1,5 @@
 #include "base/network/socket.h"
+#include "base/network/network_util.h"
 
 namespace nbase {
 
@@ -110,6 +111,12 @@ void CustomSocket::CloseSocket() {
 
 bool CustomSocket::EnsureSocket(int type, int proto) {
 	if (Socketobject != INVALID_SOCKET) return true;
+	// 未初始化 Winsock 时 socket() 会返回 INVALID_SOCKET(10093)，这里兜底初始化，
+	// 避免调用方必须手动调用 WSAGlobalInit()。
+	if (!EnsureNetworkInitialized()) {
+		LastErr = WSANOTINITIALISED;
+		return false;
+	}
 	Socketobject = socket(AF_INET, type, proto);
 	if (Socketobject == INVALID_SOCKET) {
 		LastErr = WSAGetLastError();
@@ -161,8 +168,8 @@ bool CustomSocket::AttachEvent(SocketEvent event) {
 
 // static
 bool CustomSocket::WSAGlobalInit() {
-	WSADATA wsaData;
-	return WSAStartup(MAKEWORD(2, 2), &wsaData) == 0;
+	// 交由 network_util 统一做进程内一次性的 WSAStartup（线程安全）。
+	return EnsureNetworkInitialized();
 }
 
 // static

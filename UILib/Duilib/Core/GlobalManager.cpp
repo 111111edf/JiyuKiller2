@@ -378,11 +378,12 @@ void GlobalManager::RemoveAllClasss()
 
 void GlobalManager::AddTextColor(const std::wstring& strName, const std::wstring& strValue)
 {
-	std::wstring strColor = strValue.substr(1);
-	LPTSTR pstr = NULL;
-	DWORD dwBackColor = _tcstoul(strColor.c_str(), &pstr, 16);
+	DWORD dwArgb = 0;
+	if (!ColorUtil::ParseColor(strValue, dwArgb)) {
+		ASSERT(FALSE);
+	}
 
-	m_mapTextColor[strName] = dwBackColor;
+	m_mapTextColor[strName] = dwArgb;
 }
 
 void GlobalManager::AddTextColor(const std::wstring& strName, DWORD argb)
@@ -397,7 +398,10 @@ DWORD GlobalManager::GetTextColor(const std::wstring& strName)
 		return it->second;
 	}
 
-	return 0;
+	// 名称不存在时按颜色字面量解析，控件可以直接使用 #AARRGGBB / #RRGGBB。
+	DWORD dwArgb = 0;
+	ColorUtil::ParseColor(strName, dwArgb);
+	return dwArgb;
 }
 
 void GlobalManager::RemoveAllTextColors()
@@ -557,15 +561,20 @@ TFontInfo* GlobalManager::GetTFontInfo(const std::wstring& strFontId)
 	std::wstring strFindId = strFontId;
 	if (strFindId.empty())
 	{
-		ASSERT(!m_sDefaultFontId.empty());
+		// Before GlobalManager::Startup (or in a skin without a default font) the
+		// default id is empty; the lookup below then simply misses.
 		strFindId = m_sDefaultFontId;
 	}
 
 	auto iter = m_mCustomFonts.find(strFindId);
-	ASSERT(iter != m_mCustomFonts.end());
+	// A missing font id is a valid runtime state (a typo in the skin, drawing
+	// before Startup, a resource reload): return null and let the render backend
+	// fall back to the stock UI font. Never dereference end() - a release build
+	// used to read a wild TFontInfo* out of the map header and crash.
+	if (iter == m_mCustomFonts.end())
+		return nullptr;
 
-	TFontInfo* pFontInfo = static_cast<TFontInfo*>(iter->second);
-	return pFontInfo;
+	return iter->second;
 }
 
 HFONT GlobalManager::GetFont(const std::wstring& strFontId)
@@ -591,6 +600,9 @@ HFONT GlobalManager::GetFont(const std::wstring& strFontName, int nSize, bool bB
 TFontInfo* GlobalManager::GetFontInfo(const std::wstring& strFontId, HDC hDcPaint)
 {
 	TFontInfo* pFontInfo = GetTFontInfo(strFontId);
+	if (!pFontInfo)
+		return nullptr;
+
 	if (pFontInfo->tm.tmHeight == 0) {
 		HFONT hOldFont = (HFONT) ::SelectObject(hDcPaint, pFontInfo->hFont);
 		::GetTextMetrics(hDcPaint, &pFontInfo->tm);

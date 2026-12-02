@@ -25,51 +25,38 @@ public:
 
 private:
 	// CefApp methods.
-	virtual void OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr<CefCommandLine> command_line) OVERRIDE;
-	virtual void OnRegisterCustomSchemes( CefRefPtr<CefSchemeRegistrar> registrar) OVERRIDE;
-	virtual CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() OVERRIDE{ return this; }
-	virtual CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() OVERRIDE{ return this; }
+	virtual void OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr<CefCommandLine> command_line) override;
+	virtual CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+	virtual CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
 	// CefBrowserProcessHandler methods.
-	virtual void OnContextInitialized() OVERRIDE;
-	virtual void OnBeforeChildProcessLaunch(
-		CefRefPtr<CefCommandLine> command_line) OVERRIDE;
-	virtual void OnRenderProcessThreadCreated(CefRefPtr<CefListValue> extra_info) OVERRIDE;
+	virtual void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> command_line) override;
 
 	// CefRenderProcessHandler methods.
-	virtual void OnRenderThreadCreated(CefRefPtr<CefListValue> extra_info) OVERRIDE;
-	virtual void OnWebKitInitialized() OVERRIDE;
-	virtual void OnBrowserCreated(CefRefPtr<CefBrowser> browser) OVERRIDE;
-	virtual void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) OVERRIDE;
-	virtual CefRefPtr<CefLoadHandler> GetLoadHandler() OVERRIDE;
-	virtual bool OnBeforeNavigation(
-		CefRefPtr<CefBrowser> browser,
-		CefRefPtr<CefFrame> frame,
-		CefRefPtr<CefRequest> request,
-		NavigationType navigation_type,
-		bool is_redirect) OVERRIDE;
-	virtual void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) OVERRIDE;
-	virtual void OnContextReleased(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) OVERRIDE;
+	virtual void OnWebKitInitialized() override;
+	virtual void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra_info) override;
+	virtual void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override;
+	virtual CefRefPtr<CefLoadHandler> GetLoadHandler() override;
+	virtual void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) override;
+	virtual void OnContextReleased(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) override;
 	virtual void OnUncaughtException(
 		CefRefPtr<CefBrowser> browser,
 		CefRefPtr<CefFrame> frame,
 		CefRefPtr<CefV8Context> context,
 		CefRefPtr<CefV8Exception> exception,
-		CefRefPtr<CefV8StackTrace> stackTrace) OVERRIDE;
+		CefRefPtr<CefV8StackTrace> stackTrace) override;
 	virtual void OnFocusedNodeChanged(
 		CefRefPtr<CefBrowser> browser,
 		CefRefPtr<CefFrame> frame,
-		CefRefPtr<CefDOMNode> node) OVERRIDE;
+		CefRefPtr<CefDOMNode> node) override;
 	virtual bool OnProcessMessageReceived(
 		CefRefPtr<CefBrowser> browser,
+		CefRefPtr<CefFrame> frame,
 		CefProcessId source_process,
-		CefRefPtr<CefProcessMessage> message) OVERRIDE;
+		CefRefPtr<CefProcessMessage> message) override;
 private:
 	std::shared_ptr<CefJSBridge>	render_js_bridge_;
-	std::vector<CefString>			cookieable_schemes_;
-	// Schemes that will be registered with the global cookie manager. Used in
 	bool							last_node_is_editable_;
-	// both the browser and renderer process.
 	IMPLEMENT_REFCOUNTING(ClientApp);
 };
 }

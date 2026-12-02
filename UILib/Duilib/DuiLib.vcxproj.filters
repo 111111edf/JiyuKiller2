@@ -98,6 +98,9 @@
     <ClCompile Include="Core\Control.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\ColorUtil.cpp">
+      <Filter>Source Files\Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\Markup.cpp">
       <Filter>Source Files\Core</Filter>
     </ClCompile>
@@ -340,6 +343,9 @@
     <ClInclude Include="Core\Control.h">
       <Filter>Header Files\Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\ColorUtil.h">
+      <Filter>Header Files\Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\Define.h">
       <Filter>Header Files\Core</Filter>
     </ClInclude>
@@ -538,8 +544,5 @@
     <ClInclude Include="Utils\GdiHepler.h">
       <Filter>Header Files\Utils</Filter>
     </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <Text Include="CMakeLists.txt" />
   </ItemGroup>
 </Project>

@@ -182,6 +182,17 @@ public:
 	virtual bool SupportsPartialClear() const = 0;
 	virtual std::unique_ptr<IRenderContext> Clone() = 0;
 
+	/**
+	 * Interactive move/resize hint.
+	 *
+	 * Set to true while the user drags a window border and false when the drag
+	 * ends. A backend may lower the rendering quality (the D3D11 backend drops
+	 * MSAA to 1x) to keep the resize responsive, and must restore it on false.
+	 * The context reports a size change to Resize() in both directions so the
+	 * window repaints completely after the switch.
+	 */
+	virtual void SetInteractiveResize(bool /*bInteractive*/) {}
+
 	virtual HBITMAP DetachBitmap() = 0;
 	virtual BYTE* GetBits() = 0;
 	virtual HBITMAP GetBitmap() = 0;

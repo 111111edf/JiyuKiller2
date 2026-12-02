@@ -685,10 +685,4 @@
     <ClCompile Include="build\stdafx.cpp" />
     <ClCompile Include="win32\Shell_util.cpp" />
   </ItemGroup>
-  <ItemGroup>
-    <Text Include="CMakeLists.txt" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="PropertySheet.props" />
-  </ItemGroup>
 </Project>

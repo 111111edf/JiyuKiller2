@@ -1,9 +1,8 @@
 #include "CustomItems.h"
 #include "Core/main/main.h"
 #include "Core/utils/Tool.h"
-CustomhKeyPanel::CustomhKeyPanel(BoxType BoxType)
-	: CustomCommonItem(BoxType)
-	, IsModifinghKey(false)
+CustomhKeyPanel::CustomhKeyPanel()
+	: IsModifinghKey(false)
 	, pDesthKey(nullptr)
 	, Space1(new Control)
 	, Space2(new Control)
@@ -15,7 +14,7 @@ CustomhKeyPanel::CustomhKeyPanel(BoxType BoxType)
 	, ButtonCancel(new Button)
 	, ButtonApply(new Button)
 {
-	CustomBaseItem::Type = ControlType::TypeCustomhKeyPanel;
+	ItemType = ControlType::TypeCustomhKeyPanel;
 
 	Space1->SetFixedWidth(4);
 	Space2->SetFixedWidth(4);
@@ -32,33 +31,29 @@ CustomhKeyPanel::CustomhKeyPanel(BoxType BoxType)
 	ToolButtonsContainer->Add(ToolButtons);
 	ToolButtonsContainer->Add(new Control);
 
-	pMainContainer->Add(DisplayKeysContainer);
+	Add(DisplayKeysContainer);
 	
 	ToolButtons->SetFixedHeight(28);
 
 	ButtonClear->SetClass(L"Button IconClear");
 	ButtonClear->SetFixedWidth(28);
 	ButtonClear->SetFixedHeight(28);
-	ButtonClear->AttachClick(EVENT(OnEvent, EventArgs*));
+	ButtonClear->AttachClick(EVENT(OnButtonEvent, EventArgs*));
 	ButtonCancel->SetClass(L"Button IconCancel");
 	ButtonCancel->SetFixedWidth(28);
 	ButtonCancel->SetFixedHeight(28);
-	ButtonCancel->AttachClick(EVENT(OnEvent, EventArgs*));
+	ButtonCancel->AttachClick(EVENT(OnButtonEvent, EventArgs*));
 	ButtonApply->SetClass(L"Button IconEdit");
 	ButtonApply->SetFixedWidth(28);
 	ButtonApply->SetFixedHeight(28);
-	ButtonApply->AttachClick(EVENT(OnEvent, EventArgs*));
+	ButtonApply->AttachClick(EVENT(OnButtonEvent, EventArgs*));
 	
-	pMainContainer->Add(ToolButtonsContainer);
+	Add(ToolButtonsContainer);
 
 	TitleTextContainer->SetFixedWidth(192);
 	ToolButtonsContainer->SetFixedWidth(92);
-	pMainContainer->AttachBubbledEvent(kEventKeyDown, EVENT(OnKeyDown, EventArgs*));
+	AttachBubbledEvent(kEventKeyDown, EVENT(OnKeyDown, EventArgs*));
 	UpdateButtonIcon();
-}
-CustomhKeyPanel::~CustomhKeyPanel() {
-	DisplayKeysContainer->RemoveAll();
-	ToolButtonsContainer->RemoveAll();
 }
 bool CustomhKeyPanel::SetDesthKey(CustomhKey* Dest) {
 	if (!Dest) return false;
@@ -73,9 +68,6 @@ bool CustomhKeyPanel::OnKeyDown(EventArgs* Args) {
 	hKey.AddKey(Args->wParam);
 	AddDisplayKey(Args->wParam);
 	return true;
-}
-void CustomhKeyPanel::SetTitleText(const std::wstring& Val) {
-	CustomCommonItem::SetTitleText(Val);
 }
 void CustomhKeyPanel::KillFocus() {
 	if (!IsModifinghKey) return;
@@ -125,14 +117,15 @@ void CustomhKeyPanel::UpdateButtonIcon() {
 	Space2->SetVisible(IsModifinghKey);
 	ToolButtonsContainer->SetFixedWidth(IsModifinghKey ? 92 : 28);
 }
-bool CustomhKeyPanel::OnEvent(EventArgs* msg) {
-	CustomCommonItem::OnEvent(msg);
-	if (msg->pSender == ButtonApply) {
+bool CustomhKeyPanel::OnButtonEvent(EventArgs* Msg) {
+	// 先通知外部事件回调（与复合项的事件转发语义一致），再处理内部按钮逻辑
+	Dispatch(Msg);
+	if (Msg->pSender == ButtonApply) {
 		IsModifinghKey = !IsModifinghKey;
 		if (IsModifinghKey) {
 			GetKey();
 			UpdateDisplayKey();
-			pMainContainer->SetFocus();
+			SetFocus();
 		}
 		else {
 			ApplyKey();
@@ -142,13 +135,13 @@ bool CustomhKeyPanel::OnEvent(EventArgs* msg) {
 		UpdateButtonIcon();
 		return true;
 	}
-	else if (msg->pSender == ButtonClear) {
+	else if (Msg->pSender == ButtonClear) {
 		hKey.ClearAllKey();
 		ClearDisplayKey();
 		UpdateButtonIcon();
 		return true;
 	}
-	else if (msg->pSender == ButtonCancel) {
+	else if (Msg->pSender == ButtonCancel) {
 		if (!IsModifinghKey) return false;
 		hKey.ClearAllKey();
 		GetKey();

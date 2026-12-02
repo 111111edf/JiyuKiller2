@@ -8,10 +8,10 @@ AutoClip::AutoClip(IRenderContext* pRender, const UiRect& rc, bool bClip)
 	m_pRender = NULL;
 	m_bClip = false;
 
-	if (bClip)
+	// A null context simply means "no clipping"; nothing to assert about.
+	if (bClip && pRender != NULL)
 	{
 		m_bClip = bClip;
-		assert(pRender);
 		m_pRender = pRender;
 		m_pRender->SetClip(rc);
 	}
@@ -22,10 +22,9 @@ AutoClip::AutoClip(IRenderContext* pRender, const UiRect& rcRound, int width, in
 	m_pRender = NULL;
 	m_bClip = false;
 
-	if (bClip)
+	if (bClip && pRender != NULL)
 	{
 		m_bClip = bClip;
-		assert(pRender);
 		m_pRender = pRender;
 		m_pRender->SetRoundClip(rcRound, width, height);
 	}

@@ -1257,8 +1257,9 @@ bool ExecuteOnce(const HttpRequest& request, HttpResponse& response) {
 		const size_t slash = connectHost.find('/');
 		if (slash != std::string::npos) connectHost.resize(slash);
 	}
-	if (!AnalyzeNetDomain(connectHost + ":" + std::to_string(connectPort), ip, port)) {
-		response.error = "host resolve failed";
+	std::string resolveError;
+	if (!AnalyzeNetDomain(connectHost + ":" + std::to_string(connectPort), ip, port, &resolveError)) {
+		response.error = "host resolve failed: " + resolveError;
 		return false;
 	}
 
@@ -1406,6 +1407,9 @@ std::string HttpHeaders::ToString(bool crlf) const {
 		result += header.second;
 		result += eol;
 	}
+	//if (!result.empty()) {
+	//	result.resize(result.size() - (crlf ? 2 : 1));
+	//}
 	return result;
 }
 

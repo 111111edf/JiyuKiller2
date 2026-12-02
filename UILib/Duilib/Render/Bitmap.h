@@ -14,7 +14,20 @@ public:
 
 	static HBITMAP CreateDIBBitmap(HDC hdc, int width, int height, bool flipBItmap, LPVOID* pBits);
 
+	/** Allocates a DIB exactly as large as the logical size. */
 	virtual bool Init(HDC hSrcDC, int width, int height, bool flipBItmap) override;
+
+	/**
+	 * Allocates the DIB at capacityWidth x capacityHeight while GetWidth()/
+	 * GetHeight() keep reporting the logical size and GetStride() reports the
+	 * physical row width.
+	 *
+	 * A render context can therefore keep one allocation across a series of
+	 * window sizes instead of re-creating a multi-megabyte DIB on every resize
+	 * step; the area outside the logical rect is never presented.
+	 */
+	bool Init(HDC hSrcDC, int width, int height, bool flipBItmap, int capacityWidth, int capacityHeight);
+
 	virtual void Clear(const UiRect& rcDirty = UiRect()) override;
 	virtual HBITMAP DetachBitmap() override;
 
@@ -26,6 +39,20 @@ public:
 	virtual void ClearAlpha(const UiRect& rcDirty, int alpha) override;
 	virtual void RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding, int alpha) override;
 	virtual void RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding) override;
+
+	/** Physical row width in pixels, always >= GetWidth(). */
+	int GetStride() const { return m_nStride; }
+	/** Physical height in pixels, always >= GetHeight(). */
+	int GetCapacityHeight() const { return m_nCapacityHeight; }
+	/** Orientation the DIB was created with (true = top-down). */
+	bool GetFlip() const { return m_bFlip; }
+
+	/**
+	 * Updates the logical size without reallocating. Only valid while the new
+	 * size fits the existing allocation; used to reuse a capacity sized DIB
+	 * across a series of window sizes.
+	 */
+	bool SetLogicalSize(int width, int height);
 private:
 	void CleanUp();
 
@@ -33,8 +60,11 @@ private:
 	HBITMAP	m_hBitmap;
 	BYTE	*m_pPiexl;
 
-	int		m_nWidth;
-	int		m_nHeight;
+	int		m_nWidth;          // logical width
+	int		m_nHeight;         // logical height
+	int		m_nStride;         // physical row width (pixels)
+	int		m_nCapacityHeight; // physical height (pixels)
+	bool	m_bFlip;           // DIB row order: true = top-down
 };
 } // namespace ui
 

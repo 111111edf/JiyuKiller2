@@ -1,0 +1,311 @@
+# Main（主程序）
+
+`Main/Main.vcxproj` 是机房工具箱 2.0 的控制端主程序：一份源码，两种产物（`Main.exe` / 控制面板项 `Main.dll`），MSBuild + v143 构建。
+
+## 1. 定位与职责
+
+Main 是**控制端 UI 进程**，不实现协议、不实现注入、不实现解码，只负责：
+
+| 职责 | 落地位置 |
+| --- | --- |
+| 程序 / 控制面板项入口 | `src/Entry.cpp`（`wWinMain` / `CPlApplet`） |
+| UI 线程、主题与语言包装载 | `src/App/MainThread.cpp` |
+| 主窗口（自绘边框、页面、控件绑定） | `src/App/MainWindow.{h,cpp}` |
+| 页面切换（选项卡 ↔ 页面/子页面） | `src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` |
+| 复合控件 | `src/Controls/*` |
+| 宿主能力（注入、套接字、共享内存、快捷键） | 转调 `Core/main/main.h` 的 `Main::*` |
+| 静态界面与主题 | `resources/themes/default/**`（打进 `Style.zip`） |
+
+业务动作最终落到 `Core.lib`：`Main::SetTargetPID`、`Main::SetFeatureofControler`、`Main::StartInjectControler`、`Main::SendRemoteShutdown`、`Main::InitSocket` 等。Main 自身不持有协议细节。
+
+## 2. 两种产物与入口流程
+
+`_CPL_MODE` 决定 `Entry.cpp` 编哪条入口（`Windows.h` 之后才条件包含 `<cpl.h>`）：
+
+```text
+               ┌──────────────────────────────────┐
+ 非 _CPL_MODE  │ wWinMain (Entry.cpp:75)          │ Application  → Main.exe
+               │   _DEBUG 时 ShowConsole()        │
+               └───────────────┬──────────────────┘
+               ┌───────────────▼──────────────────┐
+ _CPL_MODE     │ CPlApplet (Entry.cpp:55)         │ DynamicLibrary → Main.dll
+ CPL_NEWINQUIRE│  填 NEWCPLINFO（"机房工具箱"）   │ 导出见 Main.def（仅 CPlApplet @1）
+ CPL_DBLCLK    │  LoadWindow(GetCommandLineW())   │
+               └───────────────┬──────────────────┘
+               ┌───────────────▼──────────────────┐
+               │ int LoadWindow(PWSTR lpCmdLine)  │
+               │  InitLogger → [CPL] IsLoaded 守卫 │
+               │  RtlAdjustPrivilege(SE_DEBUG)    │
+               │  InitUIAccess → CoInitialize     │
+               │  MainThread::RunOnCurrentThreadWithLoop(kUIMessageLoop)
+               │  CoUninitialize → return 0       │
+               └──────────────────────────────────┘
+```
+
+```cpp
+int  LoadWindow(IN PWSTR lpCmdLine);                                   // Entry.cpp:20
+int  APIENTRY wWinMain(HINSTANCE, HINSTANCE, PWSTR, int);              // Entry.cpp:75（非 CPL）
+extern "C" EXPORTS BOOL APIENTRY CPlApplet(HWND, UINT, LPARAM, LPARAM);// Entry.cpp:55（CPL）
+```
+
+* `Main.def` 声明 `LIBRARY "Main.dll"`、`EXPORTS CPlApplet @1`，只被 4 个 `Cpl_*` 配置的 `ModuleDefinitionFile` 启用。
+* CPL 模式在 `LoadWindow` 里有 `static bool IsLoaded` 守卫（`Entry.cpp:23-25`），同进程重复 `CPL_DBLCLK` 不重复建窗——这是**唯一**的"单实例"机制。
+* `CPL_NEWINQUIRE` 的 `szName` 固定 `L"机房工具箱"`，`hIcon` 取 `LoadIcon(NULL, IDC_ICON)`。
+* EXE 模式**没有**互斥体单实例，可多开。
+
+## 3. 在系统中的位置
+
+```text
+控制面板 ──CPlApplet──► Main.dll ─┐
+cpltest.exe（调试宿主）───────────┤ 同一套源码
+用户双击 ─────────────► Main.exe ─┴─► Core.lib ─► 共享内存 Global\ShareData / UDP / 注入
+                                        │
+                                        └─► Hook.dll ─► 注入 StudentMain.exe
+UI 依赖：DuiLib + ui_components（+ Release 的 cef wrapper）
+```
+
+解决方案中 Main 的 `ProjectDependencies` 是 Core、base、libInjecter、Media；`ProjectReference` 只有 `DuiLib`、`ui_components`、`libcef_dll_wrapper`。即 Core/Media/Base 先构建，Main 按 `.lib` 链接，不是工程引用。
+
+## 4. 构建属性
+
+| 配置 | ConfigurationType | 调试库 | `_CPL_MODE` | 模块定义 |
+| --- | --- | --- | --- | --- |
+| Debug / Release（Win32、x64） | Application | 是 / 否 | 否 | — |
+| Cpl_Debug / Cpl_Release（Win32、x64） | DynamicLibrary | 是 / 否 | 是 | `Main.def` |
+
+公共属性：`v143`、`Unicode`、`10.0.22621.0`、`SubSystem=Windows`、`stdcpp17`、`ConformanceMode=false`、`SDLCheck=true`、`Level4`、`PrecompiledHeader=NotUsing`、`MultiProcessorCompilation=true`、`/utf-8`、`EnableEnhancedInstructionSet=AdvancedVectorExtensions`、`AssemblerOutput=All`、`GenerateManifest=false`；Release/Cpl_Release 额外 `WholeProgramOptimization`、`SetChecksum`。
+
+`OutDir = ..\Run\$(Configuration)_$(Platform)\`，`IntDir = ..\Temp\$(ProjectName)\`（8 配置**相同**，风险见 12 节）。工程平台名是 `Win32`/`x64`，磁盘目录因此是 `Run\Debug_Win32`、`Run\Cpl_Release_x64` 等（8 个均存在）；解决方案平台名是 `x86`/`x64`。
+
+链接库：
+
+| 配置组 | 库目录 | 主要依赖 |
+| --- | --- | --- |
+| Debug / Cpl_Debug | `..\Lib\$(Platform)_d` | `Core.lib` `Media.lib` `base_d.lib` `DuiLib.lib` `ui_components_d.lib` `libInjecter.lib` `zlibd.lib` `dsound.lib` + FFmpeg |
+| Release / Cpl_Release | `..\Lib\$(Platform)` | `Core.lib` `Media.lib` `Base.lib` `CommCtrlBoxes.lib` `DuiLib.lib` `libcef_dll_wrapper.lib` `nim_libcef.lib` `ui_components.lib` `libInjecter.lib` `zlib.lib` `dsound.lib` + FFmpeg |
+
+FFmpeg 导入库两组相同：`avcodec` `avfilter` `avformat` `avutil` `libmfx` `libsharpyuv` `libwebp(decoder/demux/mux)` `swresample` `swscale`。延迟加载（8 配置一致）：`avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll`。`avfilter.lib` 虽在链接项里，但工程源码未检索到任何 `avfilter` API 调用（无 `#include <libavfilter/...>`、无 `avfilter_*` 符号），导入表通常不会包含 `avfilter-10.dll`；是否需要该 DLL 应以 `dumpbin /dependents` 或实际运行结果为准。系统库：`User32 Gdi32 Ole32 OleAut32 Ws2_32 Dwmapi Advapi32 Ntdll Iphlpapi Shell32 Comdlg32 Version Psapi netapi32 snmpapi`。
+
+生成事件（8 配置相同，`Pre/PostBuildEventUseInBuild=true`）：
+
+```text
+PreBuild : cd /d "$(ProjectDir)resources"
+           "$(ProjectDir)tools\7z.exe" a -tzip Style.zip lang themes
+PostBuild: $(SolutionDir)upload.exe $(Configuration)_$(Platform)
+```
+
+## 5. 目录结构
+
+| 路径 | 说明 | 参与构建 |
+| --- | --- | --- |
+| `src/Entry.cpp`、`src/build.h` | 入口、`_WIN32_WINNT_WIN7` | 是 |
+| `src/App/MainThread.*`、`MainWindow.*` | UI 线程、主窗口与全部事件处理 | 是 |
+| `src/Bootstrap/AppGlobal.*`、`InitProtect.cpp` | `g_hInstance`/`EnabledDebug`；静态期清理 | 是 |
+| `src/Common/{CustomDefines.h,UiHelper.h,Logger.*,Console.*,CheckUIAccess.*}` | `dataid` 宏、模板工具、日志、控制台、UIAccess | 是 |
+| `src/Controls/CustomItems.h`、`Custom*.cpp` | 复合项契约、`CustomBaseItem<BoxT>`、7 个复合项实现 | 是 |
+| `src/Controls/CustomItemFactory.*`、`CustomVideoPlayer.*` | 标签工厂、视频画面控件 | 是 |
+| `src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` | 页面框架（无独立 PageManager.h） | 是 |
+| `src/Script/{UserScript.*,UserScriptBridge.cpp,UserScriptPage.cpp}` | Lua 封装、宿主门面、空壳页 | 是 |
+| `third_party/lua/*.c`、`third_party/luabridge/*` | Lua 5.4 源码（含 `luac.c`）、LuaBridge 头 | 是 / 仅头 |
+| `resources/{Main.rc,resource.h,icon.ico,res.zip,Style.zip}` | RC 与嵌入资源 | RC 引用 |
+| `resources/themes/default/{global.xml,MainWindow/Main.xml}`、`lang/*.ini` | 主题与语言包 | 打包 |
+| `resources/Main.manifest`、`Main_EnableXPStyle.manifest` | 清单（仅前者被嵌入） | 部分 |
+| `design/**`、`tools/**` | 美术源文件；`7z.exe` 等工具 | 否 / 仅被事件调用 |
+
+## 6. 启动与初始化流程
+
+```text
+LoadWindow
+ ├─ _Logger::InitLogger()                // log_<时间戳>.log、控制台 UTF-8/VT
+ ├─ [CPL] IsLoaded 检查
+ ├─ RtlAdjustPrivilege(SE_DEBUG_PRIVILEGE)   // 失败仅 LOG_WARN
+ ├─ InitUIAccess(lpCmdLine) / CoInitialize
+ ├─ MainThread::RunOnCurrentThreadWithLoop(kUIMessageLoop)
+ │   ├─ Init()：OpenResZip(IDR_THEME,"THEME","",g_hInstance)
+ │   │          Startup(L"", CreateControlCallback(), false)   // 资源根 themes\default
+ │   │          LoadStringTable(GetZipData(L"lang/zh_CN.ini"))
+ │   │          new MainWindow → Create(...) → CenterWindow → ShowWindow
+ │   │            └─ WM_CREATE → OnCreate → builder.Create(Main.xml) → InitWindow()
+ │   │                 ├─ UserScriptBridge::InitGlobalObjects()   // Main::Init() 装键盘钩子
+ │   │                 ├─ AutoLoadControlerProcess()、Main::hWnd = m_hWnd
+ │   │                 ├─ InitDefaultSettings() → InitElements()
+ │   │                 ├─ InitIcon()、DwmSetMargin(1,1,32,1)、建黑刷
+ │   │                 └─ Main::InitSocket()
+ │   ├─ 消息循环：WM_DESTROY → PostQuitMessage → OnFinalMessage → delete this
+ │   └─ Cleanup()：GlobalManager::Shutdown()
+ └─ CoUninitialize()
+```
+
+窗口创建（`MainThread.cpp:13`）：`Create(NULL, L"", WS_SYSMENU|WS_POPUP|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX|WS_CAPTION, WS_EX_APPWINDOW|WS_EX_TOPMOST, false, UiRect(0,0,0,0))`；类名是构造期 `GetRandomStringW(4)`，类样式 `UI_CLASSSTYLE_FRAME|CS_DBLCLKS`；`GetSkinFolder()=="MainWindow"`、`GetSkinFile()=="Main.xml"`。
+
+**释放顺序**（`MainWindow::~MainWindow`）：`cancelFlag->store(true)` → `delete ThreadFetchProcess`（停抓取线程）→ `delete pPageManager` → 释放 `ProcessDescriptionInfo_` 与进程快照 → `UserScriptBridge::UninitGlobalObjects()`（`Main::UnInit()` + `Main::hWnd=NULL`）→ 还原/删除画刷、`ReleaseDC`。控件树随窗口由 duilib 销毁，`WindowImplBase::OnFinalMessage` 里 `delete this`，故 `new MainWindow` 无需手工释放。
+
+**单实例与保护**：
+
+| 机制 | 位置 | 行为 |
+| --- | --- | --- |
+| CPL 重复加载守卫 | `Entry.cpp:23-25` | 同进程二次 `CPL_DBLCLK` 直接返回 |
+| 静态期清理 | `Bootstrap/InitProtect.cpp` | `#pragma init_seg(compiler)` 的 lambda 调 `KillSBZMjfglzs()`：按"Program Files (x86) 下祖父目录名 4 字符 + 文件名 9 字符"或文件名含 `jfglzs`/`przs` 杀进程，并停用/删除服务 `zmserv` |
+| 权限 | `LoadWindow` + `Main.manifest` | 提升 `SeDebugPrivilege`；清单 `requireAdministrator` |
+| 防截屏 | `WM_SHOWWINDOW`、`CheckUIAccess` | `SetWindowDisplayAffinityEx(hWnd, Main::DontCapture)`；`EVENT_OBJECT_CREATE/SHOW` 钩子对新 `WS_POPUP` 窗口同样处理并 `PostMessage(WM_SETOWNER)` |
+
+**`--set-system`**：`InitUIAccess` 用 `CommandLineToArgvW` 解析，CPL 分支看 `argv[3]`、EXE 分支看 `argv[0]`，命中则 `PrepareForUIAccess()`。`Main::StartBySystem` 用 `CreateSystemToken` + `CreateProcessWithTokenW` 以 SYSTEM 重启自身并追加 `" --set-system"`。EXE 分支比较的是程序路径，`Main.exe --set-system` 不会命中。
+
+## 7. UI 架构
+
+**WindowImplBase 与自绘边框**（`MainWindow : public WindowImplBase`，重写 `InitWindow`/`GetSkinFolder`/`GetSkinFile`/`HandleMessage`/`OnNcActivate`/`CreateControl`）：
+
+| 消息 | 处理 |
+| --- | --- |
+| `WM_NCCALCSIZE` | 非最大化时四边内缩 7px（≤Win8.1 再 +1px）、顶边 1px |
+| `WM_NCHITTEST` | 7px 调节区，四角优先，返回 `HTTOPLEFT`… |
+| `WM_NCPAINT` | 仅 `Winver <= 9908` 时 `PatBlt` 手绘边框 |
+| `WM_NCACTIVATE` | `Winver > 9908` 时切换 `title` 的 `bkcolor`（`ThemeTransparent14/10`） |
+| `WM_DISPLAYCHANGE`/`WM_SIZE` | 按容器宽高比重算画面尺寸与 letterbox/pillarbox 边距 |
+| `WM_ADDPROCESSITEM` | `wParam` = `new std::vector<ProcessInfo>`，UI 线程消费并释放；无人接管也释放 |
+| `WM_ONVIDEOFRAME` | 新帧 → `videoplayer->Invalidate()` |
+| `WM_ONFETCHDEVICE` | `(ip,this)` 追加设备项；`(this,1)` 扫描结束 |
+| `WM_SETOWNER` | WinEvent 钩子为弹窗认领 owner |
+
+`Winver = win32::GetWindowsVer()`，`9908` 是 Win8.1 分界；≤Win8.1 时 `InitWindow` 清空 `title`/`titlebkg` 背景色。
+
+**XML 主题**：静态界面全部在 `resources/themes/default/MainWindow/Main.xml`（146 行）——标题栏（`titlebkg`/`title`/最小化/最大化/还原/关闭）、左侧 `VListBox name="Tab"` 三个 `ListContainerElement`（`TAB_SETTING_PAGE`/`TAB_BASICFEATURE_PAGE`/`TAB_HACKFEATURE_PAGE`）、右侧三页的标题栏与内容容器、高级页 `WorkSpace`（设备列表与远程操作按钮）。约定：
+
+* 纵向列表必须 `VListBox`（普通 `ListBox` 拿到空 `Layout`，不会纵向排列）；
+* `name` 供 `Find<T>()` 取名，`dataid` 承载功能标识（对应 `CustomDefines.h` 的 `FEATURE_*`）；
+* `class` 必须是元素的第一个属性——`WindowBuilder::_Parse` 有 `ASSERT`（`WindowBuilder.cpp:380,484`）。
+
+`InitElements()` 只做绑定：`new PageManager(pTab)` → 三页 `GetPage(...)`+`AddChild(标题栏, 内容)` → 取需运行期改属性的控件 → 给 `ContentSetting/ContentBasic/ContentHacker` 挂 `AttachItemEvent` → 绑普通控件事件 → **先把三页全 `SetVisible(false)`**，再 `SelectPage(StrBasicPage)`、`BasicPage->SelectChildPage(0)`。这是页面可见性的唯一保证。数据驱动的项仍由代码建：进程项 `AddCustomItem<CustomCheckVBox>`（含"定位进程/结束进程/选择"按钮）、设备项 `new CheckBox`。
+
+**Page / PageManager**（`Pages.h`）：`Page` 只记录 `TabItem` 与 `ChildPage{TitleBar,Content}`、`Visible`、`CurrentChildPage`，**不创建不销毁控件**；`SetVisible(true)` 只显示当前子页，`Visible==false` 时 `SelectChildPage` 只记索引（`Page.cpp:10-15`）。`PageManager` 构造即 `AttachSelect`，`Select()` 遍历 `Pages` 逐个 `SetVisible(Item==SourceItem)` 并同步选项卡 `Selected`——"隐藏其它页面"集中在此。页面 ID 为 `StrSettingPage/StrBasicPage/StrAdvacePage`（`Advace` 为源码既有拼写）。
+
+**复合控件**：`template <class BoxT> class CustomBaseItem : public BoxT, public CustomItem`（`CustomItems.h:132`）。自身就是 duilib 容器，布局/绘制/子控件增删全由 duilib 负责，不再自建子控件列表；构造时用 `if constexpr`+SFINAE traits（`HasAttachSelect/HasAttachUnSelect/HasAttachClick`）自动挂 `OnItemEvent`，因此可点/可选容器与普通容器共用同一套代码。`CustomItem` 只保留 `GetItemType()`、`SetEvent/Dispatch`、`GetFlag/SetFlag`、`GetControl()`。别名：`CustomBox/CustomVBox/CustomHBox/CustomListBox/CustomButtonVBox/CustomCheckVBox/CustomCheckListBox` 等。
+
+| 标签 | 类 | 专有属性 |
+| --- | --- | --- |
+| `CustomCommonItem` | `CustomBaseItem<HBox>` 派生 | `titletext`/`titletextid`、`contenttext`/`contenttextid`、`icon` |
+| `CustomSwitch` | `CustomCommonItem` | `selected`（`"true"`） |
+| `CustomButton` | `CustomCommonItem` | `buttontext`/`buttontextid` |
+| `CustomCombo` | `CustomCommonItem` | `itemsid`（空格分）、`items`（`\|` 分）、`cursel` |
+| `CustomEdit` | `CustomCommonItem` | `edittext`/`edittextid`、`editwidth`、`inputtype`（`number`/`letter`/`alnum`，其它→`All`）、`caretpos`（转发 `RichEdit`，默认 `2,2`） |
+| `CustomhKeyPanel` | `CustomCommonItem` | 继承上表；运行期 `SetDesthKey` 绑定 `CustomhKey` |
+| `CustomTitleBar` | `CustomBaseItem<HBox>` | `titletext`/`titletextid`、`backbutton`（`"true"`） |
+| `VideoPlayer` | `VideoPlayerControl : Control` | 无（`SetVideoDC`/`SetVideoSize`） |
+
+**创建链路**：`CreateCustomControl(Tag)`（`CustomItemFactory.cpp:6`）登记 8 个标签，`MainWindow::CreateControl` 只转发。`WindowBuilder::_Parse` 的解析顺序是：内建 `CreateControlByClass` → `GlobalManager::CreateControl`（Startup 传空回调，不生效）→ `WindowBuilder` 回调（`WindowImplBase::OnCreate` 绑定到虚函数 `CreateControl`）→ 仍未命中则 `ASSERT(FALSE)`。**新增可写进 XML 的控件只需在工厂登记一行。**
+
+**事件绑定**：`AttachItemEvent(Box*, CtrlEvent)` 遍历容器给每个 `CustomItem` 挂同一回调（`MainWindow.cpp:37`）；回调收 `CtrlEventArgs{EventFrom, EventCtrl, Msg}`，用 `Ctrl->GetDataID()` 分流；`AsCtrl<T>(args, TypeXxx)`（`UiHelper.h:16`）先比 `ControlType` 再 `dynamic_cast`；`WithSwitch`（`UiHelper.h:28`）取开关值；`AddCustomItem<ItemT>`（`UiHelper.h:42`）建动态项。普通控件用 `AttachClick`/`AttachTextChange`。复合项内部子控件的 `EventArgs` 经 `Dispatch` 冒泡到同一回调。
+
+## 8. Lua 脚本扩展
+
+工程编译完整 Lua 5.4（`*.c` 含 `luac.c`）与 LuaBridge，并有三层封装，**但没有任何调用点**：
+
+| 组件 | 源码行为 | 是否接入 |
+| --- | --- | --- |
+| `UserScriptManager` | `luaL_newstate()`；删除 `os/io/debug/loadstring/dofile/loadfile/package.loadlib`；`LoadScript` 用 `luaL_loadfilex(...,"t")` + `luaL_ref`；`CallFunction` 用 `rawgeti`+`getfield`+`pcall`，参数 `LuaArg{Nil/Boolean/Number/String}`；`RunMod` 调 `"Main"."Start"` | **否**（全工程无实例） |
+| `UserScriptBridge` | 宿主门面：`InitGlobalObjects()→Main::Init()`、`UninitGlobalObjects()→Main::UnInit()`、`AutoLoadControlerProcess()→按 StudentMain.exe 取 PID`、`OpenVideo()→Main::SetModifyVideoStreamVideoFromFile`、`LoadPlugin()` 空实现 | 是（被 `MainWindow` 调用），**与 Lua 无关** |
+| `UserScriptPage` | 构造函数/析构为空且 `private` | 否 |
+
+即"脚本扩展"是预留接口：VM 会建、沙箱会裁剪，但不加载任何 `.lua`，也没注册宿主函数（`luabridge::getGlobalNamespace(...)` 整段被注释）。宿主能力实际由 `MainWindow` 直调 `UserScriptBridge`。另：`UserScript.cpp:5` 的 `bool IsOfficial = false;` 是**局部变量**，遮蔽同名成员，沙箱裁剪总执行（MSVC 静态分析已报"未初始化成员"）。`_TT(x)` 宏定义在 `Script/UserScript.h:9`，UI 的本地化宏实际依赖脚本层头文件。
+
+## 9. 资源与打包
+
+| Main.rc | ID | 说明 |
+| --- | --- | --- |
+| `1 24 "Main.manifest"` | 1 | 因 `GenerateManifest=false`，这是镜像唯一清单；`requireAdministrator`、`longPathAware`、支持 Win7–11 |
+| `IDI_ICON ICON "icon.ico"` | 100 | `InitIcon` 用 `LoadIconW(g_hInstance, MAKEINTRESOURCE(IDI_ICON))` |
+| `IDR_ZIP_DATA ZIP "res.zip"` | 101 | **当前无代码加载**（见 12 节第 5 条） |
+| `IDR_THEME THEME "Style.zip"` | 102 | `MainThread::Init` 的唯一 ZIP 来源 |
+| `IDR_VERSION VERSIONINFO` | 1 | 版本 `2.0.0.0`，`ProductName=DzjsTools` |
+
+```text
+resources/lang/** ┐
+resources/themes/default/** ├─ 7z a -tzip Style.zip lang themes → resources/Style.zip
+                            ┘   （PreBuild，8 配置都执行）
+Main.rc ── IDR_THEME ──► Style.zip 嵌入 Main.exe/Main.dll
+   └─ OpenResZip(IDR_THEME,"THEME","",g_hInstance) → Startup 资源根 "themes\default"
+        ├─ themes\default\MainWindow\Main.xml
+        ├─ themes\default\global.xml
+        └─ themes\default\public\**（png/gif 等）
+MainThread ── GetZipData(L"lang/zh_CN.ini") → LoadStringTable
+```
+
+当前 `Style.zip`（53 文件/19 目录，72 KB）：`lang\{en_US.ini, zh_CN.ini, "zh_CN - 副本.ini"}` + `themes\default\{global.xml, MainWindow\Main.xml, public\**}`，**没有** `lang\gdstrings.ini`。而 `GlobalManager::Startup` 的默认语言文件名是 `gdstrings.ini`（`GlobalManager.cpp:92`），故 Startup 内的语言加载不生效，真正生效的是 `MainThread` 的显式调用；语言因此硬编码 `zh_CN`，`en_US.ini` 打包但不可切换。
+
+## 10. 依赖关系
+
+| 依赖 | 形式 | 用途 |
+| --- | --- | --- |
+| `UILib/Duilib`（`DuiLib.lib`） | 工程引用 + 库 | `WindowImplBase`、`Box/VBox/ListBox`、`WindowBuilder`、`GlobalManager`、`MutiLanSupport` |
+| `UILib/ui_components` | 工程引用 + 库 | 复合 UI 组件（`ListContainerElement` 等） |
+| `UILib/third_party/cef_wrapper` | 工程引用 | 仅 Release/Cpl_Release 链接 `libcef_dll_wrapper.lib`、`nim_libcef.lib` |
+| `Base`（`base(_d).lib`） | 库 | `FrameworkThread`、`MessageLoop`、字符串/文件/进程/图形/网络工具 |
+| `Core`（`Core.lib`） | 库 | `Main::*`：共享内存、UDP、注入、快捷键、远程命令、画面替换 |
+| `Media`（`Media.lib`） | 库 | `FFPlayer`（公共头不暴露 FFmpeg 类型） |
+| `libInjecter` | 库 | 远程内存 / DLL 注入 |
+| `logger/LiteLog.hpp` | 仅头 | `_Logger::InitLogger`、`LOG_WARN` |
+| FFmpeg、zlib、dsound | 库 | 解码/缩放/重采样、ZIP 读取、音频 |
+| Lua 5.4 + LuaBridge | 源码/头 | 见第 8 节（未接入） |
+
+包含根：`$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib`，对应 `"Pages/Pages.h"`、`"lua/lua.hpp"`、`"resources/resource.h"`、`"Core/main/main.h"`、`"Duilib/UIlib.h"` 五种前缀。
+
+## 11. 构建与部署
+
+**构建**：`msbuild Main.vcxproj /p:Configuration=Cpl_Release /p:Platform=x64`（先决：`resources/Style.zip` 存在、`..\Lib\$(Platform)[_d]\` 下有所需 `.lib`）。产物写入 `Run\<Configuration>_<Platform>\`，中间文件与 `.cod` 在 `Temp\Main\`。
+
+**部署**（以 `Run\Release_x64\` 为例）：`Main.exe`（或 `Main.dll`）+ `avcodec-61/avformat-61/avutil-59/swscale-8/swresample-5` + `libwebp/libwebpdecoder/libwebpdemux/libwebpmux/libsharpyuv` + `zlib1.dll`（Debug 为 `zlibd1.dll`）。`avfilter-10.dll` 是否必需取决于实际导入表（源码未调用 avfilter）。主题、语言包、图标都在 PE 内（`IDR_THEME`/`IDI_ICON`），**不需要**外部 `themes/` 目录。
+
+`cpltest/Main.cpp` 是 CPL 的调试宿主：`LoadLibraryW("Main.dll")` + `GetProcAddress("CPlApplet")` + 以 `uMsg=5`（`CPL_DBLCLK`）调用，等价双击控制面板项。
+
+**上传**：PostBuild 调 `$(SolutionDir)upload.exe $(Configuration)_$(Platform)`，读取仓库根 `config.txt`——按配置名拼出 `local_<Cfg>_<Plat>`/`dest_*`/`file_*` 三组键，把文件列表（FFmpeg DLL、libwebp、`Main.exe` 等）上传到 `server=192.168.3.133` 对应目录。
+
+## 12. 注意事项与已知限制
+
+**与 README 的差异 / README 未覆盖**
+
+| # | README 说法 | 代码实际 |
+| --- | --- | --- |
+| 1 | `Bootstrap/InitZIPRes.cpp` 静态期写入 `g_hInstance` | 该文件**不存在**；`AppGlobal.cpp:5` 直接 `HINSTANCE g_hInstance = (HINSTANCE)&__ImageBase;`。工程中对应的 `<ClCompile>` 条目已移除，README 仍保留旧描述 |
+| 2 | Script 提供"Lua 脚本扩展（VM、桥接、页面）" | 三层代码都在，但 VM 从未实例化、桥接不含 Lua 调用、页面为空壳；运行时无 Lua |
+| 3 | 预生成事件会重新生成 `Style.zip` | 正确；但 `7z a` 只追加/更新，zip 里残留已删除的 `lang\zh_CN - 副本.ini` |
+| 4 | （未提）上传失败不影响构建 | PostBuild 无错误处理，`upload.exe` 非 0 会让 MSBuild 以 `MSB3073` 失败（除非它恒返回 0） |
+| 5 | RC 嵌入 `res.zip`（`IDR_ZIP_DATA`） | 确在 `Main.rc:13` 嵌入，但无任何 `OpenResZip(IDR_ZIP_DATA,…)` → 死资源，只增体积 |
+| 6 | 目录树列 `Main_EnableXPStyle.manifest` | 仅在工程 `None` 项中，`.rc` 与链接器都未引用 |
+| 7 | `MainWindow::CreateControl` 交给 `WindowBuilder` | 实际先查内建 → `GlobalManager::CreateControl`（空回调）→ builder 回调（绑定到 `MainWindow::CreateControl`）；README 是简化 |
+| 8 | （未提）语言加载 | `Startup` 找不存在的 `lang\gdstrings.ini`，实际由 `MainThread` 加载 `lang/zh_CN.ini`，不可切换 |
+
+README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"、"控件由 duilib 销毁"等描述与代码一致，已逐项核对。
+
+**构建风险**
+
+* 8 配置共用 `IntDir=..\Temp\Main\`：`obj`/`tlog`/`.cod` 同目录，交替配置构建会互相覆盖。
+* Debug/Cpl_Debug 不链接 `CommCtrlBoxes.lib`、`nim_libcef.lib`、`libcef_dll_wrapper.lib`，Release/Cpl_Release 才链接；用到 CEF/CommCtrlBoxes 符号时 Debug 会先炸在链接期。
+* `AdvancedVectorExtensions` 要求 CPU 支持 AVX；静态 CRT 故部署不需 VC 运行库；所有配置定义 `_CONSOLE` 但 `SubSystem=Windows`，只有 `_DEBUG` 才 `ShowConsole()`。
+* `Cpl_Debug|Win32` 把 `_CPL_MODE` 写在 `%(PreprocessorDefinitions)` 之前、x64 写在之后，效果相同，属笔误级不一致。
+* `config.txt` 的 `local_*` 指向 `F:\proj\JK2\Run\...`（与本工作区不符），且 `file_Cpl_*` 写的是 `Main.exe`，CPL 配置会漏传 `Main.dll`。
+
+**代码层限制**
+
+* `InitDefaultSettings()` 在 `InitElements()` 之前执行，此时 `pShowhKey` 仍是 `nullptr`，其中 `SetVisible(USEDIFFERENTHKEY)` 是死代码。
+* "定位进程/结束进程/选择"与 `L"无"` 均为硬编码中文，未走 `textid`。
+* `FilterDevices()` 用 `SearchProc_mtx` 而非 `SearchDevice_mtx` 加锁，与写入方语义不一致。
+* `~MainWindow` 在 `SelectObject` 返回值不等于 `hBrush` 时 `assert(0)` 后直接 `return`，跳过 `ReleaseDC`。
+* `CPL_NEWINQUIRE` 用系统图标 `IDC_ICON`，与程序图标 `IDI_ICON` 不一致。
+
+## 13. 参考文件清单
+
+| 文件 | 关注点 |
+| --- | --- |
+| `Main/Main.vcxproj`、`Main.def` | 8 配置、`OutDir`/`IntDir`、宏、链接库、DelayLoad、事件；导出 |
+| `Main/src/Entry.cpp` | `LoadWindow`、`wWinMain`、`CPlApplet`、`DllMain` |
+| `Main/src/App/MainThread.cpp`、`MainWindow.{h,cpp}` | 初始化顺序、消息处理、`InitElements`、各 `Handle*Click` |
+| `Main/src/Bootstrap/{AppGlobal.cpp,InitProtect.cpp}` | `g_hInstance`、静态期 `KillSBZMjfglzs()` |
+| `Main/src/Common/{CustomDefines.h,UiHelper.h,CheckUIAccess.cpp,Logger.cpp,Console.cpp}` | `dataid`、事件模板、UIAccess、日志、控制台 |
+| `Main/src/Controls/{CustomItems.h,CustomItemFactory.cpp,CustomVideoPlayer.*}` | 复合项契约、标签工厂、画面控件 |
+| `Main/src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` | 页面可见性规则 |
+| `Main/src/Script/{UserScript.*,UserScriptBridge.cpp,UserScriptPage.cpp}` | Lua 封装与宿主门面 |
+| `Main/resources/{Main.rc,resource.h,Main.manifest}`、`themes/default/MainWindow/Main.xml` | 嵌入资源、清单、静态界面 |
+| `Main/README.md` | 工程自述（差异见 12 节） |
+| `config.txt`、`cpltest/Main.cpp` | 上传清单、CPL 调试宿主 |
+| `UILib/Duilib/Core/{WindowBuilder.cpp,GlobalManager.cpp}`、`Utils/WinImplBase.cpp` | 标签解析顺序、ZIP/语言加载、`delete this` |
+| `Base/thread/framework_thread.cpp`、`Core/main/{main.cpp,ControleeCleanup.cpp}` | `Init→loop→Cleanup`、`Main::*`、静态期清理 |

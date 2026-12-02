@@ -428,7 +428,7 @@ int32_t mz_dir_make(const char *path) {
     if (!*path)
         return MZ_OK;
 
-    current_dir = strdup(path);
+    current_dir = _strdup(path);
     if (!current_dir)
         return MZ_MEM_ERROR;
 

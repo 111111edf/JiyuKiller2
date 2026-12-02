@@ -99,6 +99,7 @@ bool CefControlBase::OnBeforePopup(CefRefPtr<CefBrowser> browser,
 	CefWindowInfo& windowInfo,
 	CefRefPtr<CefClient>& client,
 	CefBrowserSettings& settings,
+	CefRefPtr<CefDictionaryValue>& extra_info,
 	bool* no_javascript_access)
 {
 	if (cb_link_click_ && !target_url.empty())
@@ -137,7 +138,7 @@ void CefControlBase::OnProtocolExecution(CefRefPtr<CefBrowser> browser, const Ce
 		cb_protocol_execution_(browser, url, allow_os_execution);
 }
 
-CefRequestHandler::ReturnValue CefControlBase::OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, CefRefPtr<CefRequestCallback> callback)
+CefResourceRequestHandler::ReturnValue CefControlBase::OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback)
 {
 	if (cb_before_resource_load_)
 		return cb_before_resource_load_(request, false);
@@ -162,10 +163,10 @@ void CefControlBase::OnDownloadUpdated(CefRefPtr<CefBrowser> browser, CefRefPtr<
 		cb_download_updated_(browser, download_item, callback);
 }
 
-bool CefControlBase::OnFileDialog(CefRefPtr<CefBrowser> browser, CefDialogHandler::FileDialogMode mode, const CefString& title, const CefString& default_file_path, const std::vector<CefString>& accept_filters, int selected_accept_filter, CefRefPtr<CefFileDialogCallback> callback)
+bool CefControlBase::OnFileDialog(CefRefPtr<CefBrowser> browser, CefDialogHandler::FileDialogMode mode, const CefString& title, const CefString& default_file_path, const std::vector<CefString>& accept_filters, CefRefPtr<CefFileDialogCallback> callback)
 {
 	if (cb_file_dialog_)
-		return cb_file_dialog_(mode, title, default_file_path, accept_filters, selected_accept_filter, callback);
+		return cb_file_dialog_(mode, title, default_file_path, accept_filters, callback);
 	else
 		return false;
 }

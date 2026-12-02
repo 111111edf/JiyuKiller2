@@ -2,6 +2,18 @@
 
 namespace ui
 {
+namespace
+{
+	// 触摸/指针拖动的惯性滚动参数
+	const float kTouchFlingMinSpeed = 0.05f;		// 触发惯性的最小拖动速度（像素/毫秒）
+	const float kTouchFlingMaxSpeed = 8.0f;			// 拖动速度上限，避免远距离甩动
+	const float kTouchFlingMilliseconds = 300.0f;	// 惯性滚动的等效时长（像素/毫秒 × 毫秒 = 惯性距离）
+	const DWORD kTouchVelocityMaxSampleMs = 60;		// 速度采样的最大间隔，超过则视为停顿
+	const DWORD kTouchFlingIdleMs = 120;			// 松手前停顿超过该时间则不触发惯性
+	const DWORD kTouchDragPollMs = 60;				// 拖动期间轮询“是否仍按住”的间隔（指针抬起被子控件吞掉时用于检测松手）
+	const DWORD kTouchDragRestartMs = 150;			// 拖动停顿超过该时间后，新的移动重新建立拖动基准
+}
+
 Layout::Layout() :
 	m_rcPadding(0, 0, 0, 0),
 	m_iChildMargin(0),
@@ -803,7 +815,11 @@ ScrollableBox::ScrollableBox(Layout* pLayout) :
 	m_rcScrollBarPadding(),
 	m_ptLastTouchPos(-1, -1),
 	m_scrollAnimation(),
-	m_renderOffsetYAnimation()
+	m_renderOffsetYAnimation(),
+	m_dwLastTouchTime(0),
+	m_fTouchVelocityY(0.0f),
+	m_bTouchClickCanceled(false),
+	m_bScrollAnimationUpdating(false)
 {
 	m_rcScrollBarPadding.left = m_rcScrollBarPadding.top = m_rcScrollBarPadding.right = m_rcScrollBarPadding.bottom = 0;
 }
@@ -820,7 +836,11 @@ ScrollableBox::ScrollableBox(const ScrollableBox& r):
 	m_rcScrollBarPadding(r.m_rcScrollBarPadding),
 	m_ptLastTouchPos(r.m_ptLastTouchPos),
 	m_scrollAnimation(),
-	m_renderOffsetYAnimation()
+	m_renderOffsetYAnimation(),
+	m_dwLastTouchTime(0),
+	m_fTouchVelocityY(0.0f),
+	m_bTouchClickCanceled(false),
+	m_bScrollAnimationUpdating(false)
 {
 	m_pVerticalScrollBar.reset(new ScrollBar(*m_pVerticalScrollBar.get()));
 	m_pVerticalScrollBar->SetOwner(this);
@@ -977,30 +997,68 @@ void ScrollableBox::HandleMessage(EventArgs& event)
 			if (IsEnabled()) {
 				SetMouseFocused(true);
 				m_ptLastTouchPos = event.ptMouse;
+				m_dwLastTouchTime = event.dwTimestamp;
+				m_fTouchVelocityY = 0.0f;
+				m_bTouchClickCanceled = false;
+				// 触摸/指针接管滚动，停止尚未播完的滚轮动画，保证拖动 1:1 跟手
+				m_scrollAnimation.Reset();
 				return;
 			}
 		}
 		else if (event.Type == kEventTouchMove || event.Type == kEventPointMove) {
-			if (IsMouseFocused()) {
-				int detaValue = event.ptMouse.y - m_ptLastTouchPos.y;
-				if (detaValue == 0)
-					return;
-
+			// 指针按下落在子控件上时，子控件会消费 kEventPointDown，这里用第一个移动事件
+			// 补一个拖动基准；静止较久后的移动同样重新建立基准。
+			const DWORD move_elapsed = event.dwTimestamp - m_dwLastTouchTime;
+			if (!IsMouseFocused() || move_elapsed > kTouchDragRestartMs) {
+				SetMouseFocused(true);
 				m_ptLastTouchPos = event.ptMouse;
-
-				if (detaValue > 0) {
-					TouchUp(abs(detaValue));
-				}
-				else {
-					TouchDown(abs(detaValue));
-				}
+				m_dwLastTouchTime = event.dwTimestamp;
+				m_fTouchVelocityY = 0.0f;
+				m_bTouchClickCanceled = false;
+				m_scrollAnimation.Reset();
 				return;
 			}
+
+			int detaValue = event.ptMouse.y - m_ptLastTouchPos.y;
+			if (detaValue == 0)
+				return;
+
+			// 开始拖动后取消子控件的点击状态，避免拖动结束触发子控件点击
+			if (!m_bTouchClickCanceled) {
+				m_bTouchClickCanceled = true;
+				if (event.pSender != NULL && event.pSender != this)
+					event.pSender->SetMouseFocused(false);
+			}
+
+			if (move_elapsed > 0 && move_elapsed <= kTouchVelocityMaxSampleMs) {
+				float velocity = static_cast<float>(detaValue) / static_cast<float>(move_elapsed);
+				if (velocity > kTouchFlingMaxSpeed) velocity = kTouchFlingMaxSpeed;
+				if (velocity < -kTouchFlingMaxSpeed) velocity = -kTouchFlingMaxSpeed;
+				// 指数平滑，避免单次抖动影响惯性速度
+				m_fTouchVelocityY = m_fTouchVelocityY * 0.7f + velocity * 0.3f;
+			}
+			else if (move_elapsed > kTouchVelocityMaxSampleMs) {
+				m_fTouchVelocityY = 0.0f;
+			}
+
+			m_ptLastTouchPos = event.ptMouse;
+			m_dwLastTouchTime = event.dwTimestamp;
+
+			if (detaValue > 0) {
+				TouchUp(abs(detaValue));
+			}
+			else {
+				TouchDown(abs(detaValue));
+			}
+
+			// 指针抬起可能被子控件吞掉，用静止检测兜底结束拖动并触发惯性
+			ScheduleTouchDragEndTimer();
+			return;
 		}
 		else if (event.Type == kEventTouchUp || event.Type == kEventPointUp) {
 			if (IsMouseFocused()) {
-				SetMouseFocused(false);
 				m_ptLastTouchPos = event.ptMouse;
+				EndTouchDrag(event.dwTimestamp);
 				return;
 			}
 		}
@@ -1177,6 +1235,10 @@ CSize ScrollableBox::GetScrollRange() const
 
 void ScrollableBox::SetScrollPos(CSize szPos)
 {
+	// 非滚动动画回调触发的滚动（拖动滚动条、业务代码直接设置）终止进行中的滚动动画
+	if (m_scrollAnimation.IsPlaying() && !m_bScrollAnimationUpdating)
+		m_scrollAnimation.Reset();
+
 	if (szPos.cy < 0) {
 		szPos.cy = 0;
 		m_scrollAnimation.Reset();
@@ -1241,7 +1303,10 @@ void ScrollableBox::SetScrollPosY(int y)
 {
 	CSize scrollPos = GetScrollPos();
 	scrollPos.cy = y;
+	// 标记该次更新来自滚动动画，避免在 SetScrollPos 中把动画自身停掉
+	m_bScrollAnimationUpdating = true;
 	SetScrollPos(scrollPos);
+	m_bScrollAnimationUpdating = false;
 }
 
 void ScrollableBox::SetScrollPosX(int x)
@@ -1249,6 +1314,100 @@ void ScrollableBox::SetScrollPosX(int x)
     CSize scrollPos = GetScrollPos();
     scrollPos.cx = x;
     SetScrollPos(scrollPos);
+}
+
+void ScrollableBox::StartVScrollAnimation(int targetY)
+{
+	int startValue = GetScrollPos().cy;
+	const int scrollRange = GetScrollRange().cy;
+	if (targetY < 0)
+		targetY = 0;
+	else if (targetY > scrollRange)
+		targetY = scrollRange;
+
+	if (targetY == startValue) {
+		m_scrollAnimation.Reset();
+		return;
+	}
+
+	m_scrollAnimation.SetStartValue(startValue);
+	m_scrollAnimation.SetEndValue(targetY);
+	m_scrollAnimation.SetSpeedUpRatio(0);
+	m_scrollAnimation.SetSpeedDownfactorA(-0.012);
+	m_scrollAnimation.SetSpeedDownRatio(0.5);
+	m_scrollAnimation.SetTotalMillSeconds(DUI_NOSET_VALUE);
+	m_scrollAnimation.SetCallback(nbase::Bind(&ScrollableBox::SetScrollPosY, this, std::placeholders::_1));
+	m_scrollAnimation.Start();
+}
+
+void ScrollableBox::SmoothScrollTo(int targetY)
+{
+	StartVScrollAnimation(targetY);
+}
+
+void ScrollableBox::SmoothScrollBy(int deltaY)
+{
+	int startValue = GetScrollPos().cy;
+	int endValue = startValue + deltaY;
+	if (m_scrollAnimation.IsPlaying()) {
+		// 动画进行中：同方向累加到动画终点，反方向则以当前位置为基准重新设定目标，
+		// 避免反向滚动时先沿着旧方向继续走
+		const int currentEnd = m_scrollAnimation.GetEndValue();
+		if ((currentEnd > startValue && deltaY < 0) || (currentEnd < startValue && deltaY > 0))
+			endValue = startValue + deltaY;
+		else
+			endValue = currentEnd + deltaY;
+	}
+	StartVScrollAnimation(endValue);
+}
+
+void ScrollableBox::EndTouchDrag(DWORD now)
+{
+	if (!IsMouseFocused())
+		return;
+
+	SetMouseFocused(false);
+	m_bTouchClickCanceled = false;
+	m_touchIdleFlag.Cancel();
+
+	// 松手前已经停顿过，不再触发惯性
+	if (now - m_dwLastTouchTime > kTouchFlingIdleMs) {
+		m_fTouchVelocityY = 0.0f;
+		return;
+	}
+
+	float velocity = m_fTouchVelocityY;
+	m_fTouchVelocityY = 0.0f;
+	if (velocity > kTouchFlingMaxSpeed)
+		velocity = kTouchFlingMaxSpeed;
+	else if (velocity < -kTouchFlingMaxSpeed)
+		velocity = -kTouchFlingMaxSpeed;
+
+	if (velocity > -kTouchFlingMinSpeed && velocity < kTouchFlingMinSpeed)
+		return;
+
+	// 手指向下拖动（速度为正值）对应滚动位置继续减小，方向取反
+	CSize scrollPos = GetScrollPos();
+	int targetY = scrollPos.cy - static_cast<int>(velocity * kTouchFlingMilliseconds);
+	SmoothScrollTo(targetY);
+}
+
+void ScrollableBox::ScheduleTouchDragEndTimer()
+{
+	// 取消上一次的松手检测，按当前拖动重新开始轮询
+	m_touchIdleFlag.Cancel();
+	TimerManager::GetInstance()->AddCancelableTimer(m_touchIdleFlag.GetWeakFlag(), [this]() {
+		if (!IsMouseFocused()) {
+			m_touchIdleFlag.Cancel();
+			return;
+		}
+		// 窗口仍持有捕获说明手指还按着（指针抬起被子控件吞掉时靠这里判断松手）
+		HWND hwnd = (m_pWindow != NULL) ? m_pWindow->GetHWND() : NULL;
+		if (hwnd != NULL && ::GetCapture() == hwnd)
+			return;
+		m_touchIdleFlag.Cancel();
+		EndTouchDrag(::GetTickCount());
+	}, kTouchDragPollMs, TimerManager::REPEAT_FOREVER);
 }
 
 void ScrollableBox::LineUp(int deltaValue, bool withAnimation)
@@ -1275,24 +1434,7 @@ void ScrollableBox::LineUp(int deltaValue, bool withAnimation)
 		SetScrollPos(scrollPos);
 	}
 	else {
-		m_scrollAnimation.SetStartValue(scrollPos.cy);
-		if (m_scrollAnimation.IsPlaying()) {
-			if (m_scrollAnimation.GetEndValue() > m_scrollAnimation.GetStartValue()) {
-				m_scrollAnimation.SetEndValue(scrollPos.cy - cyLine);
-			}
-			else {
-				m_scrollAnimation.SetEndValue(m_scrollAnimation.GetEndValue() - cyLine);
-			}
-		}
-		else {
-			m_scrollAnimation.SetEndValue(scrollPos.cy - cyLine);
-		}
-		m_scrollAnimation.SetSpeedUpRatio(0);
-		m_scrollAnimation.SetSpeedDownfactorA(-0.012);
-		m_scrollAnimation.SetSpeedDownRatio(0.5);
-		m_scrollAnimation.SetTotalMillSeconds(DUI_NOSET_VALUE);
-		m_scrollAnimation.SetCallback(nbase::Bind(&ScrollableBox::SetScrollPosY, this, std::placeholders::_1));
-		m_scrollAnimation.Start();
+		SmoothScrollBy(-cyLine);
 	}
 }
 
@@ -1320,24 +1462,7 @@ void ScrollableBox::LineDown(int deltaValue, bool withAnimation)
 		SetScrollPos(scrollPos);
 	}
 	else {
-		m_scrollAnimation.SetStartValue(scrollPos.cy);
-		if (m_scrollAnimation.IsPlaying()) {
-			if (m_scrollAnimation.GetEndValue() < m_scrollAnimation.GetStartValue()) {
-				m_scrollAnimation.SetEndValue(scrollPos.cy + cyLine);
-			}
-			else {
-				m_scrollAnimation.SetEndValue(m_scrollAnimation.GetEndValue() + cyLine);
-			}
-		}
-		else {
-			m_scrollAnimation.SetEndValue(scrollPos.cy + cyLine);
-		}
-		m_scrollAnimation.SetSpeedUpRatio(0);
-		m_scrollAnimation.SetSpeedDownfactorA(-0.012);
-		m_scrollAnimation.SetSpeedDownRatio(0.5);
-		m_scrollAnimation.SetTotalMillSeconds(DUI_NOSET_VALUE);
-		m_scrollAnimation.SetCallback(nbase::Bind(&ScrollableBox::SetScrollPosY, this, std::placeholders::_1));
-		m_scrollAnimation.Start();
+		SmoothScrollBy(cyLine);
 	}
 }
 void ScrollableBox::LineLeft(int detaValue)
@@ -1422,27 +1547,21 @@ void ScrollableBox::LineRight(int detaValue)
 }
 void ScrollableBox::PageUp()
 {
-	CSize sz = GetScrollPos();
 	int iOffset = m_rcItem.bottom - m_rcItem.top - m_pLayout->GetPadding().top - m_pLayout->GetPadding().bottom;
 	if( m_pHorizontalScrollBar && m_pHorizontalScrollBar->IsValid() ) iOffset -= m_pHorizontalScrollBar->GetFixedHeight();
-	sz.cy -= iOffset;
-	SetScrollPos(sz);
+	SmoothScrollBy(-iOffset);
 }
 
 void ScrollableBox::PageDown()
 {
-	CSize sz = GetScrollPos();
 	int iOffset = m_rcItem.bottom - m_rcItem.top - m_pLayout->GetPadding().top - m_pLayout->GetPadding().bottom;
 	if( m_pHorizontalScrollBar && m_pHorizontalScrollBar->IsValid() ) iOffset -= m_pHorizontalScrollBar->GetFixedHeight();
-	sz.cy += iOffset;
-	SetScrollPos(sz);
+	SmoothScrollBy(iOffset);
 }
 
 void ScrollableBox::HomeUp()
 {
-	CSize sz = GetScrollPos();
-	sz.cy = 0;
-	SetScrollPos(sz);
+	SmoothScrollTo(0);
 }
 
 void ScrollableBox::EndDown(bool arrange, bool withAnimation)

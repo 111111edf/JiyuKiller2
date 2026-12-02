@@ -350,6 +350,7 @@
     <ClCompile Include="Control\Menu.cpp" />
     <ClCompile Include="Control\VirtualListBox.cpp" />
     <ClCompile Include="Control\VirtualTileBox.cpp" />
+    <ClCompile Include="Core\ColorUtil.cpp" />
     <ClCompile Include="Core\Define.cpp" />
     <ClCompile Include="Core\Image.cpp" />
     <ClCompile Include="Core\Placeholder.cpp" />
@@ -430,6 +431,7 @@
     <ClInclude Include="Control\Menu.h" />
     <ClInclude Include="Control\VirtualListBox.h" />
     <ClInclude Include="Control\VirtualTileBox.h" />
+    <ClInclude Include="Core\ColorUtil.h" />
     <ClInclude Include="Core\Image.h" />
     <ClInclude Include="Control\CircleProgress.h" />
     <ClInclude Include="Core\Placeholder.h" />
@@ -489,9 +491,6 @@
     <ClInclude Include="Control\ScrollBar.h" />
     <ClInclude Include="Control\Slider.h" />
     <ClInclude Include="Control\TreeView.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <Text Include="CMakeLists.txt" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

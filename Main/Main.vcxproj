@@ -212,7 +212,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components_d.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>
@@ -251,7 +251,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components_d.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
@@ -294,7 +294,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>
       </ModuleDefinitionFile>
@@ -334,7 +334,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
     </Link>
@@ -369,7 +369,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components_d.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>
@@ -405,7 +405,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>..\Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;base_d.lib;DuiLib.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;zlibd.lib;ui_components_d.lib;libInjecter.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
@@ -445,7 +445,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>
       </ModuleDefinitionFile>
@@ -485,7 +485,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;nim_libcef.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
     </Link>
@@ -505,11 +505,13 @@
     <ClInclude Include="src\App\MainThread.h" />
     <ClInclude Include="src\App\MainWindow.h" />
     <ClInclude Include="src\Bootstrap\AppGlobal.h" />
+    <ClInclude Include="src\build.h" />
     <ClInclude Include="src\Common\CheckUIAccess.h" />
     <ClInclude Include="src\Common\Console.h" />
     <ClInclude Include="src\Common\CustomDefines.h" />
     <ClInclude Include="src\Common\Logger.h" />
     <ClInclude Include="src\Common\UiHelper.h" />
+    <ClInclude Include="src\Controls\CustomItemFactory.h" />
     <ClInclude Include="src\Controls\CustomItems.h" />
     <ClInclude Include="src\Controls\CustomVideoPlayer.h" />
     <ClInclude Include="src\Pages\Pages.h" />
@@ -603,7 +605,7 @@
     <ClCompile Include="src\Controls\CustomSwitch.cpp" />
     <ClCompile Include="src\Controls\CustomTitleBar.cpp" />
     <ClCompile Include="src\Controls\CustomVideoPlayer.cpp" />
-    <ClCompile Include="src\Controls\Tool.cpp" />
+    <ClCompile Include="src\Controls\CustomItemFactory.cpp" />
     <ClCompile Include="src\Entry.cpp" />
     <ClCompile Include="src\Pages\Page.cpp" />
     <ClCompile Include="src\Pages\PageManager.cpp" />

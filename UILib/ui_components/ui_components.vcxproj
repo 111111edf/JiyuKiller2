@@ -125,7 +125,6 @@
     </Link>
     <Lib>
       <AdditionalLibraryDirectories>$(SolutionDir)Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>nim_libcef_d.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
     </Lib>
   </ItemDefinitionGroup>
@@ -151,7 +150,6 @@
     </Link>
     <Lib>
       <AdditionalLibraryDirectories>$(SolutionDir)Lib\$(Platform)_d;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>nim_libcef_d.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
     </Lib>
   </ItemDefinitionGroup>
@@ -180,7 +178,6 @@
     </Link>
     <Lib>
       <AdditionalLibraryDirectories>$(SolutionDir)Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>nim_libcef.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
     </Lib>
   </ItemDefinitionGroup>
@@ -209,7 +206,6 @@
     </Link>
     <Lib>
       <AdditionalLibraryDirectories>$(SolutionDir)Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>nim_libcef.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalOptions>/IGNORE:4006,4221 %(AdditionalOptions)</AdditionalOptions>
     </Lib>
   </ItemDefinitionGroup>
@@ -234,6 +230,8 @@
     <ClInclude Include="comboex\CheckCombo.h" />
     <ClInclude Include="comboex\FilterCombo.h" />
     <ClInclude Include="comboex\ShadowCombo.h" />
+    <ClInclude Include="filelist\file_list_box.h" />
+    <ClInclude Include="filelist\file_list_browser.h" />
     <ClInclude Include="grid\Grid.h" />
     <ClInclude Include="grid\GridBase.h" />
     <ClInclude Include="grid\GridBody.h" />
@@ -281,6 +279,8 @@
     <ClCompile Include="comboex\CheckCombo.cpp" />
     <ClCompile Include="comboex\FilterCombo.cpp" />
     <ClCompile Include="comboex\ShadowCombo.cpp" />
+    <ClCompile Include="filelist\file_list_box.cpp" />
+    <ClCompile Include="filelist\file_list_browser.cpp" />
     <ClCompile Include="grid\Grid.cpp" />
     <ClCompile Include="grid\GridBase.cpp" />
     <ClCompile Include="grid\GridBody.cpp" />

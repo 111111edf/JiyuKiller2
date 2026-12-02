@@ -1,7 +1,0 @@
-F:\proj\JK2\Hook\apidefines.cpp;F:\proj\JK2\Temp\Release_x64\apidefines.obj
-F:\proj\JK2\Hook\dllmain.cpp;F:\proj\JK2\Temp\Release_x64\dllmain.obj
-F:\proj\JK2\Hook\exports.cpp;F:\proj\JK2\Temp\Release_x64\exports.obj
-F:\proj\JK2\Hook\helper\helper.cpp;F:\proj\JK2\Temp\Release_x64\helper.obj
-F:\proj\JK2\Hook\helper\Pattern.cpp;F:\proj\JK2\Temp\Release_x64\Pattern.obj
-F:\proj\JK2\Hook\Hook\Hooks.cpp;F:\proj\JK2\Temp\Release_x64\Hooks.obj
-F:\proj\JK2\Hook\pch.cpp;F:\proj\JK2\Temp\Release_x64\pch.obj

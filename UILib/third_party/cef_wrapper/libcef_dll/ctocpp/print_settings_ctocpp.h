@@ -1,4 +1,4 @@
-// Copyright (c) 2016 The Chromium Embedded Framework Authors. All rights
+// Copyright (c) 2023 The Chromium Embedded Framework Authors. All rights
 // reserved. Use of this source code is governed by a BSD-style license that
 // can be found in the LICENSE file.
 //
@@ -9,54 +9,56 @@
 // implementations. See the translator.README.txt file in the tools directory
 // for more information.
 //
+// $hash=75238f577e768438cead970fa7362e4b04856894$
+//
 
 #ifndef CEF_LIBCEF_DLL_CTOCPP_PRINT_SETTINGS_CTOCPP_H_
 #define CEF_LIBCEF_DLL_CTOCPP_PRINT_SETTINGS_CTOCPP_H_
 #pragma once
 
-#ifndef USING_CEF_SHARED
-#pragma message("Warning: "__FILE__" may be accessed wrapper-side only")
-#else  // USING_CEF_SHARED
+#if !defined(WRAPPING_CEF_SHARED)
+#error This file can be included wrapper-side only
+#endif
 
-#include "include/cef_print_settings.h"
 #include "include/capi/cef_print_settings_capi.h"
-#include "libcef_dll/ctocpp/ctocpp.h"
+#include "include/cef_print_settings.h"
+#include "libcef_dll/ctocpp/ctocpp_ref_counted.h"
 
 // Wrap a C structure with a C++ class.
 // This class may be instantiated and accessed wrapper-side only.
 class CefPrintSettingsCToCpp
-    : public CefCToCpp<CefPrintSettingsCToCpp, CefPrintSettings,
-        cef_print_settings_t> {
+    : public CefCToCppRefCounted<CefPrintSettingsCToCpp,
+                                 CefPrintSettings,
+                                 cef_print_settings_t> {
  public:
   CefPrintSettingsCToCpp();
+  virtual ~CefPrintSettingsCToCpp();
 
   // CefPrintSettings methods.
-  bool IsValid() OVERRIDE;
-  bool IsReadOnly() OVERRIDE;
-  CefRefPtr<CefPrintSettings> Copy() OVERRIDE;
-  void SetOrientation(bool landscape) OVERRIDE;
-  bool IsLandscape() OVERRIDE;
+  bool IsValid() override;
+  bool IsReadOnly() override;
+  void SetOrientation(bool landscape) override;
+  bool IsLandscape() override;
   void SetPrinterPrintableArea(const CefSize& physical_size_device_units,
-      const CefRect& printable_area_device_units,
-      bool landscape_needs_flip) OVERRIDE;
-  void SetDeviceName(const CefString& name) OVERRIDE;
-  CefString GetDeviceName() OVERRIDE;
-  void SetDPI(int dpi) OVERRIDE;
-  int GetDPI() OVERRIDE;
-  void SetPageRanges(const PageRangeList& ranges) OVERRIDE;
-  size_t GetPageRangesCount() OVERRIDE;
-  void GetPageRanges(PageRangeList& ranges) OVERRIDE;
-  void SetSelectionOnly(bool selection_only) OVERRIDE;
-  bool IsSelectionOnly() OVERRIDE;
-  void SetCollate(bool collate) OVERRIDE;
-  bool WillCollate() OVERRIDE;
-  void SetColorModel(ColorModel model) OVERRIDE;
-  ColorModel GetColorModel() OVERRIDE;
-  void SetCopies(int copies) OVERRIDE;
-  int GetCopies() OVERRIDE;
-  void SetDuplexMode(DuplexMode mode) OVERRIDE;
-  DuplexMode GetDuplexMode() OVERRIDE;
+                               const CefRect& printable_area_device_units,
+                               bool landscape_needs_flip) override;
+  void SetDeviceName(const CefString& name) override;
+  CefString GetDeviceName() override;
+  void SetDPI(int dpi) override;
+  int GetDPI() override;
+  void SetPageRanges(const PageRangeList& ranges) override;
+  size_t GetPageRangesCount() override;
+  void GetPageRanges(PageRangeList& ranges) override;
+  void SetSelectionOnly(bool selection_only) override;
+  bool IsSelectionOnly() override;
+  void SetCollate(bool collate) override;
+  bool WillCollate() override;
+  void SetColorModel(ColorModel model) override;
+  ColorModel GetColorModel() override;
+  void SetCopies(int copies) override;
+  int GetCopies() override;
+  void SetDuplexMode(DuplexMode mode) override;
+  DuplexMode GetDuplexMode() override;
 };
 
-#endif  // USING_CEF_SHARED
 #endif  // CEF_LIBCEF_DLL_CTOCPP_PRINT_SETTINGS_CTOCPP_H_

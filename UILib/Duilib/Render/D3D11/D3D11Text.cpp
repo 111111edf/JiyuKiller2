@@ -649,14 +649,28 @@ bool D3D11TextEngine::RasterizeGlyph(FontEntry& font, wchar_t ch, wchar_t low, D
 	wchar_t cluster[2] = { ch, low };
 	int clusterLength = low != 0 ? 2 : 1;
 
-	int padX = (std::max)(4, static_cast<int>(font.metrics.tmHeight));
-	int padY = (std::max)(4, static_cast<int>(font.metrics.tmHeight));
-	int cellWidth = (std::max)(48, static_cast<int>(font.metrics.tmHeight) * 3);
-	int cellHeight = (std::max)(48, static_cast<int>(font.metrics.tmHeight) * 2 + static_cast<int>(font.metrics.tmExternalLeading));
+	// tmHeight comes from the font and can be absurd (a damaged font, an em size
+	// of millions); clamp it before the cell size math so the allocation and the
+	// memset below cannot overflow or explode.
+	int fontHeight = static_cast<int>(font.metrics.tmHeight);
+	if (fontHeight < 1)
+		fontHeight = 1;
+	if (fontHeight > 1024)
+		fontHeight = 1024;
+	int padX = (std::max)(4, fontHeight);
+	int padY = (std::max)(4, fontHeight);
+	int cellWidth = (std::max)(48, fontHeight * 3);
+	int cellHeight = (std::max)(48, fontHeight * 2 + static_cast<int>(font.metrics.tmExternalLeading));
+	if (cellWidth > 4096)
+		cellWidth = 4096;
+	if (cellHeight > 4096)
+		cellHeight = 4096;
 
 	if (!EnsureCaptureSurface(cellWidth, cellHeight))
 		return false;
 
+	if (captureBits_ == nullptr)
+		return false;
 	std::memset(captureBits_, 0, static_cast<size_t>(cellWidth) * cellHeight * 4);
 
 	HGDIOBJ oldFont = ::SelectObject(captureDc_, font.raster);
@@ -760,6 +774,15 @@ bool D3D11TextEngine::RasterizeGlyphDWrite(FontEntry& font, wchar_t ch, wchar_t 
 
 	const int width = bounds.right - bounds.left;
 	const int height = bounds.bottom - bounds.top;
+	// DirectWrite returns whatever the font face describes; reject absurd bounds
+	// before turning them into an allocation size (a negative or overflowing
+	// width*height would otherwise wrap into a tiny buffer and then be written
+	// past). Nothing legitimate is larger than the atlas itself.
+	if (width <= 0 || height <= 0 || width > 4096 || height > 4096)
+	{
+		analysis->Release();
+		return false;
+	}
 	// Over-allocate by one byte per pixel: some DirectWrite versions align the
 	// ClearType rows internally, and this keeps the buffer safe either way.
 	std::vector<BYTE> texture(static_cast<size_t>(width) * height * 4, 0);
@@ -799,6 +822,12 @@ bool D3D11TextEngine::AddGlyphCoverage(const BYTE* coverage, int width, int heig
 	if (!page)
 		return false;
 
+	// A glyph can never fit when it alone is wider/taller than the usable atlas
+	// area; reject it before the wrap math below would place it outside the
+	// texture and the UpdateSubresource box would exceed the atlas.
+	if (width > kAtlasSize - 2 * kGlyphPadding || height > kAtlasSize - 2 * kGlyphPadding)
+		return false;
+
 	if (page->x + width + kGlyphPadding > kAtlasSize)
 	{
 		page->x = kGlyphPadding;
@@ -812,31 +841,38 @@ bool D3D11TextEngine::AddGlyphCoverage(const BYTE* coverage, int width, int heig
 			return false;
 	}
 
+	// The box must stay inside the atlas even if a page cursor was left near the
+	// edge; clamp instead of trusting the caller.
+	const int boxLeft = (std::min)(page->x, kAtlasSize - width);
+	const int boxTop = (std::min)(page->y, kAtlasSize - height);
+	if (boxLeft < kGlyphPadding || boxTop < kGlyphPadding)
+		return false;
+
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
 	if (!context)
 		return false;
 
 	D3D11_BOX box{};
-	box.left = static_cast<UINT>(page->x);
-	box.top = static_cast<UINT>(page->y);
+	box.left = static_cast<UINT>(boxLeft);
+	box.top = static_cast<UINT>(boxTop);
 	box.front = 0;
-	box.right = static_cast<UINT>(page->x + width);
-	box.bottom = static_cast<UINT>(page->y + height);
+	box.right = static_cast<UINT>(boxLeft + width);
+	box.bottom = static_cast<UINT>(boxTop + height);
 	box.back = 1;
 	context->UpdateSubresource(page->texture, 0, &box, coverage,
 		static_cast<UINT>(width), 0);
 
 	glyph.page = static_cast<int>(pages_.size() - 1);
-	glyph.u0 = static_cast<float>(page->x) / kAtlasSize;
-	glyph.v0 = static_cast<float>(page->y) / kAtlasSize;
-	glyph.u1 = static_cast<float>(page->x + width) / kAtlasSize;
-	glyph.v1 = static_cast<float>(page->y + height) / kAtlasSize;
+	glyph.u0 = static_cast<float>(boxLeft) / kAtlasSize;
+	glyph.v0 = static_cast<float>(boxTop) / kAtlasSize;
+	glyph.u1 = static_cast<float>(boxLeft + width) / kAtlasSize;
+	glyph.v1 = static_cast<float>(boxTop + height) / kAtlasSize;
 	glyph.offsetX = offsetX;
 	glyph.offsetY = offsetY;
 	glyph.width = width;
 	glyph.height = height;
 
-	page->x += width + kGlyphPadding;
+	page->x = boxLeft + width + kGlyphPadding;
 	page->rowHeight = std::max(page->rowHeight, height);
 	return true;
 }

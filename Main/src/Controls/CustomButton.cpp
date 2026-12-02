@@ -1,33 +1,35 @@
 #include "CustomItems.h"
-CustomButton::CustomButton(BoxType BoxType)
-    : CustomCommonItem(BoxType)
-    , ButtonContainer(new VBox)
-    , Button(new ui::Button)
+
+CustomButton::CustomButton()
+	: ButtonContainer(new VBox)
+	, Button(new ui::Button)
 {
-    CustomBaseItem::Type = ControlType::TypeCustomButton;
+	ItemType = ControlType::TypeCustomButton;
 
-    ButtonContainer->Add(new Control);
-    ButtonContainer->Add(Button);
-    ButtonContainer->Add(new Control);
-    
-    pMainContainer->Add(ButtonContainer);
+	ButtonContainer->Add(new Control);
+	ButtonContainer->Add(Button);
+	ButtonContainer->Add(new Control);
 
-    ButtonContainer->SetFixedWidth(92);
-    Button->SetFixedWidth(92);
-    Button->SetFixedHeight(28);
-    Button->SetClass(L"Button ButtonText");
+	Add(ButtonContainer);
 
-    Button->AttachClick(EVENT(OnEvent, EventArgs*));
-}
-CustomButton::~CustomButton() {
-    ButtonContainer->RemoveAll();
+	ButtonContainer->SetFixedWidth(92);
+	Button->SetFixedWidth(92);
+	Button->SetFixedHeight(28);
+	Button->SetClass(L"Button ButtonText");
+
+	Button->AttachClick(EVENT(OnItemEvent, EventArgs*));
 }
 void CustomButton::SetButtonText(const std::wstring& Val) {
-    Button->SetText(Val);
+	Button->SetText(Val);
 }
 void CustomButton::SetButtonTextId(const std::wstring& Val) {
-    Button->SetTextId(Val);
+	Button->SetTextId(Val);
 }
 std::wstring CustomButton::GetButtonText() const {
-    return Button->GetText();
+	return Button->GetText();
+}
+void CustomButton::SetAttribute(const std::wstring& Name, const std::wstring& Value) {
+	if (Name == L"buttontext") SetButtonText(Value);
+	else if (Name == L"buttontextid") SetButtonTextId(Value);
+	else CustomCommonItem::SetAttribute(Name, Value);
 }

@@ -173,7 +173,7 @@
     <ClCompile Include="main\vars.cpp" />
     <ClCompile Include="utils\CustomhKey.cpp" />
     <ClCompile Include="utils\FilePath.cpp" />
-    <ClCompile Include="utils\NetWork.cpp" />
+    <ClCompile Include="utils\NetWork_util.cpp" />
     <ClCompile Include="utils\Protect.cpp" />
     <ClCompile Include="utils\stringtable.cpp" />
     <ClCompile Include="utils\System.cpp" />
@@ -188,6 +188,7 @@
     <ClInclude Include="base_config.h" />
     <ClInclude Include="base_export.h" />
     <ClInclude Include="core.h" />
+    <ClCompile Include="main\NetWork.cpp" />
     <ClInclude Include="Strdef.h" />
     <ClInclude Include="build\build_config.h" />
     <ClInclude Include="build\defines.h" />
@@ -198,7 +199,7 @@
     <ClInclude Include="main\ErrorText.h" />
     <ClInclude Include="main\main.h" />
     <ClInclude Include="utils\CustomhKey.h" />
-    <ClInclude Include="utils\NetWork.h" />
+    <ClInclude Include="utils\NetWork_util.h" />
     <ClInclude Include="utils\Protect.h" />
     <ClInclude Include="utils\stringtable.h" />
     <ClInclude Include="utils\System.h" />

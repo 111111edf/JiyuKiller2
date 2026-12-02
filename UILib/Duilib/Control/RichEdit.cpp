@@ -2894,6 +2894,15 @@ void RichEdit::SetAttribute(const std::wstring& strName, const std::wstring& str
 		while (*pValue > _T('\0') && *pValue <= _T(' ')) pValue = ::CharNext(pValue);
 		SetCaretColor(pValue);
 	}
+	else if (strName == L"caretpos") {
+		// 格式：x,y（像素）；格式不符时忽略，保持当前光标位置
+		LPTSTR pstr = NULL;
+		const long lCaretX = _tcstol(strValue.c_str(), &pstr, 10);
+		if (pstr != NULL && *pstr == _T(',')) {
+			const long lCaretY = _tcstol(pstr + 1, &pstr, 10);
+			SetCaretPos((INT)lCaretX, (INT)lCaretY);
+		}
+	}
 	else if (strName == _T("promptmode")) {
 		if (strValue == _T("true"))
 			m_bAllowPrompt = true;

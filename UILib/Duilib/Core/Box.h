@@ -653,6 +653,40 @@ private:
 	 */
 	void SetPosInternally(UiRect rc);
 
+	/**
+	 * @brief 平滑滚动到指定位置（绝对位置；内部做边界裁剪并复用滚动动画）
+	 * @param[in] targetY 目标垂直滚动位置
+	 * @return 无
+	 */
+	void SmoothScrollTo(int targetY);
+
+	/**
+	 * @brief 平滑滚动指定增量（相对当前位置或进行中的动画终点；内部做边界裁剪）
+	 * @param[in] deltaY 垂直滚动增量，正值向下滚动
+	 * @return 无
+	 */
+	void SmoothScrollBy(int deltaY);
+
+	/**
+	 * @brief 启动垂直滚动动画到目标位置（离散输入的动画统一入口）
+	 * @param[in] targetY 目标垂直滚动位置
+	 * @return 无
+	 */
+	void StartVScrollAnimation(int targetY);
+
+	/**
+	 * @brief 结束一次触摸/指针拖动，松手速度足够时启动惯性滚动
+	 * @param[in] now 抬起时的时间戳（毫秒）
+	 * @return 无
+	 */
+	void EndTouchDrag(DWORD now);
+
+	/**
+	 * @brief 启动松手检测定时器（指针抬起被子控件吞掉时，通过窗口捕获状态判断是否松手）
+	 * @return 无
+	 */
+	void ScheduleTouchDragEndTimer();
+
 protected:
 	std::unique_ptr<ScrollBar> m_pVerticalScrollBar;
 	std::unique_ptr<ScrollBar> m_pHorizontalScrollBar;
@@ -669,6 +703,12 @@ protected:
 	CPoint m_ptLastTouchPos;
 	AnimationPlayer m_scrollAnimation;
 	AnimationPlayer m_renderOffsetYAnimation;
+
+	DWORD m_dwLastTouchTime;			// 最近一次触摸/指针拖动事件的时间戳（毫秒）
+	float m_fTouchVelocityY;			// 平滑后的拖动速度（像素/毫秒，正值表示手指向下）
+	bool m_bTouchClickCanceled;			// 拖动开始后是否已取消子控件的点击
+	bool m_bScrollAnimationUpdating;	// 是否正在由滚动动画回调更新滚动位置
+	nbase::WeakCallbackFlag m_touchIdleFlag;	// 拖动静止检测定时器的取消标记
 };
 
 } // namespace ui

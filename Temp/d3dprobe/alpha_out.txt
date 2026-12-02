@@ -1,8 +1,0 @@
-startup=0 token=896477000
-clear=0
-status=0 hb=FFFFFFFFC6057474
-bits=0000014404690000 w=4 h=4 bpp=32
-pixel[0] = B0 G0 R128 A128
-pixel[1] = B0 G0 R128 A128
-pixel[2] = B0 G0 R128 A128
-pixel[3] = B0 G0 R128 A128

@@ -361,3 +361,90 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# ============================================================================
+# 机房工具箱 2.0 仓库规则（追加）
+# 只跟踪源码、工程文件与生成所需的预编译依赖；构建中间产物/输出/缓存不入库。
+# ============================================================================
+
+# 构建输出与中间目录（所有层级的 Temp/Run）
+Temp/
+Run/
+Base/Temp/
+Media/Temp/
+Core/temp/
+UILib/Duilib/Temp/
+UILib/ui_components/Temp/
+UILib/ui_components/Lib/
+UILib/Duilib/Lib/
+
+# IDE / 包缓存
+.vs/
+packages/
+*.suo
+*.user
+*.userosscache
+
+# 编译/链接中间文件
+*.obj
+*.iobj
+*.pch
+*.ipch
+*.idb
+*.ilk
+*.exp
+*.lib.recipe
+*.tlog
+*.lastbuildstate
+*.log
+*.sarif
+*.pdb
+*.binlog
+
+# 根目录一次性产物
+/tool.e
+/tool.bak
+/defines.txt
+/upload.e
+
+# CEF 运行时不入库（体积大、可选）；需要 CEF 时按 README 部署
+/UILib/third_party/cef_wrapper/bin/
+
+# 让被 VS 模板规则误伤的源码目录重新可见
+!Base/win32/
+!Base/win32/**
+!libInjecter/third_party/asmjit/arm/
+!libInjecter/third_party/asmjit/arm/**
+!libInjecter/third_party/asmjit/x86/
+!libInjecter/third_party/asmjit/x86/**
+!Lib/Win32/
+!Lib/Win32/**
+!Lib/Win32_d/
+!Lib/Win32_d/**
+!Lib/x64/
+!Lib/x64/**
+!Lib/x64_d/
+!Lib/x64_d/**
+!Base/third_party/openssl/dist/
+!Base/third_party/openssl/dist/**
+
+# 预编译库目录只保留 .lib（符号/导出数据库不入库）
+Lib/**/*.idb
+Lib/**/*.pdb
+Lib/**/*.exp
+Lib/**/*.ilk
+
+Lib/**/pkgconfig/
+
+
+# 各工程自己生成、可由解决方案重建的静态库（保留 Lib 下的第三方预编译库）
+Lib/**/base.lib
+Lib/**/base_d.lib
+Lib/**/Core.lib
+Lib/**/Media.lib
+Lib/**/DuiLib.lib
+Lib/**/ui_components.lib
+Lib/**/ui_components_d.lib
+Lib/**/libcef_dll_wrapper.lib
+Lib/**/libcef_dll_wrapper_d.lib
+Lib/**/libInjecter.lib
+Lib/**/Tool.lib

@@ -9,6 +9,9 @@
 #include "base/util/string_util.h"
 #include <sstream>
 #include <stdlib.h>
+#include <map>
+#include <mutex>
+#include <vector>
 
 #if defined (OS_WIN)
 #include <windows.h>
@@ -17,6 +20,7 @@
 #include <nb30.h>
 #include <snmp.h>
 #include <iphlpapi.h>
+#include <netioapi.h>
 #else
 #include <net/if_dl.h>
 #if defined (OS_IOS) && !defined (IFT_ETHER)
@@ -30,9 +34,51 @@
 namespace nbase 
 {
 
+namespace
+{
+#if defined (OS_WIN)
+std::once_flag g_winsock_once;
+bool           g_winsock_ok    = false;
+int            g_winsock_error = 0;
+
+void InitWinsockOnce()
+{
+	WSADATA wsa_data;
+	std::memset(&wsa_data, 0, sizeof(wsa_data));
+	// 必须先调用 WSAStartup，否则 getaddrinfo/socket 等都会返回 WSANOTINITIALISED(10093)。
+	g_winsock_error = WSAStartup(MAKEWORD(2, 2), &wsa_data);
+	g_winsock_ok    = (g_winsock_error == 0);
+}
+#endif
+
+// 仅用于拼装失败原因：Winsock 初始化失败时的错误码（非 Windows 平台恒为 0）。
+int NetworkInitErrorCode()
+{
+#if defined (OS_WIN)
+	return g_winsock_error;
+#else
+	return 0;
+#endif
+}
+}  // namespace
+
+BASE_EXPORT bool EnsureNetworkInitialized()
+{
+#if defined (OS_WIN)
+	// call_once 保证进程内只初始化一次，且多线程并发调用安全。
+	std::call_once(g_winsock_once, InitWinsockOnce);
+	return g_winsock_ok;
+#else
+	return true;
+#endif
+}
+
 BASE_EXPORT bool GetIpAddressList(std::vector<uint32_t> &ip_addresses)
 {
 	ip_addresses.clear();
+
+	if (!EnsureNetworkInitialized())
+		return false;
 	
 	char host_name[128];
 	if (::gethostname(host_name, sizeof(host_name)) == 0)
@@ -54,6 +100,9 @@ BASE_EXPORT bool GetIpAddressList(std::vector<uint32_t> &ip_addresses)
 BASE_EXPORT bool GetIpAddressList(std::vector<std::string> &ip_addresses)
 {
 	ip_addresses.clear();
+
+	if (!EnsureNetworkInitialized())
+		return false;
 	
 	char host_name[128];
 	std::string ip_address;
@@ -72,6 +121,102 @@ BASE_EXPORT bool GetIpAddressList(std::vector<std::string> &ip_addresses)
 		}
 	}
 	return ip_addresses.size() > 0;        
+}
+
+#if defined(OS_WIN)
+namespace
+{
+// IPv4 前缀长度 -> 主机字节序掩码。ConvertLengthToIpv4Mask 返回网络字节序；
+// 长度非法（IPv4 大于 32，系统常用 255 表示未知）时它返回 ERROR_INVALID_PARAMETER，
+// 这里如实返回 false，由调用方决定怎么补。
+bool PrefixLengthToHostMask(ULONG prefix_length, uint32_t &out_mask)
+{
+	ULONG mask_network_order = 0;
+	if (::ConvertLengthToIpv4Mask(prefix_length, &mask_network_order) != NO_ERROR)
+		return false;
+	out_mask = ntohl(mask_network_order);
+	return true;
+}
+
+// 从 GetIpAddrTable 读 IPv4 -> 掩码（均为主机字节序），用于补齐系统未给出
+// 合法前缀长度的条目。取不到时返回空表。
+std::map<uint32_t, uint32_t> QueryIpMaskTable()
+{
+	std::map<uint32_t, uint32_t> mask_table;
+
+	ULONG out_buf_len = 0;
+	if (::GetIpAddrTable(NULL, &out_buf_len, FALSE) != ERROR_INSUFFICIENT_BUFFER || out_buf_len == 0)
+		return mask_table;
+
+	std::vector<unsigned char> buffer(out_buf_len);
+	PMIB_IPADDRTABLE table = reinterpret_cast<PMIB_IPADDRTABLE>(buffer.data());
+	if (::GetIpAddrTable(table, &out_buf_len, FALSE) != NO_ERROR)
+		return mask_table;
+
+	for (DWORD i = 0; i < table->dwNumEntries; ++i)
+	{
+		const MIB_IPADDRROW &row = table->table[i];
+		// dwAddr / dwMask 都是网络字节序。
+		mask_table[ntohl(row.dwAddr)] = ntohl(row.dwMask);
+	}
+	return mask_table;
+}
+}  // namespace
+#endif
+
+BASE_EXPORT bool GetIpAddressListWithMask(std::vector<IpAddressMask> &address_list)
+{
+	address_list.clear();
+
+#if defined(OS_WIN)
+	// IP Helper API 不依赖 Winsock 初始化，故这里不调用 EnsureNetworkInitialized。
+
+	const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+	ULONG out_buf_len = 16 * 1024;
+	std::vector<unsigned char> buffer(out_buf_len);
+	ULONG ret = ::GetAdaptersAddresses(AF_INET, flags, NULL,
+		reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &out_buf_len);
+	if (ret == ERROR_BUFFER_OVERFLOW)
+	{
+		buffer.resize(out_buf_len);
+		ret = ::GetAdaptersAddresses(AF_INET, flags, NULL,
+			reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data()), &out_buf_len);
+	}
+	if (ret != NO_ERROR)
+		return false;
+
+	std::map<uint32_t, uint32_t> mask_table;    // 惰性加载：只有前缀长度非法时才查表
+	for (PIP_ADAPTER_ADDRESSES adapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+		adapter != NULL; adapter = adapter->Next)
+	{
+		for (PIP_ADAPTER_UNICAST_ADDRESS unicast = adapter->FirstUnicastAddress;
+			unicast != NULL; unicast = unicast->Next)
+		{
+			if (unicast->Address.lpSockaddr == NULL ||
+				unicast->Address.lpSockaddr->sa_family != AF_INET)
+				continue;
+
+			const struct sockaddr_in *addr =
+				reinterpret_cast<const struct sockaddr_in *>(unicast->Address.lpSockaddr);
+			IpAddressMask item;
+			item.ip = ntohl(addr->sin_addr.s_addr);     // 网络序 -> 主机序
+			if (!PrefixLengthToHostMask(unicast->OnLinkPrefixLength, item.netmask))
+			{
+				if (mask_table.empty())
+					mask_table = QueryIpMaskTable();
+				std::map<uint32_t, uint32_t>::const_iterator it = mask_table.find(item.ip);
+				if (it == mask_table.end())
+					continue;   // 查不到掩码就不返回，避免给出错误网段
+				item.netmask = it->second;
+			}
+			address_list.push_back(item);
+		}
+	}
+#else
+	// 掩码目前只有 Windows 实现；其它平台请继续用 GetIpAddressList 取地址。
+#endif
+
+	return !address_list.empty();
 }
 
 #if defined(OS_WIN)
@@ -195,8 +340,7 @@ bool GetMacAddressByCmd(std::string &mac_address)
 bool GetMacAddressBySNMP(std::string &mac_address)
 {
 	bool ret = false;
-	WSADATA winsock_data;
-	if (WSAStartup(MAKEWORD(2, 0), &winsock_data) != 0) 
+	if (!EnsureNetworkInitialized())
 		return false;
 
 	// Load the SNMP dll and get the addresses of the functions necessary
@@ -388,6 +532,8 @@ bool GetMacAddressByAdaptersAddresses(std::string &mac_address)
 BASE_EXPORT bool GetMacAddress(std::string &mac_address)
 {
 #if defined (OS_WIN)
+	if (!EnsureNetworkInitialized())
+		return false;
 	//目前为止，尚未发现有任何一个通用的100%的适用于所有Windows平台的方法可以稳定的取得MAC地址。
 	//优化后的解决方案：通过多种方法依次使用来提高成功率。modified by HarrisonFeng, 2014.5.23
 	bool  success;
@@ -509,48 +655,180 @@ BASE_EXPORT std::string MakeNetAddress(const std::string &ip, const uint16_t por
 	return buf.str();      
 }
 
-BASE_EXPORT bool AnalyzeNetAddress(const std::string &address, uint32_t &out_ip, uint16_t &out_port)
+namespace
 {
-	std::vector<std::string> ip_and_port;
-	StringTokenize(address, ":", ip_and_port);
-	if (ip_and_port.size() != 2)
+// 把 "host:port" / "[ipv6]:port" 拆成主机名和端口。
+// 返回 false 表示格式非法（缺端口、端口非数字、端口越界、主机为空等）。
+bool SplitHostPort(const std::string& address, std::string& out_host, uint16_t& out_port)
+{
+	const std::string text = StringTrimCopy(address);
+	if (text.empty())
 		return false;
-	
-	out_ip = InetStringToNumber(ip_and_port[0]);
-	out_port = (uint16_t)atoi(ip_and_port[1].c_str());
-	return true ;
+
+	std::string host;
+	std::string port_text;
+	if (text[0] == '[')
+	{
+		// [::1]:443 形式：方括号内是主机，右方括号后必须紧跟 :端口
+		const size_t close = text.find(']');
+		if (close == std::string::npos)
+			return false;
+		host = text.substr(1, close - 1);
+		if (close + 1 >= text.size() || text[close + 1] != ':')
+			return false;
+		port_text = text.substr(close + 2);
+	}
+	else
+	{
+		// 以最后一个 ':' 为界，兼容 "host:port"；主机部分不允许再含 ':'。
+		const size_t colon = text.rfind(':');
+		if (colon == std::string::npos)
+			return false;
+		host = text.substr(0, colon);
+		port_text = text.substr(colon + 1);
+		if (host.find(':') != std::string::npos)
+			return false;
+	}
+
+	host = StringTrimCopy(host);
+	if (host.empty())
+		return false;
+
+	uint64_t port = 0;
+	if (!StringToUInt64(StringTrimCopy(port_text), port) || port > 65535)
+		return false;
+
+	out_host = host;
+	out_port = static_cast<uint16_t>(port);
+	return true;
 }
 
-BASE_EXPORT bool AnalyzeNetDomain(const std::string& address, uint32_t& out_ip, uint16_t& out_port) {
-	std::vector<std::string> ip_and_port;
-	StringTokenize(address, ":", ip_and_port);
-	if (ip_and_port.size() != 2)
+// 把 getaddrinfo 的错误码翻译成可读文本，便于定位“域名无法解析”的具体原因。
+std::string DescribeResolveError(int code, const std::string& host)
+{
+	std::string reason;
+#if defined (OS_WIN)
+	switch (code)
+	{
+	case WSAHOST_NOT_FOUND:  reason = "host not found (no DNS record)";             break;
+	case WSATRY_AGAIN:       reason = "temporary DNS failure, try again";           break;
+	case WSANO_RECOVERY:     reason = "unrecoverable DNS failure";                  break;
+	case WSANO_DATA:         reason = "host has no IPv4 address";                   break;
+	case WSANOTINITIALISED:  reason = "Winsock not initialized";                    break;
+	case WSAETIMEDOUT:       reason = "DNS query timed out";                        break;
+	default:                 reason = "DNS query failed";                           break;
+	}
+#else
+	switch (code)
+	{
+	case EAI_NONAME:  reason = "host not found (no DNS record)";   break;
+	case EAI_AGAIN:   reason = "temporary DNS failure, try again"; break;
+	case EAI_FAIL:    reason = "unrecoverable DNS failure";        break;
+	case EAI_MEMORY:  reason = "out of memory during DNS query";   break;
+	default:          reason = "DNS query failed";                 break;
+	}
+#endif
+	return StringPrintf("cannot resolve host \"%s\": %s (error %d)", host.c_str(), reason.c_str(), code);
+}
+}  // namespace
+
+BASE_EXPORT bool AnalyzeNetAddress(const std::string &address, uint32_t &out_ip, uint16_t &out_port)
+{
+	std::string host;
+	uint16_t port = 0;
+	if (!SplitHostPort(address, host, port))
 		return false;
-	out_port = (uint16_t)atoi(ip_and_port[1].c_str());
+
+	// 这里只接受数值 IPv4；域名请用 AnalyzeNetDomain。
+	// 旧实现用 inet_addr，非法输入会得到 INADDR_NONE(255.255.255.255) 却仍返回 true。
+	struct in_addr addr;
+	std::memset(&addr, 0, sizeof(addr));
+	if (::inet_pton(AF_INET, host.c_str(), &addr) != 1)
+		return false;
+
+	out_ip   = ntohl(addr.s_addr);
+	out_port = port;
+	return true;
+}
+
+BASE_EXPORT bool AnalyzeNetDomain(const std::string& address, uint32_t& out_ip, uint16_t& out_port,
+                                  std::string* out_error)
+{
+	if (out_error)
+		out_error->clear();
+
+	std::string host;
+	uint16_t port = 0;
+	if (!SplitHostPort(address, host, port))
+	{
+		if (out_error)
+			*out_error = StringPrintf("invalid address \"%s\", expected host:port", address.c_str());
+		return false;
+	}
+	out_port = port;
+
+	// 关键一步：Windows 下没有 WSAStartup 时 getaddrinfo 会直接失败（10093）。
+	if (!EnsureNetworkInitialized())
+	{
+		if (out_error)
+			*out_error = StringPrintf("Winsock initialization failed (error %d)", NetworkInitErrorCode());
+		return false;
+	}
 
 	struct addrinfo hints;
-	struct addrinfo* result = nullptr;
 	std::memset(&hints, 0, sizeof(hints));
-	hints.ai_family = AF_INET;        // 只取 IPv4
-	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_family   = AF_INET;        // 只取 IPv4
+	hints.ai_socktype = SOCK_STREAM;    // 不设则可能返回不可用于 TCP 的结果
 
-	if (getaddrinfo(ip_and_port[0].c_str(), nullptr, &hints, &result) != 0 || result == nullptr) return false;
+	struct addrinfo* result = nullptr;
+	const int rc = ::getaddrinfo(host.c_str(), nullptr, &hints, &result);
+	if (rc != 0 || result == nullptr)
+	{
+		if (out_error)
+			*out_error = DescribeResolveError(rc, host);
+		if (result)
+			::freeaddrinfo(result);     // 极少数实现失败时仍会返回链表，避免泄漏
+		return false;
+	}
 
-	struct sockaddr_in* addr = (struct sockaddr_in*)result->ai_addr;
-	out_ip = ntohl(addr->sin_addr.s_addr);
+	// 遍历结果链，跳过非 IPv4 地址（防御式处理）。
+	bool resolved = false;
+	for (struct addrinfo* item = result; item != nullptr; item = item->ai_next)
+	{
+		if (item->ai_family != AF_INET || item->ai_addr == nullptr ||
+			item->ai_addrlen < sizeof(struct sockaddr_in))
+			continue;
+		const struct sockaddr_in* addr = reinterpret_cast<const struct sockaddr_in*>(item->ai_addr);
+		out_ip   = ntohl(addr->sin_addr.s_addr);
+		resolved = true;
+		break;
+	}
+	::freeaddrinfo(result);
 
-	freeaddrinfo(result);
+	if (!resolved)
+	{
+		if (out_error)
+			*out_error = StringPrintf("cannot resolve host \"%s\": no IPv4 address", host.c_str());
+		return false;
+	}
 	return true;
 }
 
 BASE_EXPORT std::string GetHostname(uint32_t ip_host) {
+	if (!EnsureNetworkInitialized())
+		return std::string();
+
 	struct sockaddr_in sa;
-	sa.sin_family = AF_INET;
+	std::memset(&sa, 0, sizeof(sa));    // 旧实现未初始化 sin_zero/sin_port
+	sa.sin_family      = AF_INET;
 	sa.sin_addr.s_addr = htonl(ip_host);
-	std::string ret;
-	ret.resize(NI_MAXHOST);
-	if (getnameinfo((sockaddr*)&sa, sizeof(sa), &ret[0], ret.length(), NULL, 0, NI_NAMEREQD) != 0) return std::string();
-	return ret;
+
+	char host[NI_MAXHOST] = { 0 };
+	if (::getnameinfo(reinterpret_cast<sockaddr*>(&sa), sizeof(sa), host, NI_MAXHOST,
+		NULL, 0, NI_NAMEREQD) != 0)
+		return std::string();
+	// 旧实现返回长度为 NI_MAXHOST 的字符串（尾部全是 '\0'），比较/拼接时会出现脏数据。
+	return std::string(host);
 }
 	
 BASE_EXPORT sockaddr_in MakeSockAddr(UINT32 ipHostOrder, UINT16 portHostOrder) {

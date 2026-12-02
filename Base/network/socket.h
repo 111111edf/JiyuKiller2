@@ -413,6 +413,12 @@ public:
     bool SetDest(const std::string& ipaddr, UINT16 port);
     bool SetDestDomain(const std::string& domain);
 
+    /// 组播出口网卡（localIp 为主机序的本机地址）。多网卡机器不指定时由系统按默认路由
+    /// 选路，报文很可能从错误的网卡发出、对端收不到。设置后会回读校验。
+    bool SetMulticastInterface(UINT32 localIp);
+    /// 组播 TTL（1..255）。默认 1 = 只在本网段；跨网段需要更大值。
+    bool SetMulticastTTL(BYTE ttl);
+
     // 同步发送：返回时数据已交给内核，不保证对端收到。
     bool SendUDPPackage(const BYTE* pData, size_t Datasize);
     bool SendUDPPackage(UINT32 ipaddr, UINT16 port, const BYTE* pData, size_t Datasize);

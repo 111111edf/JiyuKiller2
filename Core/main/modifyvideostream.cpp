@@ -193,9 +193,9 @@ bool SetEnableModifyVideoStream(bool val) {
         if (!VideoInfo) VideoInfo = new Video;
         // 只探测解码插件是否随程序分发，探测完立即释放，不长期持有句柄
         HMODULE hDecoder = LoadLibraryW((win32::GetCurrentModuleDirectory() + std::wstring(L"avcodec-61.dll")).c_str());
-        bAllExist = hDecoder != NULL;
+        bDecoderAllExist = hDecoder != NULL;
         if (hDecoder) FreeLibrary(hDecoder);
-        if (!bAllExist) {
+        if (!bDecoderAllExist) {
             LOG_WARN("未安装解码插件！视频、GIF动画将无法被载入");
         }
     }
@@ -257,7 +257,7 @@ bool SetModifyVideoStreamVideoFromFile(const std::string& src) {
         Lasterr = CORE_FEATURE_NOT_ENABLED;
         return false;
     }
-    if (!bAllExist) {
+    if (!bDecoderAllExist) {
         LOG_WARN("未安装解码插件！视频、GIF动画将无法被载入");
         Lasterr = CORE_MISSING_DECODER;
         return SetModifyVideoStreamFromFile(src);
@@ -272,7 +272,7 @@ bool SetModifyVideoStreamVideoFromFile(const std::string& src) {
     opt.sync_to_pts = true;
     opt.loop = true;
     // 本功能只把画面写入共享内存，没有音频输出通道；避免无谓的音频解码。
-    opt.enable_audio = true;
+    opt.enable_audio = false;
     opt.external_buf = bits;
     opt.external_stride = ShareFrameStride(pShareProps->Width);
     opt.external_size = opt.external_stride * pShareProps->Height;

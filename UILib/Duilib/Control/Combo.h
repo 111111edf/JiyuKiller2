@@ -31,7 +31,8 @@ public:
 	/**
 	 * @brief 设置指定状态下的文本颜色
 	 * @param[in] stateType 要设置的状态标志
-	 * @param[in] dwTextColor 要设置的状态颜色字符串，该值必须在 global.xml 中存在
+	 * @param[in] dwTextColor 要设置的状态颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                        也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void SetTextColor(const std::wstring& dwTextColor);

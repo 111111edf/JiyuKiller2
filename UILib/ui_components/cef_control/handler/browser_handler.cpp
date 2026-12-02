@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include "browser_handler.h"
 #include "include/cef_frame.h"
+#include "include/cef_resource_request_handler.h"
+#include "include/base/cef_callback.h"
+#include "include/base/cef_bind.h"
+#include "include/wrapper/cef_helpers.h"
 #include "cef_control/manager/cef_manager.h"
 #include "cef_control/util/util.h"
 #include "cef_control/app/ipc_string_define.h"
@@ -19,7 +23,7 @@ void BrowserHandler::SetViewRect(RECT rc)
 {
 	if (!CefCurrentlyOn(TID_UI)) {
 		// 把操作跳转到Cef线程执行
-		CefPostTask(TID_UI, base::Bind(&BrowserHandler::SetViewRect, this, rc));
+		CefPostTask(TID_UI, base::BindOnce(&BrowserHandler::SetViewRect, base::Unretained(this), rc));
 		return;
 	}
 
@@ -35,7 +39,7 @@ CefRefPtr<CefBrowserHost> BrowserHandler::GetBrowserHost()
 	{
 		return browser_->GetHost();
 	}
-	return NULL;
+	return nullptr;
 }
 
 UnregisterCallback BrowserHandler::AddAfterCreateTask(const StdClosure& cb)
@@ -64,10 +68,11 @@ void BrowserHandler::CloseAllBrowser()
 	private:
 		std::vector<CefRefPtr<CefBrowser>> browser_list_;
 	};
-	CefPostTask(TID_UI, new CloseAllBrowserTask(browser_list_));
+	CefRefPtr<CefTask> task = new CloseAllBrowserTask(browser_list_);
+	CefPostTask(TID_UI, task);
 }
 
-bool BrowserHandler::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefProcessId source_process, CefRefPtr<CefProcessMessage> message)
+bool BrowserHandler::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefProcessId source_process, CefRefPtr<CefProcessMessage> message)
 {
 	// 处理render进程发来的消息
 	std::string message_name = message->GetName();
@@ -111,6 +116,7 @@ bool BrowserHandler::OnBeforePopup(CefRefPtr<CefBrowser> browser,
 	CefWindowInfo& windowInfo,
 	CefRefPtr<CefClient>& client,
 	CefBrowserSettings& settings,
+	CefRefPtr<CefDictionaryValue>& extra_info,
 	bool* no_javascript_access)
 {
 	// 让新的链接在原浏览器对象中打开
@@ -119,7 +125,7 @@ bool BrowserHandler::OnBeforePopup(CefRefPtr<CefBrowser> browser,
 		if (handle_delegate_)
 		{
 			// 返回true则继续在控件内打开新链接，false则禁止访问
-			bool bRet = handle_delegate_->OnBeforePopup(browser, frame, target_url, target_frame_name, target_disposition, user_gesture, popupFeatures, windowInfo, client, settings, no_javascript_access);
+			bool bRet = handle_delegate_->OnBeforePopup(browser, frame, target_url, target_frame_name, target_disposition, user_gesture, popupFeatures, windowInfo, client, settings, extra_info, no_javascript_access);
 			if (bRet)
 				browser_->GetMainFrame()->LoadURL(target_url);
 		}
@@ -133,7 +139,7 @@ bool BrowserHandler::OnBeforePopup(CefRefPtr<CefBrowser> browser,
 
 void BrowserHandler::OnAfterCreated(CefRefPtr<CefBrowser> browser)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	nbase::ThreadManager::PostTask(kThreadUI, ToWeakCallback([this, browser](){
 		browser_list_.emplace_back(browser);
 		if (browser_ != nullptr)
@@ -178,7 +184,7 @@ bool BrowserHandler::DoClose(CefRefPtr<CefBrowser> browser)
 
 void BrowserHandler::OnBeforeClose(CefRefPtr<CefBrowser> browser)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	nbase::ThreadManager::PostTask(kThreadUI, ToWeakCallback([this, browser](){
 		CefManager::GetInstance()->SubBrowserCount();
 		auto it = std::find_if(browser_list_.begin(), browser_list_.end(), [&](const CefRefPtr<CefBrowser>& item){
@@ -221,7 +227,7 @@ bool BrowserHandler::GetRootScreenRect(CefRefPtr<CefBrowser> browser, CefRect& r
 	return false;
 }
 
-bool BrowserHandler::GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect)
+void BrowserHandler::GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect)
 {
 	if (handle_delegate_)
 	{
@@ -229,19 +235,19 @@ bool BrowserHandler::GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect)
 		rect.y = 0;
 		rect.width = rect_cef_control_.right - rect_cef_control_.left;
 		rect.height = rect_cef_control_.bottom - rect_cef_control_.top;
-		return true;
 	}
 	else
 	{
 		RECT clientRect;
 		if (!::GetClientRect(hwnd_, &clientRect))
-			return false;
+		{
+			rect = CefRect(0, 0, 0, 0);
+			return;
+		}
 		rect.x = rect.y = 0;
 		rect.width = clientRect.right;
 		rect.height = clientRect.bottom;
-		return true;
 	}
-
 }
 
 bool BrowserHandler::GetScreenPoint(CefRefPtr<CefBrowser> browser, int viewX, int viewY, int& screenX, int& screenY)
@@ -289,15 +295,9 @@ void BrowserHandler::OnPaint(CefRefPtr<CefBrowser> browser,
 	}
 }
 
-void BrowserHandler::OnCursorChange(CefRefPtr<CefBrowser> browser, CefCursorHandle cursor, CursorType type, const CefCursorInfo& custom_cursor_info)
-{
-	SetClassLongPtr(hwnd_, GCLP_HCURSOR, static_cast<LONG>(reinterpret_cast<LONG_PTR>(cursor)));
-	SetCursor(cursor);
-}
-
 bool BrowserHandler::StartDragging(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDragData> drag_data, CefRenderHandler::DragOperationsMask allowed_ops, int x, int y)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	if (!handle_delegate_)
 		return false;
 
@@ -323,13 +323,13 @@ bool BrowserHandler::StartDragging(CefRefPtr<CefBrowser> browser, CefRefPtr<CefD
 
 void BrowserHandler::UpdateDragCursor(CefRefPtr<CefBrowser> browser, CefRenderHandler::DragOperation operation)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	current_drag_op_ = operation;
 }
 
 CefBrowserHost::DragOperationsMask BrowserHandler::OnDragEnter(CefRefPtr<CefDragData> drag_data, CefMouseEvent ev, CefBrowserHost::DragOperationsMask effect)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	if (browser_) {
 		POINT pt = { ev.x, ev.y };
 		handle_delegate_->ClientToControl(pt);
@@ -343,7 +343,7 @@ CefBrowserHost::DragOperationsMask BrowserHandler::OnDragEnter(CefRefPtr<CefDrag
 
 CefBrowserHost::DragOperationsMask BrowserHandler::OnDragOver(CefMouseEvent ev, CefBrowserHost::DragOperationsMask effect)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	if (browser_) {
 		POINT pt = { ev.x, ev.y };
 		handle_delegate_->ClientToControl(pt);
@@ -356,7 +356,7 @@ CefBrowserHost::DragOperationsMask BrowserHandler::OnDragOver(CefMouseEvent ev, 
 
 void BrowserHandler::OnDragLeave()
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 	if (browser_)
 		browser_->GetHost()->DragTargetDragLeave();
 }
@@ -383,7 +383,7 @@ CefRefPtr<CefFrame> frame,
 CefRefPtr<CefContextMenuParams> params,
 CefRefPtr<CefMenuModel> model)
 {
-	REQUIRE_UI_THREAD();
+	CEF_REQUIRE_UI_THREAD();
 
 	if (handle_delegate_)
 	{
@@ -440,9 +440,16 @@ void BrowserHandler::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefStrin
 		nbase::ThreadManager::PostTask(kThreadUI, nbase::Bind(&HandlerDelegate::OnTitleChange, handle_delegate_, browser, title));
 }
 
-bool BrowserHandler::OnConsoleMessage(CefRefPtr<CefBrowser> browser, const CefString& message, const CefString& source, int line)
+bool BrowserHandler::OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t level, const CefString& message, const CefString& source, int line)
 {
 	// Log a console message...
+	return true;
+}
+
+bool BrowserHandler::OnCursorChange(CefRefPtr<CefBrowser> browser, CefCursorHandle cursor, cef_cursor_type_t type, const CefCursorInfo& custom_cursor_info)
+{
+	SetClassLongPtr(hwnd_, GCLP_HCURSOR, static_cast<LONG>(reinterpret_cast<LONG_PTR>(cursor)));
+	SetCursor(cursor);
 	return true;
 }
 #pragma endregion
@@ -455,7 +462,7 @@ void BrowserHandler::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is
 		nbase::ThreadManager::PostTask(kThreadUI, nbase::Bind(&HandlerDelegate::OnLoadingStateChange, handle_delegate_, browser, isLoading, canGoBack, canGoForward));
 }
 
-void BrowserHandler::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame)
+void BrowserHandler::OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType transition_type)
 {
 	// A frame has started loading content...
 	if (handle_delegate_)
@@ -476,7 +483,7 @@ void BrowserHandler::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
 		nbase::ThreadManager::PostTask(kThreadUI, nbase::Bind(&HandlerDelegate::OnLoadError, handle_delegate_, browser, frame, errorCode, errorText, failedUrl));
 }
 
-bool BrowserHandler::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url, const CefString& accept_lang, JSDialogType dialog_type, const CefString& message_text, const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message)
+bool BrowserHandler::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& origin_url, JSDialogType dialog_type, const CefString& message_text, const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message)
 {
 	// release时阻止弹出js对话框
 #ifndef _DEBUG
@@ -487,7 +494,7 @@ bool BrowserHandler::OnJSDialog(CefRefPtr<CefBrowser> browser, const CefString& 
 }
 
 // CefRequestHandler methods
-bool BrowserHandler::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool is_redirect)
+bool BrowserHandler::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool user_gesture, bool is_redirect)
 {
 	if (handle_delegate_)
 		return handle_delegate_->OnBeforeBrowse(browser, frame, request, is_redirect);
@@ -495,22 +502,20 @@ bool BrowserHandler::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<Cef
 	return false;
 }
 
-void BrowserHandler::OnProtocolExecution(CefRefPtr<CefBrowser> browser, const CefString& url, bool& allow_os_execution)
-{
-	if (handle_delegate_)
-		handle_delegate_->OnProtocolExecution(browser, url, allow_os_execution);
-}
-
-CefRequestHandler::ReturnValue BrowserHandler::OnBeforeResourceLoad(
+CefRefPtr<CefResourceRequestHandler> BrowserHandler::GetResourceRequestHandler(
 	CefRefPtr<CefBrowser> browser,
 	CefRefPtr<CefFrame> frame,
 	CefRefPtr<CefRequest> request,
-	CefRefPtr<CefRequestCallback> callback)
+	bool is_navigation,
+	bool is_download,
+	const CefString& request_initiator,
+	bool& disable_default_handling)
 {
- 	if (handle_delegate_)
-		return handle_delegate_->OnBeforeResourceLoad(browser, frame, request, callback);
+	// 只有上层设置了资源请求回调时才接管，避免给每个请求都增加一层转发
+	if (handle_delegate_ == nullptr)
+		return nullptr;
 
-	return RV_CONTINUE;
+	return new BrowserResourceRequestHandler(this);
 }
 
 void BrowserHandler::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status)
@@ -520,17 +525,31 @@ void BrowserHandler::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, Te
 
 }
 
-bool BrowserHandler::OnQuotaRequest(CefRefPtr<CefBrowser> browser,
-	const CefString& origin_url,
-	int64 new_size,
-	CefRefPtr<CefRequestCallback> callback)
+#pragma region BrowserResourceRequestHandler
+CefResourceRequestHandler::ReturnValue BrowserResourceRequestHandler::OnBeforeResourceLoad(
+	CefRefPtr<CefBrowser> browser,
+	CefRefPtr<CefFrame> frame,
+	CefRefPtr<CefRequest> request,
+	CefRefPtr<CefCallback> callback)
 {
-	static const int64 max_size = 1024 * 1024 * 20;  // 20mb.
+	BrowserHandler::HandlerDelegate* delegate = handler_->GetHandlerDelegate();
+	if (delegate)
+		return delegate->OnBeforeResourceLoad(browser, frame, request, callback);
 
-	// Grant the quota request if the size is reasonable.
-	callback->Continue(new_size <= max_size);
-	return true;
+	return RV_CONTINUE;
 }
+
+void BrowserResourceRequestHandler::OnProtocolExecution(
+	CefRefPtr<CefBrowser> browser,
+	CefRefPtr<CefFrame> frame,
+	CefRefPtr<CefRequest> request,
+	bool& allow_os_execution)
+{
+	BrowserHandler::HandlerDelegate* delegate = handler_->GetHandlerDelegate();
+	if (delegate)
+		delegate->OnProtocolExecution(browser, request->GetURL(), allow_os_execution);
+}
+#pragma endregion
 
 void BrowserHandler::OnBeforeDownload(
 	CefRefPtr<CefBrowser> browser,
@@ -557,11 +576,10 @@ bool BrowserHandler::OnFileDialog(
 	const CefString& title, 
 	const CefString& default_file_path, 
 	const std::vector<CefString>& accept_filters, 
-	int selected_accept_filter, 
 	CefRefPtr<CefFileDialogCallback> callback)
 {
 	if (handle_delegate_)
-		return handle_delegate_->OnFileDialog(browser, mode, title, default_file_path, accept_filters, selected_accept_filter, callback);
+		return handle_delegate_->OnFileDialog(browser, mode, title, default_file_path, accept_filters, callback);
 	else
 		return false;
 }

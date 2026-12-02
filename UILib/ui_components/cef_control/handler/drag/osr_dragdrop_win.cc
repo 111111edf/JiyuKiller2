@@ -246,7 +246,7 @@ bool DragDataToDataObject(CefRefPtr<CefDragData> drag_data,
     curr_index++;
   }
 
-  size_t bufferSize = drag_data->GetFileContents(NULL);
+  size_t bufferSize = drag_data->GetFileContents(nullptr);
   if (bufferSize) {
     CefRefPtr<BytesWriteHandler> handler = new BytesWriteHandler(bufferSize);
     CefRefPtr<CefStreamWriter> writer =
@@ -392,7 +392,7 @@ CefBrowserHost::DragOperationsMask DropTargetWin::StartDragging(
 	browser_handler_ = nullptr;
     if (res != DRAGDROP_S_DROP)
       resEffect = DROPEFFECT_NONE;
-    current_drag_data_ = NULL;
+    current_drag_data_ = nullptr;
   }
   return DropEffectToDragOperation(resEffect);
 }

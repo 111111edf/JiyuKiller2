@@ -5,6 +5,65 @@
 namespace ui
 {
 
+// One layout+repaint pass per ~60Hz while the user drags a window border; the
+// WM_SIZE storm from the mouse moves is coalesced into the latest size.
+constexpr UINT kResizeArrangeIntervalMs = 16;
+
+namespace
+{
+
+/**
+ * Opt-in paint diagnostics.
+ *
+ * Set DUILIB_PAINT_TRACE=1 in the environment to write one line per paint to
+ * duilib_paint_trace.log next to the working directory. Used to tell a stale
+ * client size, a stale control-tree layout and a skipped present apart.
+ */
+class PaintTrace
+{
+public:
+	PaintTrace()
+	{
+		wchar_t value[16] = {};
+		if (::GetEnvironmentVariableW(L"DUILIB_PAINT_TRACE", value, _countof(value)) > 0 &&
+			value[0] != L'\0' && value[0] != L'0')
+		{
+			file_ = _wfopen(L"duilib_paint_trace.log", L"w, ccs=UTF-8");
+		}
+	}
+
+	~PaintTrace()
+	{
+		if (file_)
+			::fclose(file_);
+	}
+
+	bool enabled() const { return file_ != nullptr; }
+
+	void Write(const wchar_t* format, ...)
+	{
+		if (!file_)
+			return;
+		va_list arguments;
+		va_start(arguments, format);
+		::vfwprintf(file_, format, arguments);
+		va_end(arguments);
+		::fputws(L"\n", file_);
+		::fflush(file_);
+	}
+
+private:
+	FILE* file_ = nullptr;
+};
+
+PaintTrace& Trace()
+{
+	static PaintTrace trace;
+	return trace;
+}
+
+} // namespace
+
 typedef struct tagFINDTABINFO
 {
 	Control* pFocus;
@@ -50,6 +109,9 @@ Window::Window() :
 	m_szRoundCorner(),
 	m_rcCaption(),
 	m_uTimerID(0x1000),
+	m_bInteractiveResize(false),
+	m_bResizeArrangePending(false),
+	m_bPaintPosted(false),
 	m_bFirstLayout(true),
 	m_bIsArranged(false),
 	m_bFocusNeeded(false),
@@ -545,11 +607,12 @@ void Window::RemoveAllClass()
 
 void Window::AddTextColor(const std::wstring& strName, const std::wstring& strValue)
 {
-	std::wstring strColor = strValue.substr(1);
-	LPTSTR pstr = NULL;
-	DWORD dwBackColor = _tcstoul(strColor.c_str(), &pstr, 16);
+	DWORD dwArgb = 0;
+	if (!ColorUtil::ParseColor(strValue, dwArgb)) {
+		ASSERT(FALSE);
+	}
 
-	m_mapTextColor[strName] = dwBackColor;
+	m_mapTextColor[strName] = dwArgb;
 }
 
 void Window::AddTextColor(const std::wstring& strName, DWORD argb)
@@ -564,7 +627,10 @@ DWORD Window::GetTextColor(const std::wstring& strName)
 		return it->second;
 	}
 
-	return 0;
+	// 名称不存在时按颜色字面量解析，控件可以直接使用 #AARRGGBB / #RRGGBB。
+	DWORD dwArgb = 0;
+	ColorUtil::ParseColor(strName, dwArgb);
+	return dwArgb;
 }
 
 bool Window::AddOptionGroup(const std::wstring& strGroupName, Control* pControl)
@@ -1013,7 +1079,6 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 		if (m_pFocus != NULL) {
 			m_pFocus->HandleMessageTemplate(kEventWindowSize);
 		}
-		if (m_pRoot != NULL) m_pRoot->Arrange();
 
 		if (wParam == SIZE_MAXIMIZED) {
 			m_shadow.MaximizedOrRestored(true);
@@ -1021,9 +1086,73 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 		else if (wParam == SIZE_RESTORED) {
 			m_shadow.MaximizedOrRestored(false);
 		}
+
+		if (m_bInteractiveResize && wParam != SIZE_MINIMIZED) {
+			// A border drag delivers one WM_SIZE per mouse move. Coalesce layout
+			// and repaint into one pass per timer tick (the latest size wins)
+			// instead of doing the whole pipeline for every intermediate size.
+			if (!m_bResizeArrangePending) {
+				m_bResizeArrangePending = true;
+				if (::SetTimer(m_hWnd, m_uTimerID, kResizeArrangeIntervalMs, nullptr) == 0) {
+					// No timer available: fall back to the immediate path.
+					m_bResizeArrangePending = false;
+					if (m_pRoot != NULL) m_pRoot->Arrange();
+					UiRect rcClient;
+					::GetClientRect(m_hWnd, &rcClient);
+					Invalidate(rcClient);
+				}
+			}
+		}
+		else {
+			if (m_pRoot != NULL) m_pRoot->Arrange();
+			// A layered window gets no update region from the OS when its size
+			// changes, so make sure the whole client is repainted.
+			UiRect rcClient;
+			::GetClientRect(m_hWnd, &rcClient);
+			Invalidate(rcClient);
+		}
 	}
 	handled = true;
 	return 0;
+	case WM_ENTERSIZEMOVE:
+	{
+		m_bInteractiveResize = true;
+		if (m_renderContext)
+			m_renderContext->SetInteractiveResize(true);
+	}
+	break;
+	case WM_EXITSIZEMOVE:
+	{
+		m_bInteractiveResize = false;
+		if (m_bResizeArrangePending) {
+			m_bResizeArrangePending = false;
+			::KillTimer(m_hWnd, m_uTimerID);
+		}
+		if (m_renderContext)
+			m_renderContext->SetInteractiveResize(false);
+		// Apply the final size and repaint everything at the restored quality.
+		if (m_pRoot != NULL) m_pRoot->Arrange();
+		UiRect rcClient;
+		::GetClientRect(m_hWnd, &rcClient);
+		Invalidate(rcClient);
+	}
+	break;
+	case WM_TIMER:
+	{
+		if (wParam == m_uTimerID) {
+			::KillTimer(m_hWnd, m_uTimerID);
+			if (m_bResizeArrangePending) {
+				m_bResizeArrangePending = false;
+				if (m_pRoot != NULL) m_pRoot->Arrange();
+				UiRect rcClient;
+				::GetClientRect(m_hWnd, &rcClient);
+				Invalidate(rcClient);
+			}
+			handled = true;
+			return 0;
+		}
+	}
+	break;
 	case WM_MOUSEHOVER:
 	{
 		m_bMouseTracking = false;
@@ -1832,7 +1961,10 @@ void Window::Invalidate(const UiRect& rcItem)
 	::InvalidateRect(m_hWnd, &rcItem, FALSE);
 	// InvalidateRect() does not make a layered window receive WM_PAINT, so post
 	// it explicitly. The update region carries the actual dirty rectangle.
-	if (m_bIsLayeredWindow) {
+	// Only one post is needed: Paint() consumes the whole update region, and a
+	// resize storm would otherwise queue one redundant WM_PAINT per WM_SIZE.
+	if (m_bIsLayeredWindow && !m_bPaintPosted) {
+		m_bPaintPosted = true;
 		::PostMessage(m_hWnd, WM_PAINT, 0, FALSE);
 	}
 }
@@ -1840,6 +1972,9 @@ void Window::Invalidate(const UiRect& rcItem)
 void Window::Paint()
 {
 	GlobalManager::AssertUIThread();
+
+	// A WM_PAINT post may have been queued by Invalidate(); it is consumed here.
+	m_bPaintPosted = false;
 
 	if (::IsIconic(m_hWnd) || !m_pRoot) {
 		PAINTSTRUCT ps = { 0 };
@@ -1915,9 +2050,20 @@ void Window::Paint()
 		}
 	}
 
+	// The control tree must always match the client area. A paint can be
+	// triggered by something other than WM_SIZE (hover, animation, a tooltip,
+	// a skin reload that re-creates the tree at the skin's size), and the root may
+	// still be laid out for a previous size; without this the window keeps
+	// drawing the old layout anchored at the top-left while the rest of the
+	// client is cleared. SetPos() is a no-op when the rect matches.
+	if (!::IsRectEmpty(&rcClient) && !m_pRoot->GetPos().Equal(rcClient)) {
+		m_pRoot->SetPos(rcClient);
+	}
+
 	int width = rcClient.right - rcClient.left;
 	int height = rcClient.bottom - rcClient.top;
-	if (m_renderContext->Resize(width, height))
+	const bool resized = m_renderContext->Resize(width, height);
+	if (resized)
 	{
 		rcPaint.left = 0;
 		rcPaint.top = 0;
@@ -1934,6 +2080,14 @@ void Window::Paint()
 	// cannot clear a sub-rect. Fall back to a full repaint there.
 	if (!m_renderContext->SupportsPartialClear())
 		rcPaint = rcClient;
+
+	if (Trace().enabled()) {
+		const UiRect rootPos = m_pRoot->GetPos();
+		Trace().Write(L"paint client=%dx%d ctx=%dx%d resized=%d paint=%d,%d,%d,%d root=%d,%d,%d,%d",
+			width, height, m_renderContext->GetWidth(), m_renderContext->GetHeight(),
+			resized ? 1 : 0, rcPaint.left, rcPaint.top, rcPaint.right, rcPaint.bottom,
+			rootPos.left, rootPos.top, rootPos.right, rootPos.bottom);
+	}
 
 	// 去掉alpha通道
 	if (m_bIsLayeredWindow) {
@@ -1988,23 +2142,38 @@ void Window::Paint()
 		const bool fullPaint = rcDirty.left <= 0 && rcDirty.top <= 0 &&
 			rcDirty.right >= szWindow.cx && rcDirty.bottom >= szWindow.cy;
 		HDC hdcSrc = m_renderContext->GetDC();
-		UPDATELAYEREDWINDOWINFO info;
-		::ZeroMemory(&info, sizeof(info));
-		info.cbSize = sizeof(info);
-		info.pptDst = &pt;
-		info.psize = &szWindow;
-		info.hdcSrc = hdcSrc;
-		info.pptSrc = &ptSrc;
-		info.pblend = &bf;
-		info.dwFlags = ULW_ALPHA;
-		info.prcDirty = fullPaint ? nullptr : &rcDirty;
-		using UpdateLayeredWindowIndirectFn = BOOL(WINAPI*)(HWND, const UPDATELAYEREDWINDOWINFO*);
-		static UpdateLayeredWindowIndirectFn updateIndirect = reinterpret_cast<UpdateLayeredWindowIndirectFn>(
-			::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "UpdateLayeredWindowIndirect"));
-		if (!updateIndirect || !updateIndirect(m_hWnd, &info)) {
-			// Some drivers reject the dirty-region form; fall back to the whole
-			// window so content is still correct.
-			::UpdateLayeredWindow(m_hWnd, NULL, &pt, &szWindow, hdcSrc, &ptSrc, 0, &bf, ULW_ALPHA);
+		// UpdateLayeredWindow requires psize to be NULL when hdcSrc is NULL. The
+		// render context only returns NULL when it has no surface to present (its
+		// resize failed, e.g. out of memory while allocating the DIB), so skip
+		// the present rather than calling the API with an invalid combination.
+		BOOL presentOk = FALSE;
+		if (hdcSrc)
+		{
+			UPDATELAYEREDWINDOWINFO info;
+			::ZeroMemory(&info, sizeof(info));
+			info.cbSize = sizeof(info);
+			info.pptDst = &pt;
+			info.psize = &szWindow;
+			info.hdcSrc = hdcSrc;
+			info.pptSrc = &ptSrc;
+			info.pblend = &bf;
+			info.dwFlags = ULW_ALPHA;
+			info.prcDirty = fullPaint ? nullptr : &rcDirty;
+			using UpdateLayeredWindowIndirectFn = BOOL(WINAPI*)(HWND, const UPDATELAYEREDWINDOWINFO*);
+			static UpdateLayeredWindowIndirectFn updateIndirect = reinterpret_cast<UpdateLayeredWindowIndirectFn>(
+				::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "UpdateLayeredWindowIndirect"));
+			presentOk = updateIndirect ? updateIndirect(m_hWnd, &info) : FALSE;
+			if (!presentOk) {
+				// Some drivers reject the dirty-region form; fall back to the whole
+				// window so content is still correct.
+				presentOk = ::UpdateLayeredWindow(m_hWnd, NULL, &pt, &szWindow, hdcSrc, &ptSrc, 0, &bf, ULW_ALPHA);
+			}
+		}
+		if (Trace().enabled()) {
+			Trace().Write(L"  present pos=%d,%d size=%dx%d dirty=%d,%d,%d,%d full=%d hdc=%d ok=%d",
+				pt.x, pt.y, szWindow.cx, szWindow.cy,
+				rcDirty.left, rcDirty.top, rcDirty.right, rcDirty.bottom,
+				fullPaint ? 1 : 0, hdcSrc ? 1 : 0, presentOk ? 1 : 0);
 		}
 	}
 	else {

@@ -40,10 +40,26 @@ public:
 	~CefManager();
 
 	/**
-	* 把cef dll文件的位置添加到程序的"path"环境变量中,这样可以把dll文件放到bin以外的目录，并且不需要手动频繁切换dll文件
-	* @return void	无返回值
+	* 检查 CEF 运行时文件是否就绪（libcef.dll 需要与宿主程序位于同一目录）
+	* @return bool true 就绪，false 缺少运行时文件
 	*/
-	void AddCefDllToPath();
+	bool CheckCefRuntime() const;
+
+	/**
+	* 检查当前运行环境能否建立 CEF 子进程的 IPC 命名管道
+	*
+	* CEF 109 用 Mojo 命名管道在浏览器进程和 renderer/gpu 子进程之间通信
+	* （mojo/public/cpp/platform/platform_channel.cc 的 CreateChannel()：先
+	* CreateNamedPipeW 建服务端，再在同一进程里 CreateFileW 以读写方式打开客户端端）。
+	* 受限令牌、低完整性级别、AppContainer、沙箱或安全软件会让其中一步返回
+	* ERROR_ACCESS_DENIED，此时 libcef 在 platform_channel.cc 的 PCHECK 处直接
+	* int3 终止进程（WER: libcef.dll + 0x80000003），宿主没有任何补救机会。
+	* 因此必须在 CefInitialize 之前探测，给出可读的失败原因。
+	*
+	* @param[out] error_message 失败原因（包含失败的步骤和 Win32 错误码）
+	* @return bool true 可以建立，false 当前环境会阻断 CEF 子进程 IPC
+	*/
+	bool CheckCefIpcSupport(std::wstring* error_message) const;
 
 	/**
 	* 初始化cef组件

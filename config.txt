@@ -1,5 +1,5 @@
 [global]
-server=192.168.3.4
+server=192.168.3.133
 local_Debug_Win32=F:\proj\JK2\Run\Debug_Win32
 dest_Debug_Win32=/Debug_Win32
 file_Debug_Win32=avcodec-61.dll|avfilter-10.dll|avformat-61.dll|avutil-59.dll|libsharpyuv.dll|libwebp.dll|libwebpdecoder.dll|libwebpdemux.dll|libwebpmux.dll|Main.exe|swresample-5.dll|swscale-8.dll

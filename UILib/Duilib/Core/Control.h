@@ -33,16 +33,24 @@ public:
     /// 图形相关
 	/**
 	 * @brief 获取背景颜色
-	 * @return 返回背景颜色的字符串，该值在 global.xml 中定义
+	 * @return 返回设置时使用的背景颜色字符串（颜色名称或颜色字面量）
 	 */
 	std::wstring GetBkColor() const;
 
 	/**
 	 * @brief 设置背景颜色
-	 * @param[in] strColor 要设置的背景颜色值，该值必须在 global.xml 中存在
+	 * @param[in] strColor 要设置的背景颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                     也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void SetBkColor(const std::wstring& strColor);
+
+	/**
+	 * @brief 设置背景颜色（ARGB 颜色值）
+	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	 * @return 无
+	 */
+	void SetBkColor(DWORD dwArgb);
 
 	/**
 	 * @brief 获取某个状态下的字体颜色
@@ -54,10 +62,19 @@ public:
 	/**
 	 * @brief 设置某个状态下的字体颜色
 	 * @param[in] stateType 要设置何种状态下的颜色值，参考 ControlStateType 枚举
-	 * @param[in] strColor 要设置的颜色值，该值必须在 global.xml 中存在
+	 * @param[in] strColor 要设置的颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                     也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void SetStateColor(ControlStateType stateType, const std::wstring& strColor);
+
+	/**
+	 * @brief 设置某个状态下的字体颜色（ARGB 颜色值）
+	 * @param[in] stateType 要设置何种状态下的颜色值，参考 ControlStateType 枚举
+	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	 * @return 无
+	 */
+	void SetStateColor(ControlStateType stateType, DWORD dwArgb);
 
 	/**
 	 * @brief 获取背景图片位置
@@ -100,10 +117,18 @@ public:
 
 	/**
 	* @brief 设置loading背景色
-	* @param[in] strColor 背景色
+	* @param[in] strColor 背景色，可以是颜色名称（global.xml 或窗口内定义），
+	*                     也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	* @return 无
 	*/
 	void SetLoadingBkColor(const std::wstring& strColor);
+
+	/**
+	* @brief 设置loading背景色（ARGB 颜色值）
+	* @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	* @return 无
+	*/
+	void SetLoadingBkColor(DWORD dwArgb);
 
 	/**
 	 * @brief 获取指定状态下的图片位置
@@ -176,10 +201,18 @@ public:
 
 	/**
 	 * @brief 设置边框颜色
-	 * @param[in] strBorderColor 设置边框的颜色字符串值，该值必须在 global.xml 中存在
+	 * @param[in] strBorderColor 设置边框的颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                           也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void SetBorderColor(const std::wstring& strBorderColor);
+
+	/**
+	 * @brief 设置边框颜色（ARGB 颜色值）
+	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	 * @return 无
+	 */
+	void SetBorderColor(DWORD dwArgb);
 
 	/**
 	 * @brief 设置边框的大小
@@ -1017,9 +1050,10 @@ protected:
   virtual void PaintLoading(IRenderContext* pRender);
 
 	/**
-	* @brief 获取某个颜色对应的值，优先获取窗口颜色
-	* @param[in] strName 颜色名字
-	* @return DWORD ARGB颜色值
+	* @brief 获取某个颜色对应的值
+	* @param[in] strName 颜色名称（优先窗口内定义，其次全局定义）或颜色字面量
+	*                   （如 `#AARRGGBB`、`#RRGGBB`）
+	* @return DWORD ARGB颜色值；无法解析时返回 0
 	*/
 	DWORD GetWindowColor(const std::wstring& strName);
 private:

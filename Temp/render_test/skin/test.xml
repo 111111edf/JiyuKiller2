@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Window size="400,300" mininfo="200,100" caption="0,0,0,28" shadowattached="false" sizebox="0,0,0,0">
-	<VBox bkcolor="BackgroundDefault">
-		<Label text="D3D11 Window" font="syste16" normaltextcolor="TextDefault" height="44" />
-		<Label text="测试中文 Abc" font="syste16" normaltextcolor="TextDefault" height="44" />
-	</VBox>
-</Window>

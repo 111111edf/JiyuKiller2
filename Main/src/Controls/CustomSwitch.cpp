@@ -1,32 +1,34 @@
 #include "CustomItems.h"
-CustomSwitch::CustomSwitch(BoxType BoxType)
-	: CustomCommonItem(BoxType)
-	, SwitchContainer(new VBox)
+
+CustomSwitch::CustomSwitch()
+	: SwitchContainer(new VBox)
 	, Switch(new CheckBox)
 {
-	CustomBaseItem::Type = ControlType::TypeCustomSwitch;
+	ItemType = ControlType::TypeCustomSwitch;
+
 	SwitchContainer->Add(new Control);
 	SwitchContainer->Add(Switch);
 	SwitchContainer->Add(new Control);
-	
-	pMainContainer->Add(SwitchContainer);
+
+	Add(SwitchContainer);
 	SwitchContainer->SetFixedWidth(44);
 	Switch->SetFixedWidth(44);
 	Switch->SetFixedHeight(24);
 	Switch->SetClass(L"Switch");
 
-	Switch->AttachSelect(EVENT(OnEvent, EventArgs*));
-	Switch->AttachUnSelect(EVENT(OnEvent, EventArgs*));
+	Switch->AttachSelect(EVENT(OnItemEvent, EventArgs*));
+	Switch->AttachUnSelect(EVENT(OnItemEvent, EventArgs*));
 }
-CustomSwitch::~CustomSwitch() {
-	SwitchContainer->RemoveAll();
-}
-void CustomSwitch::Check(const bool val) {
-	Switch->Selected(val);
+void CustomSwitch::Check(const bool Val) {
+	Switch->Selected(Val);
 }
 bool CustomSwitch::Check() {
 	return GetCheck();
 }
 bool CustomSwitch::GetCheck() {
 	return Switch->IsSelected();
+}
+void CustomSwitch::SetAttribute(const std::wstring& Name, const std::wstring& Value) {
+	if (Name == L"selected") Check(Value == L"true");
+	else CustomCommonItem::SetAttribute(Name, Value);
 }

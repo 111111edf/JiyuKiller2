@@ -40,8 +40,8 @@ public:
     bool Load(const std::wstring& text);
 
     /// 导出为头块；每个字段以 CRLF（或 LF）结尾，不附加额外空行。
-    std::string ToString(bool crlf = true) const;
-    std::wstring ToWString(bool crlf = true) const;
+    std::string ToString(bool crlf = false) const;
+    std::wstring ToWString(bool crlf = false) const;
 
     bool        Has(const std::string& name) const;
     std::string Get(const std::string& name) const;

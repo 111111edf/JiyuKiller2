@@ -29,6 +29,7 @@ Core/
 │   ├─ ControleeCleanup.h/.cpp   受控端残留进程与服务清理
 │   ├─ ErrorText.h/.cpp          CORE_* 错误码 / Windows 异常码 -> 中文文案
 │   ├─ Injecter.cpp              远程注入、共享内存与 DIB 帧缓冲、远程调用封装
+│   ├─ NetWork.cpp               UDP 端点：初始化 / 绑定本地端口 / 发送 Mythware 报文（含聊天）
 │   └─ modifyvideostream.cpp     监控画面改写（视频 / 静态图片）
 │
 ├─ utils/                        通用工具（按职责划分）
@@ -38,7 +39,7 @@ Core/
 │   ├─ FilePath.cpp              已知文件夹路径
 │   ├─ CustomhKey.h/.cpp         快捷键（注册表）配置
 │   ├─ stringtable.h/.cpp        UTF-8 字符串表
-│   ├─ NetWork.h/.cpp            网段 / IP 段存活扫描
+│   ├─ NetWork.h/.cpp            网段 / IP 段 ICMP 存活扫描（工作线程复用 ICMP 句柄）
 │   ├─ Protect.h/.cpp            进程保护
 │   ├─ ThreadTimer.h/.cpp        定时器线程
 │   └─ ZipUtils.h/.cpp           内存 / 资源 ZIP 读写（依赖 third_party/miniz）
@@ -106,6 +107,75 @@ Core 只通过 `Media` 的公共头使用 `FFPlayer`，不再持有 FFmpeg 解�
    都会自动覆盖。
 5. **`custom_util.h`**：仅为兼容 `Main` 的既有包含而保留，内容是对
    `ControleeCleanup.h` / `ErrorText.h` / `utils/System.h` 的转发。新代码请直接包含具体头。
+6. **UDP 端点（`main/NetWork.cpp`）**：分层职责固定为 `InitSocket()`（创建 → 绑定 →
+   启动，失败时 `Main::Socket` 保持 `nullptr`）、`BindPort()`（写入 `Main::Port`，运行中按新端口
+   重建）、`SetChannel()` / `GetChannelEndpoint()`（频道 1..32 及其会话组播端点，见第 8 条）、
+   `SendUDPData()`（同步发送，返回值即真实结果，失败码见
+   `CustomSocket::GetSocketLastError()`）、`SendCOMDPack()` / `SendRemoteChat()`（组装报文后交给
+   `SendUDPData()`）、`UnInitSocket()`（停止并释放）。
+   发送目标由最近一次 `Socket->SetDest()` 决定（各 `Send*` 发送前会设置），ip 参数与
+   `nbase::InetStringToNumber()` 一致，不是网络字节序；`Main::Port` 为 0 时目标端口无效，
+   发送返回 `WSAEDESTADDRREQ`。
+   **待确认**：`BindPort()` 里 `Socket->Bind(INADDR_ANY, Port)` 用的是**旧的** `Port`
+   （新的 `port` 只在下一行写入），所以运行中换端口时本机实际绑定的是旧端口/临时端口，
+   与 `InitSocket()` 的“按 `Port` 绑定”不一致；本地源端口与目标端口应分开配置，
+   改动前需先确认收发两端的端口约定。
+   `UnInitSocket()` 不调用 `WSACleanup`：进程级 Winsock 初始化由
+   `nbase::EnsureNetworkInitialized()`（`Base/network/network_util.cpp`）用 `std::call_once`
+   完成且没有复位接口，清理会让之后建立的所有套接字永久返回 `WSAENOTINITIALISED(10093)`。
+7. **COMD 命令报文（`main/main.h` 的 `Mythware::COMDPack*`）**：信封布局逐字节来自真实抓包，
+   两个抓包的偏移完全一致：`COMDPackHeader` 40 字节（magic “DMOC” / version / size / guid /
+   protocol=20000 / src_ip / payload_size），随后是 payload，末尾 1 字节 0x00；
+   `size = payload_size + 13`。`main.h` 用 `static_assert` 锁定了所有尺寸与偏移。
+   payload 以 12 字节公共前缀（`COMDPackPayloadPrefix`：total_size / category / flags）开头，
+   之后按 category 分叉：
+   - **0x200 应用命令**：第 4 个字段是 `cmdId`（可带 `COMDcmdID::Force`）。
+     已有抓包证据的只有关机/重启（`COMDPackShutdownPayload`，541 字节，15 秒倒计时 + 提示文本）；
+     打开 URL（0x18）、运行程序（0x0F）、锁定键鼠（0x06）的字段顺序取自 `Core/temp/test.py`
+     （IDA 反编译所得，无抓包），结构体为 `COMDPackUrlPayload`（1048）、
+     `COMDPackProgramPayload`（860）、`COMDPackLockInputPayload`（40）。
+     关闭窗口（0x02）、结束程序（0x12）、退出学生端（0x15）**没有任何布局证据**，未建模。
+     锁定键鼠用 `COMDcmdID::LockInput`（0x06，原名 `BlockInput`，与 Win32 的 `BlockInput()`
+     重名已改），发送接口 `SendCOMDLockInput()`。
+   - **0x800 聊天**：`COMDPackChatPayload`，913 字节 = 前缀 12 + 字符数 4 + UTF-16 正文
+     `WCHAR[448]` + 1 字节；注意该位置的字段是**字符数**（抓包 `"11111"` 对应 5，不含结尾
+     `'\0'`），不是命令号。`SendCOMDChat()` 发送的就是这个格式。
+   发送统一由 `NetWork.cpp` 的 `SendCOMDEnvelope()` 组装（头 + payload + 尾），
+   `SendCOMDPack` / `SendCOMDChat` / `SendCOMDOpenUrl` / `SendCOMDOpenProgram` /
+   `SendCOMDLockInput` 只负责填各自的 payload。
+8. **MESS 报文 / 黑屏与解除（`main/main.h` 的 `Mythware::MESSPackHeader` / `MESSPack`）**：
+   MESS 头固定 16 字节（magic “MESS” / sender_id / rcpt_count / dest_ip），payload 长度随消息
+   变化，因此 `SendMESSEnvelope()` 按“头 + payload”组装。
+   **黑屏是双路径**（`Core/temp/README.md` 的“黑屏命令的双路径之谜”）：
+   - MESS（`msg_type=0x20`、`start_flag=0x80000000`）→ 学生端黑屏窗口 + 设置 bit 0x20 状态位；
+   - COMD（case `0x06`）→ 实际锁定键鼠。
+   真实教师端两条一起发，`Main` 的“黑屏”按钮也按这个顺序调用
+   `SendRemoteBlackscreen()` + `SendCOMDLockInput()`（已在 `MainWindow.cpp` 接好）。
+   黑屏 payload 39 字节（抓包）：`total_size 39 / msg_type 0x20 / start_flag 0x80000000 /
+   lock_input / field_1(=timer_flag) / timeout / has_text=0 / text_color=0x00FFFFFF /
+   field_5=0 / 尾部 3 字节`（本次抓包 `01 00 00`，项目笔记里的旧样本 `A0 05 20`，学生端不校验）。
+   **解除只能走 MESS**：`SendRemoteUnlockBlackscreen()` 发 `start_flag=0x90000000` 的 13 字节
+   停止包（COMD case 6 传 `lock_input=0` 只是“不新加锁”，不是解锁）。
+   **频道与双投递**：`Mythware::Channel`（1..32，`Core/main/vars.cpp` 默认 1）由界面频道框经
+   `Main::SetChannel()` 写入；`Main::GetChannelEndpoint(channel, &ip, &port)` 按官方公式
+   （`Core/temp/test.py` 的 `get_session_endpoint`）算出会话端点
+   `225.2.{频道+1}.1` + `5000 + 频道*512`（本次抓包确认 `225.2.2.1:5512`）。
+   黑屏/解除由 `SendMESSBlackscreen()` 发**两份**：
+   1. **单播**到 `ipaddr : 会话端口`——本次联调实测可用（MESS 聊天探针能在学生端弹窗），
+      是真正生效的路径；
+   2. **组播**到频道会话端点（教师端抓包里的官方路径），发送前用
+      `CustomDatagram::SetMulticastInterface(目标网段的本机地址)`（回读校验）与
+      `SetMulticastTTL(64)`（抓包值）选对出口网卡，否则报文会从默认路由网卡出去。
+   两个包内容相同、都是幂等的；组内其他学生靠 MESS 头的 `dest_ip` 过滤。
+   频道非法（0 或 >32）直接返回 false。聊天把 MESS 单播到同一会话端口（`5000+频道*512`），
+   不再发到 COMD 的 4705。
+   `SendMESSEnvelope(destIp, destPort, targetIp, payload, size)` 显式区分“网络目的地”与
+   “报文里的目标学生”，组播与单播共用同一段组装逻辑。
+9. **抓包与验证**：`Core/temp/packdata.txt` 是聊天包；上一版关机包保存在
+   `Temp/comdparse/captured_shutdown.inc`；黑屏/解除抓包见 `Temp/comdparse/decode_pair.py`。
+   验证程序：`Temp/comdparse`（离线逐字节比对 + 真实收发 88 项，含只在本网段网卡加入组播组、
+   单播副本、聊天改走会话端口），联机：
+   `Temp/comdparse/build_live.cmd <ip> <port> probe|chat|mchat|url|lock|black|blackmess|cycle|unlock|shutdown|reboot|replay [观察秒数] [频道]`。
 
 ## Media
 
