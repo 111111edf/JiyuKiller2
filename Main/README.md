@@ -21,14 +21,15 @@ Main/
    │  └─ InitZIPRes.cpp              静态初始化期写入 g_hInstance
    ├─ Common/                        公共定义与基础工具
    │  ├─ CustomDefines.h             页面/控件 ID、功能项名称宏
-   │  ├─ UiHelper.h                  AddChildPage / MakeControl 等模板工具
+   │  ├─ UiHelper.h                  AsCtrl / WithSwitch / AddCustomItem 等模板工具
    │  ├─ Logger.{h,cpp}              日志
    │  ├─ Console.{h,cpp}             调试控制台
    │  └─ CheckUIAccess.{h,cpp}       UIAccess 权限初始化
-   ├─ Controls/                      自定义控件（Duilib 之上）
-   │  ├─ CustomItems.h               控件类型总头文件
+   ├─ Controls/                      复合项（Duilib 之上的复合组件）
+   │  ├─ CustomItems.h               复合项契约 + 模板容器 + 各类复合项声明
+   │  ├─ CustomItemFactory.{h,cpp}   XML 标签 → 复合项实例
    │  ├─ CustomVideoPlayer.{h,cpp}   视频画面控件
-   │  └─ Custom*.cpp                 各类控件实现
+   │  └─ Custom*.cpp                 各类复合项实现
    ├─ Pages/                         页面框架
    │  ├─ Pages.h                     Page / PageManager
    │  ├─ Page.cpp
@@ -93,8 +94,60 @@ tools/                               构建工具：7z.exe / 7z.dll / ResEd.exe 
 msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
 ```
 
+## 复合组件（Controls/）
+
+复合组件 = 由多个 duilib 控件组合而成、对外表现为一个控件的组件。
+
+* 自身就是 duilib 容器：`template <class BoxT> class CustomBaseItem : public BoxT`，
+  `BoxT` 取 `Box` / `VBox` / `HBox` / `ListBox` / `ButtonTemplate<VBox>` / `CheckBoxTemplate<VBox>` 等，
+  排列方向、按钮容器、复选容器、列表能力都由模板参数表达（原来运行期的 `BoxType` 枚举已删除）。
+  常用形态有别名：`CustomHBox`、`CustomVBox`、`CustomListBox`、`CustomCheckVBox`、`CustomButtonVBox` 等。
+* 子控件管理与布局全部复用 duilib：复合项不再自建子控件列表，也不手工 `new/delete` 子控件，
+  子控件挂在 duilib 容器上由 `Box` 负责销毁（`Add` / `Remove` / `RemoveAt` / `RemoveAll` / `GetCount` / `GetItemAt`）。
+* `CustomItem` 只承担复合项自己的职责：运行期类型（`GetItemType`）、事件回调（`SetEvent` / `CtrlEventArgs`）、
+  整型标志（`GetFlag` / `SetFlag`）、自身控件指针（`GetControl`）。控件名用 duilib 的 `name`，
+  功能标识用 duilib 的 `dataid`（动态列表项可重复，不会与 `name` 的查找表冲突）。
+* 各类复合项只在构造时组合内部控件，并按 XML 属性配置：
+
+| 标签 | 类 | 专有属性 |
+| --- | --- | --- |
+| `CustomCommonItem` | `CustomCommonItem` | `titletext` / `titletextid`、`contenttext` / `contenttextid`、`icon` |
+| `CustomSwitch` | `CustomSwitch` | `selected` |
+| `CustomButton` | `CustomButton` | `buttontext` / `buttontextid` |
+| `CustomCombo` | `CustomCombo` | `itemsid`（本地化文本按空格分词）、`items`（按 `\|` 分词）、`cursel` |
+| `CustomEdit` | `CustomEdit` | `edittext` / `edittextid`、`editwidth`、`inputtype`（`number`/`letter`/`alnum`/`all`）、`caretpos`（转给内部 `RichEdit`，`x,y`，默认 `2,2`） |
+| `CustomhKeyPanel` | `CustomhKeyPanel` | 继承 `CustomCommonItem` 的属性 |
+| `CustomTitleBar` | `CustomTitleBar` | `titletext` / `titletextid`、`backbutton` |
+| `VideoPlayer` | `VideoPlayerControl` | — |
+
+* XML 标签由 `Controls/CustomItemFactory.cpp` 登记，经 `MainWindow::CreateControl`（`WindowImplBase::CreateControl`）
+  交给 `WindowBuilder`；新增可在 XML 使用的控件只需在该工厂登记。
+* 属性顺序约定：`class` 必须是元素的第一个属性（duilib `WindowBuilder::_Parse` 有断言）。
+* `caretpos` 是 `RichEdit` 自带的 XML 属性（`UILib/Duilib/Control/RichEdit.cpp::SetAttribute`，格式 `x,y`，
+  非法值忽略；对应 API `SetCaretPos`），`CustomEdit` 只负责转发；`CustomEdit` 默认值为旧版沿用的 `2,2`。
+  验证程序：`Temp/carettest`（`build.cmd` 一键编译运行）。
+
+## XML 界面
+
+* 静态界面全部写在主题 XML 中：`resources/themes/default/MainWindow/Main.xml`
+  （标题栏、选项卡、各页面的标题栏与内容容器、各功能项、高级功能的工作区/设备列表）。
+* 纵向列表容器必须用 `VListBox`（`WindowBuilder` 对 `ListBox` 传的是空 `Layout`，不会纵向排列）。
+* `MainWindow` 只做绑定：按名字取控件（`Find<T>(name)`）、挂事件、设置运行期依赖
+  （例如热键项的目标 `CustomhKey`、视频画面 `VideoPlayer`）。
+* 数据驱动的动态控件（进程列表项、设备列表项）仍由代码创建：进程项用 `AddCustomItem<CustomCheckVBox>`，
+  这是数据而非布局，不在 XML 中声明。
+* 页面可见性：`Page` 只记录「标题栏 + 内容」控件指针（不拥有控件），
+  由 `PageManager` 统一隐藏其它页面；`MainWindow::InitElements` 在显示默认页前先把所有页面隐藏，
+  避免多个页面同时显示。
+
 ## 本次整理说明
 
+* 复合组件改为 duilib 容器派生：`CustomBaseItem<BoxT>` 直接是 `BoxT`（删除运行期 `BoxType` 枚举、
+  删除重复的子控件列表与 `SetVisible/SetHeight/GetTag` 等转发包装），子控件与布局完全复用 duilib；
+  新增 `Controls/CustomItemFactory` 负责「XML 标签 → 复合项实例」，`MainWindow::CreateControl` 只需转发。
+* 静态界面迁入 `resources/themes/default/MainWindow/Main.xml`（原 `InitSettingPage` /
+  `InitBasicFeaturePage` / `InitHackerFeaturePage` 的控件创建代码全部移除）；`Page` / `PageManager`
+  不再创建或销毁控件，只负责页面切换；删除已无用的 `Controls/Tool.cpp`（`AddSpaceControl`）。
 * 目录按“应用 / 启动 / 公共 / 控件 / 页面 / 脚本 / 第三方 / 资源 / 设计稿 / 工具”重新分类；
   `CustomControls/src/` 与 `PageManager/src/` 的“头文件在外、实现在 src”结构已拉平，头文件与实现同目录。
 * 包含结构统一为 `src` 与 `third_party` 两个根，删除了失效的 `.\build`、`..\Core\include\`。

@@ -27,17 +27,17 @@ bool					UseDifferenthKey		  =	false;
 bool					DontCapture				  =	false;
 bool					AllowTop				  =	false;
 int						Lasterr					  =	CORE_SUCCESS;
-bool					bAllExist				  =	false;
+bool					bDecoderAllExist		  =	false;
 std::vector<UINT>		SelectedIP;
-WORD					Port					  =	0;
+WORD					DestPort				  =	0;
 FFPlayer				player;
 FFPlayer::Options		opt;
 std::atomic<uint64_t>	frameSeq{ 0 };
 void*					pFuncInit				  =	nullptr;
 void*					pFuncUnInit				  =	nullptr;
 void*					pFuncRefush				  =	nullptr;
-SharedMemory			Shm;
-SharedMemoryView		ShmView;
+::Shm					Shm;
+Shmv					ShmView;
 HDC						hVideoFrameDC			  =	NULL;
 HBITMAP					hVideoFrame				  =	NULL;
 HGDIOBJ					hOldGdiobject			  =	NULL;
@@ -47,12 +47,20 @@ ShareMain*				pShareProps				  =	nullptr;
 void*					bits					  =	nullptr;
 HANDLE					hControler				  =	NULL;
 Video*					VideoInfo				  =	nullptr;
+CustomDatagram*			Socket					  = nullptr;
+bool					IsInitedSocket			  = false;
+namespace Mythware {
+BYTE Channel = 1;   // 默认频道 1（与界面里频道输入框的默认值一致）
 
+
+
+
+
+}
 std::vector<std::wstring> ServiceList = {
 	L"TDFileFilter",
 	L"TDNetFilter"
 };
-
 std::vector<std::wstring> ProcessList = {
 	L"MasterHelper.exe",
 	L"ProcHelper64.exe",

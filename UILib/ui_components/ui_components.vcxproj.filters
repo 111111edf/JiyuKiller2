@@ -64,6 +64,9 @@
     <Filter Include="mini_blink_control">
       <UniqueIdentifier>{244bf314-260f-4a39-becf-d98b0aacbc40}</UniqueIdentifier>
     </Filter>
+    <Filter Include="filelist">
+      <UniqueIdentifier>{7c2f1f4e-5b55-4d2b-9a54-2a7f0e6b3c11}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="stdafx.h">
@@ -204,6 +207,12 @@
     <ClInclude Include="cef_control\util\auto_unregister.h">
       <Filter>cef_control\util</Filter>
     </ClInclude>
+    <ClInclude Include="filelist\file_list_browser.h">
+      <Filter>filelist</Filter>
+    </ClInclude>
+    <ClInclude Include="filelist\file_list_box.h">
+      <Filter>filelist</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="stdafx.cpp">
@@ -325,6 +334,12 @@
     </ClCompile>
     <ClCompile Include="cef_control\util\memory_dc.cpp">
       <Filter>cef_control\util</Filter>
+    </ClCompile>
+    <ClCompile Include="filelist\file_list_browser.cpp">
+      <Filter>filelist</Filter>
+    </ClCompile>
+    <ClCompile Include="filelist\file_list_box.cpp">
+      <Filter>filelist</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

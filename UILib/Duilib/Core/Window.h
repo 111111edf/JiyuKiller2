@@ -309,7 +309,7 @@ public:
 	/**
 	 * @brief 添加一个颜色值提供窗口内使用
 	 * @param[in] strName 颜色名称（如 white）
-	 * @param[in] strValue 颜色具体数值（如 #FFFFFFFF）
+	 * @param[in] strValue 颜色字面量（如 #FFFFFFFF、#RRGGBB）
 	 * @return 无
 	 */
 	void AddTextColor(const std::wstring& strName, const std::wstring& strValue);
@@ -317,15 +317,15 @@ public:
 	/**
 	 * @brief 添加一个颜色值提供窗口内使用
 	 * @param[in] strName 颜色名称（如 white）
-	 * @param[in] strValue 颜色具体数值（如 #FFFFFFFF）
+	 * @param[in] argb 32 位 ARGB 颜色值
 	 * @return 无
 	 */
 	void AddTextColor(const std::wstring& strName, DWORD argb);
 
 	/**
 	 * @brief 根据名称获取一个颜色的具体数值
-	 * @param[in] strName 要获取的颜色名称
-	 * @return 返回 DWORD 格式的颜色描述值
+	 * @param[in] strName 要获取的颜色名称；名称不存在时按颜色字面量解析
+	 * @return 返回 DWORD 格式的 ARGB 颜色值；名称和颜色字面量都无法解析时返回 0
 	 */
 	DWORD GetTextColor(const std::wstring& strName);
 
@@ -994,6 +994,12 @@ protected:
 	bool m_bHandlePointer;
 
 	UINT m_uTimerID;
+	/** A WM_ENTERSIZEMOVE/WM_EXITSIZEMOVE move or size loop is running. */
+	bool m_bInteractiveResize;
+	/** WM_SIZE arrived during the loop; layout+repaint wait for the timer. */
+	bool m_bResizeArrangePending;
+	/** A WM_PAINT post is already queued for this layered window. */
+	bool m_bPaintPosted;
 	bool m_bIsArranged;
 	bool m_bFocusNeeded;
 	bool m_bMouseTracking;

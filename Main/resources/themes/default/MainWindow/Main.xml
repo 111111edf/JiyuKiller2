@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window size="580,400" mininfo="580,400" caption="0,0,90,32" shadowattached="false" sizebox="0,0,0,0">
 	<VBox padding="0,0,0,0" name="root">
+		<!-- 标题栏 -->
 		<HBox height="32" bkcolor="BackgroundDefault" name="titlebkg">
 			<HBox bkcolor="ThemeTransparent9" name="title">
 				<Control width="8"/>
@@ -13,8 +14,133 @@
 			</HBox>
 		</HBox>
 		<HBox bkcolor="BackgroundDefault">
-			<ListBox bkcolor="ThemeTransparent6" width="128" name="Tab"/>
-			<VBox name="RightView"/>
+			<!-- 选项卡（纵向列表：VListBox 即 VLayout 的 ListBox） -->
+			<VListBox bkcolor="ThemeTransparent6" width="128" name="Tab">
+				<ListContainerElement class="TabItem" name="TAB_SETTING_PAGE">
+					<Control minwidth="32" minheight="32"/>
+					<Label class="ContentWhite" margin="40,0,0,0" textid="TAB_SETTING_PAGE"/>
+				</ListContainerElement>
+				<ListContainerElement class="TabItem" name="TAB_BASICFEATURE_PAGE">
+					<Control minwidth="32" minheight="32"/>
+					<Label class="ContentWhite" margin="40,0,0,0" textid="TAB_BASICFEATURE_PAGE"/>
+				</ListContainerElement>
+				<ListContainerElement class="TabItem" name="TAB_HACKFEATURE_PAGE">
+					<Control minwidth="32" minheight="32"/>
+					<Label class="ContentWhite" margin="40,0,0,0" textid="TAB_HACKFEATURE_PAGE"/>
+				</ListContainerElement>
+			</VListBox>
+			<VBox name="RightView">
+				<!-- ==================== 程序设置页 ==================== -->
+				<CustomTitleBar name="TitleSetting" titletextid="TAB_SETTING_PAGE" backbutton="false" visible="false"/>
+				<VListBox name="ContentSetting" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">
+					<CustomSwitch name="SwDontCapture" dataid="FEATURE_DONTCAPTURE"
+								  titletextid="FEATURE_DONTCAPTURE" contenttextid="FEATURE_DONTCAPTURE_CONTENT"
+								  selected="true"/>
+					<CustomSwitch name="SwAllowTop" dataid="FEATURE_ALLOWTOP"
+								  titletextid="FEATURE_ALLOWTOP" contenttextid="FEATURE_ALLOWTOP_CONTENT"
+								  selected="true"/>
+					<CustomSwitch name="SwUseDifferentKey" dataid="FEATURE_USEDIFFERENTHKEY"
+								  titletextid="FEATURE_USEDIFFERENTHKEY" contenttextid="FEATURE_USEDIFFERENTHKEY_CONTENT"
+								  selected="true"/>
+					<CustomhKeyPanel name="hKeyHide" dataid="FEATURE_HKEYHIDE"
+									 titletextid="FEATURE_HKEYHIDE" contenttextid="FEATURE_HKEYHIDE_CONTENT"/>
+					<CustomhKeyPanel name="hKeyShow" dataid="FEATURE_HKEYSHOW"
+									 titletextid="FEATURE_HKEYSHOW" contenttextid="FEATURE_HKEYSHOW_CONTENT"/>
+					<CustomButton name="BtnStartBySystem" dataid="FEATURE_STARTBYSYSTEM"
+								  titletextid="FEATURE_STARTBYSYSTEM" contenttextid="FEATURE_STARTBYSYSTEM_CONTENT"
+								  buttontextid="TITLE_RUN"/>
+				</VListBox>
+
+				<!-- ==================== 基本功能页 ==================== -->
+				<CustomTitleBar name="TitleBasic" titletextid="TAB_BASICFEATURE_PAGE" backbutton="false" visible="false"/>
+				<VListBox name="ContentBasic" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">
+					<CustomButton name="BtnSelectProcess" dataid="FEATURE_SELECTPROCESS"
+								  titletextid="FEATURE_SELECTPROCESS" contenttextid="FEATURE_SELECTPROCESS_CONTENT"
+								  buttontextid="TITLE_SELECT"/>
+					<Control height="16"/>
+					<CustomCombo name="ComboFullScreen" dataid="FEATURE_ONFULSCREENWINDOWSHOW"
+								 titletextid="FEATURE_ONFULSCREENWINDOWSHOW" contenttextid="FEATURE_ONFULSCREENWINDOWSHOW_CONTENT"
+								 itemsid="FEATURE_ONFULSCREENWINDOWSHOW_CONTENT_COMBO" cursel="0"/>
+					<CustomSwitch name="SwDisableRemoteControl" dataid="FEATURE_DISABLEREMOTECONTROL"
+								  titletextid="FEATURE_DISABLEREMOTECONTROL" contenttextid="FEATURE_DISABLEREMOTECONTROL_CONTENT"/>
+					<CustomSwitch name="SwDisableBlockInput" dataid="FEATURE_DISABLEBLOCKINPUT"
+								  titletextid="FEATURE_DISABLEBLOCKINPUT" contenttextid="FEATURE_DISABLEBLOCKINPUT_CONTENT"/>
+					<CustomSwitch name="SwDisableRemoteRun" dataid="FEATURE_DISABLEREMOTERUN"
+								  titletextid="FEATURE_DISABLEREMOTERUN" contenttextid="FEATURE_DISABLEREMOTERUN_CONTENT"/>
+					<CustomSwitch name="SwDisableRemoteShutdown" dataid="FEATURE_DISABLEREMOTESHUTDOWN"
+								  titletextid="FEATURE_DISABLEREMOTESHUTDOWN" contenttextid="FEATURE_DISABLEREMOTESHUTDOWN_CONTENT"/>
+					<CustomSwitch name="SwDisableControlerTopmost" dataid="FEATURE_DISABLECONTROLERTOPMOST"
+								  titletextid="FEATURE_DISABLECONTROLERTOPMOST" contenttextid="FEATURE_DISABLECONTROLERTOPMOST_CONTENT"/>
+					<CustomSwitch name="SwDisableCloseProgram" dataid="FEATURE_DISABLECLOSEPROGRAM"
+								  titletextid="FEATURE_DISABLECLOSEPROGRAM" contenttextid="FEATURE_DISABLECLOSEPROGRAM_CONTENT"/>
+					<CustomSwitch name="SwDisableCheckProcesses" dataid="FEATURE_DISABLECHECKPROCESSES"
+								  titletextid="FEATURE_DISABLECHECKPROCESSES" contenttextid="FEATURE_DISABLECHECKPROCESSES_CONTENT"/>
+					<CustomSwitch name="SwModifyVideoStream" dataid="FEATURE_MODIFYVIDEOSTREAM"
+								  titletextid="FEATURE_MODIFYVIDEOSTREAM" contenttextid="FEATURE_MODIFYVIDEOSTREAM_CONTENT"/>
+					<CustomButton name="BtnOpenVideoFile" dataid="FEATURE_OPENMODIFYVIDEOSTREAMFILE"
+								  titletextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE" contenttextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE_CONTENT"
+								  buttontextid="TITLE_OPEN" visible="false"/>
+					<!-- 修改画面预览：画面由 VideoPlayer 控件拉伸绘制 -->
+					<HBox name="ModifyVideoPriview" height="240" margin="8,8,8,0" visible="false">
+						<VideoPlayer name="VideoPlayerView" bkcolor="TextDefault"/>
+					</HBox>
+					<CustomSwitch name="SwPauseControler" dataid="FEATURE_PAUSECONTROLER"
+								  titletextid="FEATURE_PAUSECONTROLER" contenttextid="FEATURE_PAUSECONTROLER_CONTENT"/>
+					<CustomButton name="BtnStopService" dataid="FEATURE_STOPCONTROLERSERVICE"
+								  titletextid="FEATURE_STOPCONTROLERSERVICE" contenttextid="FEATURE_STOPCONTROLERSERVICE_CONTENT"
+								  buttontextid="TITLE_RUN"/>
+				</VListBox>
+
+				<!-- ==================== 基本功能 - 选择进程页 ==================== -->
+				<CustomTitleBar name="TitleSelectProcess" dataid="FEATURE_SELECTPROCESS_BACK"
+								titletextid="FEATURE_SELECTPROCESS" backbutton="true" visible="false">
+					<Control width="8"/>
+					<Button class="Button ButtonText" name="BTN_AUTOSELECT" width="80" height="26" textid="TITLE_AUTOSELECT"/>
+					<Control/>
+					<RichEdit class="Edit EditText" name="EDIT_SEARCHBOX" width="200" height="26"
+							  autohscroll="true" valign="center" align="vcenter"/>
+				</CustomTitleBar>
+				<!-- 进程列表：列表项（含每项的操作按钮）由代码按进程数据动态创建 -->
+				<VListBox name="SelProcList" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false"/>
+
+				<!-- ==================== 高级功能页 ==================== -->
+				<CustomTitleBar name="TitleHacker" titletextid="TAB_HACKFEATURE_PAGE" backbutton="false" visible="false"/>
+				<VListBox name="ContentHacker" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">
+					<CustomEdit name="EditPort" dataid="FEATURE_SETPORT"
+								titletextid="FEATURE_SETPORT" contenttextid="FEATURE_SETPORT_CONTENT"
+								edittext="4705" editwidth="64" inputtype="number"/>
+					<CustomEdit name="EditChannel" dataid="FEATURE_SETCHANNEL"
+								titletextid="FEATURE_SETCHANNEL" contenttextid="FEATURE_SETCHANNEL_CONTENT"
+								edittext="1" editwidth="64" inputtype="number"/>
+					<HBox name="WorkSpace" margin="0,8,0,0" minheight="480">
+						<VBox name="LeftView">
+							<HBox name="LeftTab" height="26">
+								<Option class="Button ButtonText" width="48" height="26" text="电源"/>
+							</HBox>
+							<VBox>
+								<CheckBox class="CheckBox EditText" name="remote_power_friendly" width="stretch" height="26" text="友好模式"/>
+								<HBox name="remote_power_friendly_group" height="26" width="stretch" margin="8,0,0,0">
+									<Label class="Content" width="stretch" height="26" text="倒计时" valign="center"/>
+									<RichEdit class="Edit EditText" name="EDIT_POWERTIME" width="80" height="26"
+										autohscroll="true" valign="center" align="vcenter" number="true"/>
+								</HBox>
+								<Button class="Button ButtonText" name="REMOTE_SHUTDOWN" width="48" height="26" text="关机"/>
+								<Button class="Button ButtonText" name="REMOTE_REBOOT" width="48" height="26" text="重启"/>
+								<Button class="Button ButtonText" name="REMOTE_CLOSEPROGRAM" width="56" height="26" text="关窗口"/>
+								<Button class="Button ButtonText" name="REMOTE_LOCKINPUT" width="56" height="26" text="黑屏"/>
+							</VBox>
+						</VBox>
+						<VBox name="HackerRightView" width="160" margin="8,0,0,0">
+							<HBox name="DeviceToolbar" height="26">
+								<RichEdit class="Edit EditText" name="DEVICELIST_SEARCHEDIT" width="134"
+										  autohscroll="true" valign="center" align="vcenter"/>
+								<Button class="Button ButtonText Iconreflush" name="DEVICELIST_REFUSHBTN" width="26" height="26"/>
+							</HBox>
+							<VListBox class="Group" name="DEVICELIST" vscrollbar="true"/>
+						</VBox>
+					</HBox>
+				</VListBox>
+			</VBox>
 		</HBox>
 	</VBox>
 </Window>

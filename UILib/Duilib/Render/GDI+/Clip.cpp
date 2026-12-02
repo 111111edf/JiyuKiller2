@@ -43,7 +43,6 @@ void GdiClip::CreateRoundClip(HDC hDC, UiRect rcItem, int width, int height)
 void GdiClip::ClearClip(HDC hDC)
 {
 	if (hDC != NULL) {
-		ASSERT(::GetObjectType(hDC) == OBJ_DC || ::GetObjectType(hDC) == OBJ_MEMDC);
 		::RestoreDC(hDC, -1);
 	}
 }

@@ -1,50 +1,27 @@
 #include "Pages.h"
 
-PageManager::PageManager(ListBox* ptab, VBox* pParent)
-	: pParent(pParent)
-	, pTab(ptab)
+PageManager::PageManager(ListBox* Tab)
+	: pTab(Tab)
 {
 	if (!pTab) return;
-	pTab->ReSetLayout(new VLayout);
-	pTab->AttachSelect(EVENT(OnSelect, EventArgs*));
+	pTab->AttachSelect([this](EventArgs* Args) { return OnSelect(Args); });
 }
 PageManager::~PageManager() {
-	for (auto& it : Pages) {
-		PagesKey.erase(it.second);
-		delete it.second;
-	}
+	for (auto& it : Pages) delete it.second;
 	Pages.clear();
 }
-Page* PageManager::GetPage(int PageID, bool IsbeDelete) {
+Page* PageManager::GetPage(int PageID, ListContainerElement* TabItem) {
 	auto it = Pages.find(PageID);
-	if (IsbeDelete && it != Pages.end()) {
-		PagesKey.erase(it->second);
-		delete it->second;
-		Pages.erase(it);
-		return nullptr;
-	}
-	if (!pParent) return nullptr;
-	Page* page = nullptr;
-	if (it == Pages.end()) {
-		page = new Page(pParent, PageID);
-		Pages.emplace(PageID, page);
-		PagesKey.emplace(page, PageID);
-		pTab->Add(page->GetTabItem());
-	}
-	else {
-		page = it->second;
-	}
+	if (it != Pages.end()) return it->second;
+	if (!TabItem) return nullptr;
+	Page* page = new Page(TabItem);
+	Pages.emplace(PageID, page);
 	return page;
 }
 void PageManager::SelectPage(int PageID) {
-	Select(Pages[PageID]->GetTabItem());
-}
-LRESULT PageManager::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
-	//for (const auto& it : Pages) {
-	//    if (!it.second) continue;
-	//    it.second->HandleMessage(uMsg, wParam, lParam);
-	//}
-	return 0;
+	auto it = Pages.find(PageID);
+	if (it == Pages.end() || !it->second) return;
+	Select(it->second->GetTabItem());
 }
 bool PageManager::OnSelect(EventArgs* Arg) {
 	Control* Item = pTab->GetItemAt(pTab->GetCurSel());
@@ -54,8 +31,9 @@ bool PageManager::OnSelect(EventArgs* Arg) {
 }
 void PageManager::Select(Control* SourceItem) {
 	for (const auto& it : Pages) {
+		if (!it.second) continue;
 		ListContainerElement* Item = it.second->GetTabItem();
-		it.second->_SetVisible(Item == SourceItem);
-		Item->Selected(Item == SourceItem, false);
+		it.second->SetVisible(Item == SourceItem);
+		if (Item) Item->Selected(Item == SourceItem, false);
 	}
 }

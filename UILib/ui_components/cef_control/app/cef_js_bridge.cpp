@@ -20,6 +20,11 @@ bool CefJSBridge::CallCppFunction(const CefString& function_name, const CefStrin
 	if (it == render_callback_.cend())
 	{
 		CefRefPtr<CefV8Context> context = CefV8Context::GetCurrentContext();
+		// 发送消息到 browser 进程（CEF 109 起由 CefFrame 发送进程间消息）
+		CefRefPtr<CefFrame> frame = context->GetFrame();
+		if (!frame.get())
+			return false;
+
 		CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(kCallCppFunctionMessage);
 
 		message->GetArgumentList()->SetString(0, function_name);
@@ -28,9 +33,7 @@ bool CefJSBridge::CallCppFunction(const CefString& function_name, const CefStrin
 
 		render_callback_.emplace(js_callback_id_++, std::make_pair(context, callback));
 
-		// 发送消息到 browser 进程
-		CefRefPtr<CefBrowser> browser = context->GetBrowser();
-		browser->SendProcessMessage(PID_BROWSER, message);
+		frame->SendProcessMessage(PID_BROWSER, message);
 
 		return true;
 	}
@@ -77,11 +80,11 @@ bool CefJSBridge::ExecuteJSCallbackFunc(int js_callback_id, bool has_error, cons
 			CefV8ValueList json_parse_args;
 			json_parse_args.push_back(CefV8Value::CreateString(json_result));
 			CefRefPtr<CefV8Value> json_parse = context->GetGlobal()->GetValue("JSON")->GetValue("parse");
-			CefRefPtr<CefV8Value> json_object = json_parse->ExecuteFunction(NULL, json_parse_args);
+			CefRefPtr<CefV8Value> json_object = json_parse->ExecuteFunction(nullptr, json_parse_args);
 			arguments.push_back(json_object);
 
 			// 执行 JS 方法
-			CefRefPtr<CefV8Value> retval = callback->ExecuteFunction(NULL, arguments);
+			CefRefPtr<CefV8Value> retval = callback->ExecuteFunction(nullptr, arguments);
 			if (retval.get())
 			{
 				if (retval->IsBool())
@@ -160,6 +163,9 @@ void CefJSBridge::UnRegisterJSFuncWithFrame(CefRefPtr<CefFrame> frame)
 
 bool CefJSBridge::ExecuteJSFunc(const CefString& function_name, const CefString& json_params, CefRefPtr<CefFrame> frame, int cpp_callback_id)
 {
+	if (!frame.get())
+		return false;
+
 	auto it = render_registered_function_.find(std::make_pair(function_name, frame->GetIdentifier()));
 	if (it != render_registered_function_.cend())
 	{
@@ -179,24 +185,24 @@ bool CefJSBridge::ExecuteJSFunc(const CefString& function_name, const CefString&
 			CefRefPtr<CefV8Value> json_object = context->GetGlobal()->GetValue("JSON");
 			CefRefPtr<CefV8Value> json_parse = json_object->GetValue("parse");
 			CefRefPtr<CefV8Value> json_stringify = json_object->GetValue("stringify");
-			CefRefPtr<CefV8Value> json_object_args = json_parse->ExecuteFunction(NULL, json_parse_args);
+			CefRefPtr<CefV8Value> json_object_args = json_parse->ExecuteFunction(nullptr, json_parse_args);
 			arguments.push_back(json_object_args);
 
 			// 执行回调函数
-			CefRefPtr<CefV8Value> retval = function->ExecuteFunction(NULL, arguments);
+			CefRefPtr<CefV8Value> retval = function->ExecuteFunction(nullptr, arguments);
 			if (retval.get() && retval->IsObject())
 			{
 				// 回复调用 JS 后的返回值
 				CefV8ValueList json_stringify_args;
 				json_stringify_args.push_back(retval);
-				CefRefPtr<CefV8Value> json_string = json_stringify->ExecuteFunction(NULL, json_stringify_args);
+				CefRefPtr<CefV8Value> json_string = json_stringify->ExecuteFunction(nullptr, json_stringify_args);
 				CefString str = json_string->GetStringValue();
 
 				CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(kExecuteCppCallbackMessage);
 				CefRefPtr<CefListValue> args = message->GetArgumentList();
 				args->SetString(0, json_string->GetStringValue());
 				args->SetInt(1, cpp_callback_id);
-				context->GetBrowser()->SendProcessMessage(PID_BROWSER, message);
+				frame->SendProcessMessage(PID_BROWSER, message);
 			}
 
 			context->Exit();
@@ -229,7 +235,7 @@ bool CefJSBridge::CallJSFunction(const CefString& js_function_name, const CefStr
 		args->SetInt(2, cpp_callback_id_++);
 		args->SetInt(3, (int)(frame->GetIdentifier()));
 
-		frame->GetBrowser()->SendProcessMessage(PID_RENDERER, message);
+		frame->SendProcessMessage(PID_RENDERER, message);
 
 		return true;
 	}
@@ -284,6 +290,12 @@ void CefJSBridge::UnRegisterCppFunc(const CefString& function_name, CefRefPtr<Ce
 
 bool CefJSBridge::ExecuteCppFunc(const CefString& function_name, const CefString& params, int js_callback_id, CefRefPtr<CefBrowser> browser)
 {
+	if (!browser.get())
+		return false;
+
+	// CEF 109 起进程间消息由 CefFrame 发送，这里固定回复到主 frame
+	CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+
 	CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(kExecuteJsCallbackMessage);
 	CefRefPtr<CefListValue> args = message->GetArgumentList();
 
@@ -297,7 +309,8 @@ bool CefJSBridge::ExecuteCppFunc(const CefString& function_name, const CefString
 				args->SetInt(0, js_callback_id);
 				args->SetBool(1, has_error);
 				args->SetString(2, json_result);
-				browser->SendProcessMessage(PID_RENDERER, message);
+				if (frame.get())
+					frame->SendProcessMessage(PID_RENDERER, message);
 			});
 		});
 		return true;
@@ -313,7 +326,8 @@ bool CefJSBridge::ExecuteCppFunc(const CefString& function_name, const CefString
 				args->SetInt(0, js_callback_id);
 				args->SetBool(1, has_error);
 				args->SetString(2, json_result);
-				browser->SendProcessMessage(PID_RENDERER, message);
+				if (frame.get())
+					frame->SendProcessMessage(PID_RENDERER, message);
 			});
 		});
 		return true;
@@ -323,7 +337,8 @@ bool CefJSBridge::ExecuteCppFunc(const CefString& function_name, const CefString
 		args->SetInt(0, js_callback_id);
 		args->SetBool(1, true);
 		args->SetString(2, R"({"message":"Function does not exist."})");
-		browser->SendProcessMessage(PID_RENDERER, message);
+		if (frame.get())
+			frame->SendProcessMessage(PID_RENDERER, message);
 		return false;
 	}
 }

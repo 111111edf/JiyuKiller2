@@ -24,6 +24,10 @@ public:
 
 	virtual HDC GetDC() override;
 	virtual bool Resize(int width, int height, bool flipBItmap = true) override;
+	virtual void SetInteractiveResize(bool bInteractive) override;
+
+	/** MSAA sample count of the current targets (1 when MSAA is disabled). */
+	UINT TargetSampleCount() const;
 	virtual void Clear(const UiRect& rcDirty = UiRect()) override;
 	virtual bool SupportsPartialClear() const override;
 	virtual std::unique_ptr<IRenderContext> Clone() override;

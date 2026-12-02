@@ -146,11 +146,15 @@ std::wstring Control::GetBkColor() const
 
 void Control::SetBkColor(const std::wstring& strColor)
 {
-	ASSERT(strColor.empty() || this->GetWindowColor(strColor) != 0);
 	if( m_strBkColor == strColor ) return;
 
 	m_strBkColor = strColor;
 	Invalidate();
+}
+
+void Control::SetBkColor(DWORD dwArgb)
+{
+	SetBkColor(ColorUtil::ToColorString(dwArgb));
 }
 
 std::wstring Control::GetStateColor(ControlStateType stateType)
@@ -160,7 +164,6 @@ std::wstring Control::GetStateColor(ControlStateType stateType)
 
 void Control::SetStateColor(ControlStateType stateType, const std::wstring& strColor)
 {
-	ASSERT(this->GetWindowColor(strColor) != 0);
 	if( m_colorMap[stateType] == strColor ) return;
 
 	if (stateType == kControlStateHot) {
@@ -168,6 +171,11 @@ void Control::SetStateColor(ControlStateType stateType, const std::wstring& strC
 	}
 	m_colorMap[stateType] = strColor;
 	Invalidate();
+}
+
+void Control::SetStateColor(ControlStateType stateType, DWORD dwArgb)
+{
+	SetStateColor(stateType, ColorUtil::ToColorString(dwArgb));
 }
 
 std::wstring Control::GetBkImage() const
@@ -218,6 +226,10 @@ void Control::SetLoadingBkColor(const std::wstring& strColor) {
   }
   m_strLoadingBkColor = strColor;
   Invalidate();
+}
+
+void Control::SetLoadingBkColor(DWORD dwArgb) {
+  SetLoadingBkColor(ColorUtil::ToColorString(dwArgb));
 }
 
 std::wstring Control::GetStateImage(ControlStateType stateType)
@@ -309,6 +321,11 @@ void Control::SetBorderColor(const std::wstring& strBorderColor)
 
     m_strBorderColor = strBorderColor;
     Invalidate();
+}
+
+void Control::SetBorderColor(DWORD dwArgb)
+{
+	SetBorderColor(ColorUtil::ToColorString(dwArgb));
 }
 
 void Control::SetBorderSize(UiRect rc)
@@ -1886,14 +1903,21 @@ void Control::DetachEvent(EventType type)
 
 DWORD Control::GetWindowColor(const std::wstring& strName)
 {
+	if (strName.empty()) {
+		return 0;
+	}
+
+	// 优先使用窗口内定义的同名颜色，其次使用全局颜色；
+	// 两者都不是名称时按颜色字面量解析（见 ColorUtil）。
 	DWORD color = 0;
-	if (m_pWindow)
+	if (m_pWindow) {
 		color = m_pWindow->GetTextColor(strName);
+	}
 
-	if (color == 0)
+	if (color == 0) {
 		color = GlobalManager::GetTextColor(strName);
+	}
 
-	//ASSERT(color != 0);
 	return color;
 }
 

@@ -39,6 +39,7 @@ enum FeaturesSettings {
 #define _StopControlerService		L"FEATURE_STOPCONTROLERSERVICE"
 
 #define _SetPort					L"FEATURE_SETPORT"
+#define _SetChannel					L"FEATURE_SETCHANNEL"
 #define _WorkSpace					L"FEATURE_WORKSPACE"
 //#define 
 //#define 

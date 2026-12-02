@@ -6,30 +6,30 @@
 // is functionally a wrapper around the LockImpl class, so the only
 // real intelligence in the class is in the debugging logic.
 
-#if !defined(NDEBUG)
-
 #include "include/base/cef_lock.h"
 #include "include/base/cef_logging.h"
 
+#if DCHECK_IS_ON()
+
 namespace base {
+namespace cef_internal {
 
-CefLock::CefLock() : lock_() {
-}
+Lock::Lock() : lock_() {}
 
-CefLock::~CefLock() {
+Lock::~Lock() {
   DCHECK(owning_thread_ref_.is_null());
 }
 
-void CefLock::AssertAcquired() const {
+void Lock::AssertAcquired() const {
   DCHECK(owning_thread_ref_ == PlatformThread::CurrentRef());
 }
 
-void CefLock::CheckHeldAndUnmark() {
+void Lock::CheckHeldAndUnmark() {
   DCHECK(owning_thread_ref_ == PlatformThread::CurrentRef());
   owning_thread_ref_ = PlatformThreadRef();
 }
 
-void CefLock::CheckUnheldAndMark() {
+void Lock::CheckUnheldAndMark() {
   // Hitting this DCHECK means that your code is trying to re-enter a lock that
   // is already held. The Chromium Lock implementation is not reentrant.
   // See "Why can the holder of a Lock not reacquire it?" at
@@ -39,6 +39,7 @@ void CefLock::CheckUnheldAndMark() {
   owning_thread_ref_ = PlatformThread::CurrentRef();
 }
 
+}  // namespace cef_internal
 }  // namespace base
 
-#endif  // NDEBUG
+#endif  // DCHECK_IS_ON()

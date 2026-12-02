@@ -162,7 +162,8 @@ public:
 
 	/**
 	 * @brief 设置文本颜色
-	 * @param[in] dwTextColor 要设置的文本颜色，该颜色必须在 global.xml 中存在
+	 * @param[in] dwTextColor 要设置的文本颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                        也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	virtual void SetTextColor(const std::wstring& dwTextColor);
@@ -729,7 +730,8 @@ public:
 
 	/**
 	 * @brief 设置光标颜色
-	 * @param[in] dwColor 要设置的颜色值，该值必须在 global.xml 中存在
+	 * @param[in] dwColor 要设置的颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                    也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void SetCaretColor(const std::wstring& dwColor);
@@ -751,6 +753,8 @@ public:
 	 * @param[in] x X 轴坐标
 	 * @param[in] y Y 轴坐标
 	 * @return 成功返回 true，失败返回 false
+	 * @note 对应 XML 属性 caretpos，格式为 "x,y"（像素），如 caretpos="2,2"；
+	 *       该坐标仅在文本宿主回写真实光标前生效，用于避免初始光标压在控件边缘
 	 */
 	BOOL SetCaretPos(INT x, INT y);
 
@@ -865,7 +869,8 @@ public:
 	/**
 	 * @brief 添加带颜色的文本
 	 * @param[in] str 文本内容
-	 * @param[in] color 颜色值，该值必须在 global.xml 中存在
+	 * @param[in] color 颜色，可以是颜色名称（global.xml 或窗口内定义），
+	 *                  也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	void AddColorText(const std::wstring &str, const std::wstring &color);

@@ -9,28 +9,25 @@
 #include <map>
 
 #include "include/base/cef_logging.h"
-#include "include/base/cef_macros.h"
 
 // Default traits for CefBrowserInfoMap. Override to provide different object
 // destruction behavior.
-template<typename ObjectType>
+template <typename ObjectType>
 struct DefaultCefBrowserInfoMapTraits {
-  static void Destruct(ObjectType info) {
-    delete info;
-  }
+  static void Destruct(ObjectType info) { delete info; }
 };
 
 // Maps an arbitrary IdType to an arbitrary ObjectType on a per-browser basis.
 template <typename IdType,
           typename ObjectType,
-          typename Traits = DefaultCefBrowserInfoMapTraits<ObjectType> >
+          typename Traits = DefaultCefBrowserInfoMapTraits<ObjectType>>
 class CefBrowserInfoMap {
  public:
   // Implement this interface to visit and optionally delete objects in the map.
   class Visitor {
    public:
-    typedef IdType InfoIdType;
-    typedef ObjectType InfoObjectType;
+    using InfoIdType = IdType;
+    using InfoObjectType = ObjectType;
 
     // Called once for each info object. Set |remove| to true to remove the
     // object from the map. It is safe to destruct removed objects in this
@@ -38,21 +35,22 @@ class CefBrowserInfoMap {
     virtual bool OnNextInfo(int browser_id,
                             InfoIdType info_id,
                             InfoObjectType info,
-                            bool* remove) =0;
+                            bool* remove) = 0;
 
    protected:
     virtual ~Visitor() {}
   };
 
-  CefBrowserInfoMap() {}
+  CefBrowserInfoMap() = default;
 
-  ~CefBrowserInfoMap() {
-    clear();
-  }
+  CefBrowserInfoMap(const CefBrowserInfoMap&) = delete;
+  CefBrowserInfoMap& operator=(const CefBrowserInfoMap&) = delete;
+
+  ~CefBrowserInfoMap() { clear(); }
 
   // Add an object associated with the specified ID values.
   void Add(int browser_id, IdType info_id, ObjectType info) {
-    InfoMap* info_map = NULL;
+    InfoMap* info_map = nullptr;
     typename BrowserInfoMap::const_iterator it_browser =
         browser_info_map_.find(browser_id);
     if (it_browser == browser_info_map_.end()) {
@@ -252,14 +250,11 @@ class CefBrowserInfoMap {
 
  private:
   // Map IdType to ObjectType instance.
-  typedef std::map<IdType, ObjectType> InfoMap;
+  using InfoMap = std::map<IdType, ObjectType>;
   // Map browser ID to InfoMap instance.
-  typedef std::map<int, InfoMap*> BrowserInfoMap;
+  using BrowserInfoMap = std::map<int, InfoMap*>;
 
   BrowserInfoMap browser_info_map_;
-
-  DISALLOW_COPY_AND_ASSIGN(CefBrowserInfoMap);
 };
-
 
 #endif  // CEF_LIBCEF_DLL_WRAPPER_CEF_BROWSER_INFO_MAP_H_

@@ -28,6 +28,9 @@
     <ClInclude Include="src\Common\UiHelper.h">
       <Filter>src\Common</Filter>
     </ClInclude>
+    <ClInclude Include="src\Controls\CustomItemFactory.h">
+      <Filter>src\Controls</Filter>
+    </ClInclude>
     <ClInclude Include="src\Controls\CustomItems.h">
       <Filter>src\Controls</Filter>
     </ClInclude>
@@ -301,7 +304,7 @@
     <ClCompile Include="src\Controls\CustomVideoPlayer.cpp">
       <Filter>src\Controls</Filter>
     </ClCompile>
-    <ClCompile Include="src\Controls\Tool.cpp">
+    <ClCompile Include="src\Controls\CustomItemFactory.cpp">
       <Filter>src\Controls</Filter>
     </ClCompile>
     <ClCompile Include="src\Entry.cpp">
@@ -450,6 +453,7 @@
     <ResourceCompile Include="resources\Main.rc">
       <Filter>resources</Filter>
     </ResourceCompile>
+    <ClInclude Include="src\build.h" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="src">
