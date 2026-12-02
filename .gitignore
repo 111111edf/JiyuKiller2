@@ -465,3 +465,5 @@ Main/resources/Style.zip
 *.cmd text eol=crlf
 /hgit push
 /UpdateTheme.cmd
+/Drv/Drv.vcxproj
+/Drv/Drv.vcxproj.filters
