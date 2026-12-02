@@ -452,3 +452,14 @@ UILib/third_party/cef_wrapper/Lib/
 
 Main/resources/Style.zip
 
+机房工具箱2.0.sln
+
+# 自动处理文本文件，仓库内统一存为 LF
+* text=auto
+
+# 强制 shell 脚本在检出时保持 LF（防止在 Linux 上运行报错）
+*.sh text eol=lf
+
+# 强制 Windows 脚本保持 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
