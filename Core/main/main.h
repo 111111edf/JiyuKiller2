@@ -330,7 +330,7 @@ struct COMDPackUrlPayload {
 struct COMDPackProgramPayload {
 	COMDPackPayloadPrefix Base;   // +0x000
 	DWORD cmdId;                  // +0x00C = OpenProgram
-	DWORD fallback;               // +0x010 1 = 启动失败时在系统目录按同名程序重试一次
+	BOOL  fallback;               // +0x010 1 = 启动失败时在系统目录按同名程序重试一次
 	WCHAR path_utf16[256];        // +0x014 学生机上的绝对路径（512 字节）
 	WCHAR args_utf16[160];        // +0x214 命令行参数（320 字节）
 	DWORD show;                   // +0x354 0 正常 / 1 最小化 / 2 最大化
@@ -436,7 +436,7 @@ extern bool SendCOMDChat(UINT32 ipaddr, std::wstring Content);
 extern bool SendCOMDOpenUrl(UINT32 ipaddr, std::wstring Url);
 // 远程命令
 extern bool SendCOMDOpenProgram(UINT32 ipaddr, std::wstring Path, std::wstring Args,
-	DWORD Show = 0, DWORD Fallback = 1);
+	DWORD Show = 0, BOOL Fallback = 1);
 // 远程黑屏
 extern bool SendCOMDLockInput(UINT32 ipaddr, bool LockInput, bool TimerFlag, DWORD Timeout);
 // 远程消息

@@ -112,11 +112,12 @@
 					<CustomEdit name="EditChannel" dataid="FEATURE_SETCHANNEL"
 								titletextid="FEATURE_SETCHANNEL" contenttextid="FEATURE_SETCHANNEL_CONTENT"
 								edittext="1" editwidth="64" inputtype="number"/>
-					<HBox name="WorkSpace" margin="0,8,0,0" minheight="480">
+					<HBox name="WorkSpace" margin="0,8,0,0" minheight="240">
 						<VBox name="LeftView">
 							<HBox name="LeftTab" height="26">
-								<Option class="TabBtn" width="96" height="26" name="remote_power_tab" text="电源操作" align="center" selected="true"/>
-								<Option class="TabBtn" width="96" height="26" name="remote_message_tab" text="消息与命令" align="center"/>
+								<Option class="TabBtn" width="48" height="26" name="remote_power_tab" text="基本" align="center" selected="true"/>
+								<Option class="TabBtn" width="48" height="26" name="remote_message_tab" text="消息" align="center"/>
+								<Option class="TabBtn" width="48" height="26" name="remote_command_tab" text="命令" align="center"/>
 							</HBox>
 							<VBox name="remote_power_page">
 								<CheckBox class="CheckBox EditText" name="remote_power_friendly" width="stretch" height="26" text="友好模式"/>
@@ -139,14 +140,22 @@
 								<Button class="Button ButtonText" name="REMOTE_LOCKINPUT" width="56" height="26" text="黑屏"/>
 							</VBox>
 							<VBox name="remote_message_page" visible="false">
-								<RichEdit class="Edit EditText" name="remote_msg_edit" width="stretch" height="240"
+								<RichEdit class="Edit EditText" name="remote_msg_edit" width="stretch" minheight="80"
 										  multiline="true" hscrollbar="true" autohscroll="true" vscrollbar="true" autovscroll="true"/>
 								<HBox name="remote_message_btngroup" height="26" width="stretch" margin="8,8,0,0">
 									<Control />
 									<Button class="Button ButtonText" name="REMOTE_SENDMSG" width="80" height="26" text="发送"/>
 								</HBox>
 							</VBox>
+							<VBox name="remote_command_page" visible="false">
+								<RichEdit class="Edit EditText" name="remote_cmd_edit" width="stretch" minheight="80"
+										  multiline="true" hscrollbar="true" autohscroll="true" vscrollbar="true" autovscroll="true"/>
+								<HBox name="remote_command_btngroup" height="26" width="stretch" margin="8,8,0,0">
+									<Control />
+									<Button class="Button ButtonText" name="REMOTE_SENDCMD" width="80" height="26" text="执行"/>
+								</HBox>
 							</VBox>
+						</VBox>
 						<VBox name="HackerRightView" width="160" margin="8,0,0,0">
 							<HBox name="DeviceToolbar" height="26">
 								<RichEdit class="Edit EditText" name="DEVICELIST_SEARCHEDIT" width="134"

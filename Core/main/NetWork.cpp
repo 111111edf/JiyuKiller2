@@ -191,7 +191,7 @@ bool SendCOMDOpenUrl(UINT32 ipaddr, std::wstring Url) {
 	return SendCOMDEnvelope(ipaddr, &payload, sizeof(payload));
 }
 bool SendCOMDOpenProgram(UINT32 ipaddr, std::wstring Path, std::wstring Args,
-	DWORD Show, DWORD Fallback) {
+	DWORD Show, BOOL Fallback) {
 	using namespace Mythware;
 	COMDPackProgramPayload payload = {};
 	if (Path.size() >= sizeof(payload.path_utf16) / sizeof(WCHAR)) return false;

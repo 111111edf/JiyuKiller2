@@ -143,9 +143,13 @@ public:
 	bool				IsUseFriendlymode		= false;   // 高级功能 - 远程电源操作 - 启用友好模式
 	DWORD				rpftime					= 0;       // 高级功能 - 远程电源操作 - 倒计时数据
 
-	VBox*				rmpage					= nullptr; // 高级功能 - 远程消息与命令页面
-	CheckBox*			rmpagetab				= nullptr; // 高级功能 - 远程消息与命令页面选项卡
-	RichEdit*			rmmsgedit				= nullptr; // 高级功能 - 远程消息与命令 - 消息
+	VBox*				rmpage					= nullptr; // 高级功能 - 远程消息页面
+	CheckBox*			rmpagetab				= nullptr; // 高级功能 - 远程消息页面选项卡
+	RichEdit*			rmmsgedit				= nullptr; // 高级功能 - 远程消息 - 消息
+
+	VBox*				rcpage					= nullptr; // 高级功能 - 远程命令页面
+	CheckBox*			rcpagetab				= nullptr; // 高级功能 - 远程命令页面选项卡
+	RichEdit*			rccmdedit				= nullptr; // 高级功能 - 远程命令 - 命令
 
 	std::wstring		SearchDevice;					   // 高级功能 - 设备列表 - 搜索关键词
 	std::mutex			SearchDevice_mtx;

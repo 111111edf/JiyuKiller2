@@ -338,6 +338,10 @@ bool MainWindow::InitElements() {
 	rmpage = Find<VBox>(L"remote_message_page");
 	rmmsgedit = Find<RichEdit>(L"remote_msg_edit");
 
+	rcpagetab = Find<CheckBox>(L"remote_command_tab");
+	rcpage = Find<VBox>(L"remote_command_page");
+	rccmdedit = Find<RichEdit>(L"remote_cmd_edit");
+
 	if (!BasicPage_SelProc		||
 		!pHidehKey				||
 		!pShowhKey				||
@@ -352,7 +356,10 @@ bool MainWindow::InitElements() {
 		!rppage					||
 		!rmpagetab				||
 		!rmpage					||
-		!rmmsgedit				//||
+		!rmmsgedit				||
+		!rcpagetab				||
+		!rcpage					||
+		!rccmdedit				//||
 		)
 		return false;
 	/* 热键项绑定的目标热键对象 */
@@ -392,8 +399,12 @@ bool MainWindow::InitElements() {
 		rmpagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
 		rmpagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
 	}
+	if (rcpagetab) {
+		rcpagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+		rcpagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+	}
 
-	for (const wchar_t* Name : { L"REMOTE_SHUTDOWN", L"REMOTE_REBOOT", L"REMOTE_CLOSEPROGRAM", L"REMOTE_LOCKINPUT", L"REMOTE_SENDMSG" }) {
+	for (const wchar_t* Name : { L"REMOTE_SHUTDOWN", L"REMOTE_REBOOT", L"REMOTE_CLOSEPROGRAM", L"REMOTE_LOCKINPUT", L"REMOTE_SENDMSG", L"REMOTE_SENDCMD" }) {
 		if (auto* Button_ = Find<Button>(Name))
 			Button_->AttachClick(EVENT(HandleAdvanceItemClick_RemotePack, EventArgs*));
 	}
@@ -723,9 +734,11 @@ bool MainWindow::HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args) {
 	std::wstring Tag = args->pSender->GetName();
 	if (args->pSender != rppagetab) rppagetab->Selected(Tag == L"remote_power_tab");
 	if (args->pSender != rmpagetab) rmpagetab->Selected(Tag == L"remote_message_tab");
+	if (args->pSender != rcpagetab) rcpagetab->Selected(Tag == L"remote_command_tab");
 	rppage->SetVisible(Tag == L"remote_power_tab");
 	rmpage->SetVisible(Tag == L"remote_message_tab");
-	return false; 
+	rcpage->SetVisible(Tag == L"remote_command_tab");
+	return true; 
 }
 bool MainWindow::HandleAdvanceItemClick_RemotePower(EventArgs* args) {
 	if (!args || !args->pSender) return false;
@@ -768,6 +781,7 @@ bool MainWindow::HandleAdvanceItemClick_RemotePower(EventArgs* args) {
 bool MainWindow::HandleAdvanceItemClick_RemoteMsg(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
+	// 预留
 	return false;
 }
 bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
@@ -783,18 +797,21 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 			{
 				std::lock_guard<std::mutex> filterLock(DeviceInfodata_mtx);
 				DWORD ip = DeviceInfodata[i].ipaddr;
-				if (Tag == L"REMOTE_SHUTDOWN")
+				if (Tag == L"REMOTE_SHUTDOWN") {
 					IsUseFriendlymode
-					? Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown, rpfgroup_tip_edit->GetText(), rpftime)
-					: Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown);
-				else if (Tag == L"REMOTE_REBOOT")
+						? Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown, rpfgroup_tip_edit->GetText(), rpftime)
+						: Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown);
+				}
+				else if (Tag == L"REMOTE_REBOOT") {
 					IsUseFriendlymode
-					? Main::SendRemoteShutdown(ip, Main::Mythware::Reboot, rpfgroup_tip_edit->GetText(), rpftime)
-					: Main::SendRemoteShutdown(ip, Main::Mythware::Reboot);
-				else if (Tag == L"REMOTE_CLOSEPROGRAM")
+						? Main::SendRemoteShutdown(ip, Main::Mythware::Reboot, rpfgroup_tip_edit->GetText(), rpftime)
+						: Main::SendRemoteShutdown(ip, Main::Mythware::Reboot);
+				}
+				else if (Tag == L"REMOTE_CLOSEPROGRAM") {
 					IsUseFriendlymode
-					? Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow, rpfgroup_tip_edit->GetText(), rpftime)
-					: Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow);
+						? Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow, rpfgroup_tip_edit->GetText(), rpftime)
+						: Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow);
+				}
 				else if (Tag == L"REMOTE_LOCKINPUT") {
 					DeviceInfodata[i].IsLockedInput = !DeviceInfodata[i].IsLockedInput;
 					if (DeviceInfodata[i].IsLockedInput) {
@@ -814,6 +831,12 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 				}
 				else if (Tag == L"REMOTE_SENDMSG") {
 					Main::SendCOMDChat(ip, rmmsgedit->GetText());
+				}
+				else if (Tag == L"REMOTE_SENDCMD") {
+					std::wstring program;
+					std::wstring args;
+					SplitCmdLine(rccmdedit->GetText(), &program, &args);
+					Main::SendCOMDOpenProgram(ip, program, args, 1, FALSE);
 				}
 			}
 		}
