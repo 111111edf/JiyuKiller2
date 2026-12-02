@@ -115,9 +115,10 @@
 					<HBox name="WorkSpace" margin="0,8,0,0" minheight="480">
 						<VBox name="LeftView">
 							<HBox name="LeftTab" height="26">
-								<Option class="Button ButtonText" width="48" height="26" text="电源"/>
+								<Option class="TabBtn" width="96" height="26" name="remote_power_tab" text="电源操作" align="center" selected="true"/>
+								<Option class="TabBtn" width="96" height="26" name="remote_message_tab" text="消息与命令" align="center"/>
 							</HBox>
-							<VBox>
+							<VBox name="remote_power_page">
 								<CheckBox class="CheckBox EditText" name="remote_power_friendly" width="stretch" height="26" text="友好模式"/>
 								<HBox name="remote_power_friendly_group_time" height="26" width="stretch" margin="8,0,0,0" visible="false">
 									<Label class="Content" width="stretch" height="26" text="倒计时" valign="center"/>
@@ -137,7 +138,15 @@
 								</HBox>
 								<Button class="Button ButtonText" name="REMOTE_LOCKINPUT" width="56" height="26" text="黑屏"/>
 							</VBox>
-						</VBox>
+							<VBox name="remote_message_page" visible="false">
+								<RichEdit class="Edit EditText" name="remote_msg_edit" width="stretch" height="240"
+										  autohscroll="true" multiline="true"/>
+								<HBox name="remote_message_btngroup" height="26" width="stretch" margin="8,8,0,0">
+									<Control />
+									<Button class="Button ButtonText" name="REMOTE_SENDMSG" width="80" height="26" text="发送"/>
+								</HBox>
+							</VBox>
+							</VBox>
 						<VBox name="HackerRightView" width="160" margin="8,0,0,0">
 							<HBox name="DeviceToolbar" height="26">
 								<RichEdit class="Edit EditText" name="DEVICELIST_SEARCHEDIT" width="134"

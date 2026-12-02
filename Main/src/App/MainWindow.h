@@ -73,7 +73,11 @@ public:
 	bool HandleBasicItemClick_SelProc(CtrlEventArgs& args);
 	bool HandleBasicItemClick_SelProc(EventArgs* args);
 	bool HandleAdvanceItemClick(CtrlEventArgs& args);
-	bool HandleAdvanceItemClick(EventArgs* args);
+	bool HandleAdvanceItemClick_RightView(EventArgs* args);
+	bool HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args);
+	bool HandleAdvanceItemClick_RemotePower(EventArgs* args);
+	bool HandleAdvanceItemClick_RemoteMsg(EventArgs* args);
+	bool HandleAdvanceItemClick_RemotePack(EventArgs* args);
 
 	void InitDefaultSettings();
 
@@ -128,6 +132,9 @@ public:
 	ListBox*			DeviceList				= nullptr; // 高级功能 - 设备列表
 	Button*				DeviceList_Refushbtn	= nullptr; // 高级功能 - 设备列表刷新按钮
 	RichEdit*			DeviceList_searchbox	= nullptr; // 高级功能 - 设备列表搜索框
+
+	VBox*				rppage					= nullptr; // 高级功能 - 远程电源操作页面
+	CheckBox*			rppagetab				= nullptr; // 高级功能 - 远程电源操作页面选项卡
 	HBox*				rpfgroup_tip			= nullptr; // 高级功能 - 远程电源操作 - 提示分组
 	RichEdit*			rpfgroup_tip_edit		= nullptr; // 高级功能 - 远程电源操作 - 提示
 	HBox*				rpfgroup_time			= nullptr; // 高级功能 - 远程电源操作 - 倒计时分组
@@ -135,6 +142,11 @@ public:
 	CheckBox*			rpfgroup_check			= nullptr; // 高级功能 - 远程电源操作 - 友好模式复选框
 	bool				IsUseFriendlymode		= false;   // 高级功能 - 远程电源操作 - 启用友好模式
 	DWORD				rpftime					= 0;       // 高级功能 - 远程电源操作 - 倒计时数据
+
+	VBox*				rmpage					= nullptr; // 高级功能 - 远程消息与命令页面
+	CheckBox*			rmpagetab				= nullptr; // 高级功能 - 远程消息与命令页面选项卡
+	RichEdit*			rmmsgedit				= nullptr; // 高级功能 - 远程消息与命令 - 消息
+
 	std::wstring		SearchDevice;					   // 高级功能 - 设备列表 - 搜索关键词
 	std::mutex			SearchDevice_mtx;
 

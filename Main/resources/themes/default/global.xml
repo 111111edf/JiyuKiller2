@@ -127,6 +127,7 @@
 							selectedpushedimage=&quot;file='../public/button/ButtonDefault' source='64,0,96,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
 							selecteddisabledimage=&quot;file='../public/button/ButtonDefault' source='96,0,128,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
 							selectedforenormalimage=&quot;file='../public/icon/Apply' dest='4,4,24,24'&quot;
+							forepushedimage=&quot;file='../public/checkbox/mask' source='0,0,32,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
 							textpadding=&quot;26,0,0,0&quot;"/>
 	<Class name="Button" value="normalimage=&quot;file='../public/button/ButtonDefault' source='0,0,32,32' corner='6,6,6,6'&quot; 
 								hotimage=&quot;file='../public/button/ButtonDefault' source='32,0,64,32' corner='6,6,6,6'&quot;
@@ -158,7 +159,6 @@
 							  hotimage=&quot;file='../public/edit/Edit' source='32,0,64,32' corner='6,6,6,6'&quot;
 							  focusedimage=&quot;file='../public/edit/Edit' source='64,0,96,32' corner='6,6,6,6'&quot;
 							  disabledimage=&quot;file='../public/edit/Edit' source='96,0,128,32' corner='6,6,6,6'&quot;"/>
-
 	<Class name="List_View" value="vscrollbar=&quot;true&quot;
 								autovscroll=&quot;true&quot;
 								header=&quot;hidden&quot;
@@ -171,24 +171,12 @@
 								itemselectedbkcolor=&quot;#00000000&quot;
 								itemhotbkcolor=&quot;#00000000&quot;
 								itemtextpadding=&quot;4,0,4,0&quot;"/>
-
-	<Class name="ComboBox" value="textpadding=&quot;4,6,4,6&quot; 
-							normalimage=&quot;file='btn' source='0,0,32,32' corner='6,6,6,6'&quot; 
-							hotimage=&quot;file='btn' source='32,0,64,32' corner='6,6,6,6'&quot;
-							pushedimage=&quot;file='btn' source='64,0,96,32' corner='6,6,6,6'&quot;
-							itemhotimage=&quot;file='List_View' source='0,0,32,32' corner='6,6,6,6'&quot;
-							itemselectedimage=&quot;file='List_View' source='32,0,64,32' corner='6,6,6,6'&quot;
-							itemtextpadding=&quot;4,-2,4,-2&quot; 
-							itemfont=&quot;1&quot;
-							itemhotbkcolor=&quot;#00000000&quot;
-							itemselectedbkcolor=&quot;#00000000&quot;
-							textcolor=&quot;#FFFFFFFF&quot;"/>
-	<Class name="TabBtn" value="hotimage=&quot;file='Group_Default' source='0,0,32,32' corner='4,4,4,4'&quot; 
-							pushedimage=&quot;file='Group_Default' source='32,0,64,32' corner='4,4,4,4'&quot;
-							selectedimage=&quot;file='btn' source='0,0,32,32' corner='4,4,4,4'&quot; 
-							selectedhotimage=&quot;file='btn' source='32,0,64,32' corner='4,4,4,4'&quot; 
-							selectedpushedimage=&quot;file='btn' source='64,0,96,32' corner='4,4,4,4'&quot; 
-							textcolor=&quot;#FF000000&quot;
-							selectedtextcolor=&quot;#FFFFFFFF&quot;"/>
+	<Class name="TabBtn" value="hotimage=&quot;file='../public/edit/Edit' source='32,0,64,32' corner='6,6,6,6'&quot; 
+							pushedimage=&quot;file='../public/list/item' source='32,0,64,32' corner='6,6,6,6'&quot;
+							selectednormalimage=&quot;file='../public/button/ButtonDefault' source='0,0,32,32' corner='6,6,6,6'&quot; 
+							selectedhotimage=&quot;file='../public/button/ButtonDefault' source='32,0,64,32' corner='6,6,6,6'&quot; 
+							selectedpushedimage=&quot;file='../public/button/ButtonDefault' source='64,0,96,32' corner='6,6,6,6'&quot; 
+							selectedtextcolor=&quot;#FFFFFFFF&quot;
+							normaltextcolor=&quot;#FF000000&quot;"/>
 
 </Global>

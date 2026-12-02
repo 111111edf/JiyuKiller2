@@ -93,12 +93,12 @@ void OptionTemplate<InheritType>::Selected(bool bSelected, bool bTriggerEvent)
                 }
             }
 
-            if (bTriggerEvent) {
+            if (bTriggerEvent)
                 this->m_pWindow->SendNotify(this, kEventSelect);
-            }
         }
         else {
-            this->m_pWindow->SendNotify(this, kEventUnSelect);
+            if (bTriggerEvent)
+                this->m_pWindow->SendNotify(this, kEventUnSelect);
         }
     }
 

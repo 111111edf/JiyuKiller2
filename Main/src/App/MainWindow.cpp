@@ -325,14 +325,35 @@ bool MainWindow::InitElements() {
 	DeviceList_Refushbtn = Find<Button>(L"DEVICELIST_REFUSHBTN");
 	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
 	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
+
+	rppagetab = Find<CheckBox>(L"remote_power_tab");
+	rppage = Find<VBox>(L"remote_power_page");
 	rpfgroup_time = Find<HBox>(L"remote_power_friendly_group_time");
 	rpfgroup_time_edit = Find<RichEdit>(L"EDIT_REMOTE_POWERTIME");
 	rpfgroup_tip = Find<HBox>(L"remote_power_friendly_group_tip");
 	rpfgroup_tip_edit = Find<RichEdit>(L"EDIT_REMOTE_POWERTIP");
 	rpfgroup_check = Find<CheckBox>(L"remote_power_friendly");
-	if (!BasicPage_SelProc || !pHidehKey || !pShowhKey || !videoplayer ||
-		!ModifyVideo_Priview || !rpfgroup_time || !rpfgroup_tip || !rpfgroup_check ||
-		!rpfgroup_time_edit || !rpfgroup_tip_edit)
+
+	rmpagetab = Find<CheckBox>(L"remote_message_tab");
+	rmpage = Find<VBox>(L"remote_message_page");
+	rmmsgedit = Find<RichEdit>(L"remote_msg_edit");
+
+	if (!BasicPage_SelProc		||
+		!pHidehKey				||
+		!pShowhKey				||
+		!videoplayer			||
+		!ModifyVideo_Priview	||
+		!rpfgroup_time			||
+		!rpfgroup_tip			||
+		!rpfgroup_check			||
+		!rpfgroup_time_edit		||
+		!rpfgroup_tip_edit		||
+		!rppagetab				||
+		!rppage					||
+		!rmpagetab				||
+		!rmpage					||
+		!rmmsgedit				//||
+		)
 		return false;
 	/* 热键项绑定的目标热键对象 */
 	pHidehKey->SetDesthKey(&Main::HidehKey);
@@ -353,19 +374,28 @@ bool MainWindow::InitElements() {
 	if (SearchBoxProcess)
 		SearchBoxProcess->AttachTextChange(EVENT(HandleBasicItemClick_SelProc, EventArgs*));
 	if (DeviceList_Refushbtn)
-		DeviceList_Refushbtn->AttachClick(EVENT(HandleAdvanceItemClick, EventArgs*));
+		DeviceList_Refushbtn->AttachClick(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
 	if (DeviceList_searchbox)
-		DeviceList_searchbox->AttachTextChange(EVENT(HandleAdvanceItemClick, EventArgs*));
+		DeviceList_searchbox->AttachTextChange(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
 	if (rpfgroup_time_edit)
-		rpfgroup_time_edit->AttachKillFocus(EVENT(HandleAdvanceItemClick, EventArgs*));
+		rpfgroup_time_edit->AttachKillFocus(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
 	if (rpfgroup_check) {
-		rpfgroup_check->AttachSelect(EVENT(HandleAdvanceItemClick, EventArgs*));
-		rpfgroup_check->AttachUnSelect(EVENT(HandleAdvanceItemClick, EventArgs*));
+		rpfgroup_check->AttachSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
+		rpfgroup_check->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
 	}
 
-	for (const wchar_t* Name : { L"REMOTE_SHUTDOWN", L"REMOTE_REBOOT", L"REMOTE_CLOSEPROGRAM", L"REMOTE_LOCKINPUT" }) {
+	if (rppagetab) {
+		rppagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+		rppagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+	}
+	if (rmpagetab) {
+		rmpagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+		rmpagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+	}
+
+	for (const wchar_t* Name : { L"REMOTE_SHUTDOWN", L"REMOTE_REBOOT", L"REMOTE_CLOSEPROGRAM", L"REMOTE_LOCKINPUT", L"REMOTE_SENDMSG" }) {
 		if (auto* Button_ = Find<Button>(Name))
-			Button_->AttachClick(EVENT(HandleAdvanceItemClick, EventArgs*));
+			Button_->AttachClick(EVENT(HandleAdvanceItemClick_RemotePack, EventArgs*));
 	}
 	
 	/* 先隐藏所有页面，避免多个页面同时显示；再显示默认页面 */
@@ -668,7 +698,7 @@ bool MainWindow::HandleAdvanceItemClick(CtrlEventArgs& args) {
 	}
 	return false;
 }
-bool MainWindow::HandleAdvanceItemClick(EventArgs* args) {
+bool MainWindow::HandleAdvanceItemClick_RightView(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
 	if (Tag == L"DEVICELIST_REFUSHBTN") {
@@ -686,12 +716,64 @@ bool MainWindow::HandleAdvanceItemClick(EventArgs* args) {
 		FilterDevices();
 		return true;
 	}
-	else if (Tag == L"remote_power_friendly") {
+	return false;
+}
+bool MainWindow::HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	if (args->pSender != rppagetab) rppagetab->Selected(Tag == L"remote_power_tab");
+	if (args->pSender != rmpagetab) rmpagetab->Selected(Tag == L"remote_message_tab");
+	rppage->SetVisible(Tag == L"remote_power_tab");
+	rmpage->SetVisible(Tag == L"remote_message_tab");
+	return false; 
+}
+bool MainWindow::HandleAdvanceItemClick_RemotePower(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	if (Tag == L"remote_power_friendly") {
 		IsUseFriendlymode = rpfgroup_check->IsSelected();
 		rpfgroup_time->SetVisible(IsUseFriendlymode);
 		rpfgroup_tip->SetVisible(IsUseFriendlymode);
 	}
-	else if (Tag.compare(0, 7, L"REMOTE_") == 0) {
+	else if (Tag == L"EDIT_REMOTE_POWERTIME") {
+		if (args->Type != kEventKillFocus) return false;
+		std::wstring szVal = rpfgroup_time_edit->GetText();
+		RemoveZero(szVal);
+		if (szVal.empty()) szVal = L"0";
+		DWORD num = 0;
+		try {
+			num = std::stoul(szVal);
+			if (num > UINT_MAX)
+				throw std::out_of_range("port out of range");
+		}
+		catch (const std::invalid_argument&) {
+			goto __InvalidVal;
+		}
+		catch (const std::out_of_range&) {
+			goto __OutOfRange;
+		}
+		rpftime = num;
+		return true;
+	__InvalidVal:
+		rpfgroup_time_edit->SetText(L"0");
+		MessageBoxW(Main::hWnd, L"您只能在此项输入数字。", L"参数错误", MB_OK | MB_ICONERROR);
+		return false;
+	__OutOfRange:
+		rpfgroup_time_edit->SetText(L"0");
+		MessageBoxW(Main::hWnd, L"此项只能取0~2,147,483,647之间的任意一个值。", L"参数错误", MB_OK | MB_ICONERROR);
+		return false;
+	}
+	return false;
+}
+bool MainWindow::HandleAdvanceItemClick_RemoteMsg(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	return false;
+}
+bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	if (Tag.compare(0, 7, L"REMOTE_") == 0) {
 		if (!DeviceList || DeviceList->GetCount() != DeviceInfodata.size())
 			return false;
 		for (int i = 0; i < DeviceList->GetCount(); ++i) {
@@ -730,36 +812,11 @@ bool MainWindow::HandleAdvanceItemClick(EventArgs* args) {
 					if (Button* btn = dynamic_cast<Button*>(args->pSender))
 						btn->SetText(DeviceInfodata[i].IsLockedInput ? L"解除" : L"黑屏");
 				}
+				else if (Tag == L"REMOTE_SENDMSG") {
+					Main::SendCOMDChat(ip, rmmsgedit->GetText());
+				}
 			}
 		}
-	}
-	else if (Tag == L"EDIT_REMOTE_POWERTIME") {
-		if (args->Type != kEventKillFocus) return false;
-		std::wstring szVal = rpfgroup_time_edit->GetText();
-		RemoveZero(szVal);
-		if (szVal.empty()) szVal = L"0";
-		DWORD num = 0;
-		try {
-			num = std::stoul(szVal);
-			if (num > UINT_MAX)
-				throw std::out_of_range("port out of range");
-		}
-		catch (const std::invalid_argument&) {
-			goto __InvalidVal;
-		}
-		catch (const std::out_of_range&) {
-			goto __OutOfRange;
-		}
-		rpftime = num;
-		return true;
-	__InvalidVal:
-		rpfgroup_time_edit->SetText(L"0");
-		MessageBoxW(Main::hWnd, L"您只能在此项输入数字。", L"参数错误", MB_OK | MB_ICONERROR);
-		return false;
-	__OutOfRange:
-		rpfgroup_time_edit->SetText(L"0");
-		MessageBoxW(Main::hWnd, L"此项只能取0~2,147,483,647之间的任意一个值。", L"参数错误", MB_OK | MB_ICONERROR);
-		return false;
 	}
 	return false;
 }
