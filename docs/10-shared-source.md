@@ -49,7 +49,7 @@ struct ShareMain {
     bool          DisableRemoteRun;
     bool          DisableRemoteShutdown;
     bool          DisableCloseProgram;
-    bool          DisableCheckProcesses;
+    fcpsmode      FilterCheckedProcesses;   // 进程过滤模式：0=ShowAll 1=ShowList 2=HideList 3=HideAll
 };
 ```
 
@@ -60,7 +60,9 @@ struct ShareMain {
 3. 帧数据格式由 `format` 决定（`JPEG/PNG/BMP/YUV420/RGB24/RGBA32/H264_NAL`），宽高见 `Width/Height`，字节数见 `dataSize`。
 4. `magic` 用于识别共享内存是否已初始化；`generation` 用于让读取方判断是否有新帧。
 5. `pid` 的语义存在历史偏差：`Public/ShareMemory.h` 注释为“控制端进程 ID”，但 `Hook/Hooks.cpp:65` 在加载时把它改写成被注入进程自己的 PID，`Core` 侧并不写该字段。以实际写入方为准，不要依赖注释。
-6. `ShareMain` 的构造函数在 `Public/ShareMemory.cpp` 中，负责把各开关置默认值（全关、宽高 0、`format = UNKNOWN`）。
+6. `ShareMain` 的构造函数在 `Public/ShareMemory.cpp` 中，负责把各开关置默认值（全关、宽高 0、`format = UNKNOWN`、`FilterCheckedProcesses = fcpsmode::ShowAll`）。
+
+> `fcpsmode` 的四种取值分别表示“显示所有 / 只显示下列 / 只隐藏下列 / 隐藏所有”，过滤表 `FiltedProcess` 不在共享内存里，由 Hook 自己维护（`Refush(PUSHFILTERPROCESS)`）。语义与各 API 的过滤方式见 `docs/08-hook.md` §6.1、§6.2。
 
 > 详细的双端读写流程（Core 写帧、Hook 用 `CreateDIBSection` 映射并替换 BitBlt）见 `docs/02-core.md` 与 `docs/08-hook.md`。
 

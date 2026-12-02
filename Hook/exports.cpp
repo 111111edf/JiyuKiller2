@@ -4,25 +4,34 @@
 #include "libInjecter/libInjecter.h"
 using namespace RemoteMemory;
 extern "C" {
-BOOL __stdcall Refush(RemoteArg* Arg) {
+ULONG_PTR __stdcall Refush(RemoteArg* Arg) {
 	switch (Arg->type) {
-		case 0: {
+		case REFLUSHALLOWWINDOW: {
 			if (!pSharememoryData) return FALSE;
 			return LocalWriteMemory(Mythware_only::Pattern_wFulScrWindowed_Address, &pSharememoryData->AllowWindowed, 1);
 		}
-		case 1: {
-			switch (Arg->arg1) {
-				case 0: {
-					Mythware_only::SetUpdateRectsToFull();
-					return InithBitmapVideoFrame();
-				}
-			}
+		case UPDATEMODIFYVIDEORECT: {
+			Mythware_only::SetUpdateRectsToFull();
+			return InithBitmapVideoFrame();
+		}
+		case PUSHFILTERPROCESS: {
+			if (!Arg->arg1) return FALSE;
+			return PushFilterProcessName((LPCWSTR)Arg->arg1);
+		}
+		case GETFILTERPROCESS: {
+			return (ULONG_PTR)GetFilterProcessName(Arg->arg1);
+		}
+		case REMOVEFILTERPROCESS: {
+			return (ULONG_PTR)GetFilterProcessName(Arg->arg1);
 		}
 	}
 	return FALSE;
 }
 DWORD __stdcall Init() {
-	return Load() ? 0 : Lasterror;
+	bool ret = Load();
+	if (!ret && Lasterror == 0)
+		Lasterror == -1;
+	return ret ? 0 : Lasterror;
 }
 BOOL __stdcall UnInit() {
 	UnLoad();

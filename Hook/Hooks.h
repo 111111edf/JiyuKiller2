@@ -26,7 +26,7 @@ extern HMODULE libTDMaster;			// 用于锁定输入、模拟输入
 extern HMODULE libTDDesk2;			// 屏幕广播、实时监控
 
 BOOL IsChildFilled(HWND hParent, HWND hChild);
-
+extern std::vector<LPCWSTR> FiltedProcess;
 extern thread_local bool bitBltHookActive;
 
 extern WORD       ScreenW, ScreenH;	// 屏幕宽高
@@ -114,4 +114,27 @@ UINT WINAPI Hook_WinExec(LPCSTR lpCmdLine, UINT uCmdShow);
 HDC WINAPI Hook_CreateDCW(LPCWSTR pwszDriver, LPCWSTR pwszDevice, LPCWSTR pszPort, const DEVMODEW* pdm);
 HMODULE WINAPI Hook_LoadLibraryW(LPCWSTR lpLibFileName);
 HMODULE WINAPI Hook_LoadLibraryExW(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags);
+BOOL WINAPI Hook_Process32FirstW(HANDLE hSnapshot, LPPROCESSENTRY32W lppe);
+BOOL WINAPI Hook_Process32NextW(HANDLE hSnapshot, LPPROCESSENTRY32W lppe);
+BOOL WINAPI Hook_Process32First(HANDLE hSnapshot, LPPROCESSENTRY32 lppe);
+BOOL WINAPI Hook_Process32Next(HANDLE hSnapshot, LPPROCESSENTRY32 lppe);
+
 HBITMAP LoadBitmapFromShareMem(HDC hdc);
+/// <summary>
+/// 添加被过滤进程名，不接管 Val 的所有权，需要保证 Val 有效并自行释放
+/// </summary>
+/// <param name="Val">进程名文本指针</param>
+/// <returns>最近添加的元素索引</returns>
+DWORD PushFilterProcessName(LPCWSTR Val);
+/// <summary>
+/// 取被过滤进程名
+/// </summary>
+/// <param name="index">元素索引</param>
+/// <returns>进程名文本指针</returns>
+LPCWSTR GetFilterProcessName(DWORD index);
+/// <summary>
+/// 删除指定索引被过滤进程名
+/// </summary>
+/// <param name="index">元素索引</param>
+/// <returns>true：成功，false：失败</returns>
+bool RemoveFilterProcessName(DWORD index);

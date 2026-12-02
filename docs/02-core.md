@@ -87,7 +87,7 @@ Main.exe（UI 进程，Win32 / x64）
 
 ### 5.2 `FeatureType` 与功能开关
 
-`main/main.h:29` 定义 7 个功能；映射表 `kFeatureBindings` 只在 `main/main.cpp:60` 写一份：
+`main/main.h:29` 定义 6 个功能；映射表 `kFeatureBindings` 只在 `main/main.cpp:60` 写一份：
 
 | `FeatureType` | `ShareMain` 字段 | 本地状态 |
 | --- | --- | --- |
@@ -95,9 +95,11 @@ Main.exe（UI 进程，Win32 / x64）
 | `DisableBlockInput` | `DisableBlockInput` | `Main::DisableBlockInput` |
 | `DisableControlerTopmost` | `DisableControlerWindowTopmost` | `Main::DisableControlerTopmost` |
 | `DisableRemoteShutdown` / `DisableRemoteRun` | 同名字段 | 同名 |
-| `DisableCloseProgram` / `DisableCheckProcesses` | 同名字段 | 同名 |
+| `DisableCloseProgram` | 同名字段 | 同名 |
 
 新增功能只加一行：`SetFeatureofControler()`（`bool`/`DWORD` 两个重载）与 `ResumeSettings()` 都遍历此表。前置条件是 `TargetPID != 0` 且 `pShareProps != nullptr`，否则分别置 `CORE_CONTROLER_NOT_OPENED(201)` / `CORE_CONTROLER_NOT_INJECTED(202)` 并返回 false。
+
+“进程过滤”不再走 `FeatureType` 表：`SetFilterCheckedProcessesMode(mode)`（`main/main.cpp`）把 `fcpsmode` 直接写进 `pShareProps->FilterCheckedProcesses`，Main 的下拉框 `cbFilterCheckedProcesses` 切换时调用它。四种模式（`ShowAll` / `ShowList` / `HideList` / `HideAll`）及其过滤表 `FiltedProcess` 的消费方都在 Hook 侧，见 `docs/08-hook.md` §6.1；Main 的过滤列表目前只有控件，尚未把勾选结果通过 `Refush(PUSHFILTERPROCESS, ...)` 推给 Hook。
 
 ### 5.3 COMD 报文（`Mythware::COMDPack*`）
 

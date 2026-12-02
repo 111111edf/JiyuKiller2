@@ -40,12 +40,18 @@ bool StartBySystem(const wchar_t* ProcessName) {
     CloseHandle(pi.hProcess);
     return true;
 }
-bool SetOnFullScreenWindowShow(DWORD val) {
+bool SetOnFullScreenWindowShow(efswinshow val) {
     if (!TargetPID || !pShareProps) return false;
     OnFullScreenWindowShow = val;
     pShareProps->AllowWindowed = !(OnFullScreenWindowShow == 1);
     if (OnFullScreenWindowShow) val ? EscapeCtrlRunner.resume() : EscapeCtrlRunner.pause();
-    return CustomRemoteCallRefush();
+    return CustomRemoteCallRefush(REFLUSHALLOWWINDOW);
+}
+bool SetFilterCheckedProcessesMode(fcpsmode val) {
+    if (!TargetPID || !pShareProps) return false;
+    FilterCheckedProcesses = val;
+    pShareProps->FilterCheckedProcesses = FilterCheckedProcesses;
+    return true;
 }
 namespace {
 // 控制端功能开关的单一映射表：FeatureType -> 共享内存字段 + 本地状态 + 日志名。
@@ -64,7 +70,6 @@ const FeatureBinding kFeatureBindings[] = {
     { FeatureType::DisableRemoteShutdown,   &ShareMain::DisableRemoteShutdown,         &DisableRemoteShutdown,   "阻止受控端软件关机重启" },
     { FeatureType::DisableRemoteRun,        &ShareMain::DisableRemoteRun,              &DisableRemoteRun,        "阻止受控端软件远程执行命令" },
     { FeatureType::DisableCloseProgram,     &ShareMain::DisableCloseProgram,           &DisableCloseProgram,     "阻止受控端软件关闭自身窗口" },
-    { FeatureType::DisableCheckProcesses,   &ShareMain::DisableCheckProcesses,         &DisableCheckProcesses,   "阻止受控端软件查看进程" },
 };
 
 const FeatureBinding* FindFeatureBinding(FeatureType type) {
