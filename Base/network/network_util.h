@@ -63,6 +63,8 @@ BASE_EXPORT bool AnalyzeNetDomain(const std::string& address, uint32_t& out_ip, 
 BASE_EXPORT std::string GetHostname(uint32_t ip_host);
 // 由 host order 的 IP/端口构造 IPv4 地址。
 BASE_EXPORT sockaddr_in MakeSockAddr(UINT32 ipHostOrder, UINT16 portHostOrder);
+
+BASE_EXPORT bool IsIPv4Valid(const std::string& address);
 }  // namespace nbase
 
 #endif  // BASE_NETWORK_NETWORK_UTIL_H_

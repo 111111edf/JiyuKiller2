@@ -109,6 +109,7 @@
 	<Class name="IconCancel" forenormalimage="file='../public/icon/Cancel' dest='4,4,24,24'"/>
 	<Class name="IconBack" forenormalimage="file='../public/icon/Back' dest='4,4,24,24'"/>
 	<Class name="Iconreflush" forenormalimage="file='../public/icon/reflush' dest='4,4,24,24'"/>
+	<Class name="Iconadd" forenormalimage="file='../public/icon/add' dest='4,4,24,24'"/>
 
 	<Class name="Switch" value="normalimage=&quot;file='../public/switch/switchDefault' source='0,0,44,24'&quot;
 								hotimage=&quot;file='../public/switch/switchDefault' source='44,0,88,24'&quot;
@@ -150,6 +151,10 @@
 								  hotimage=&quot;file='../public/list/item' source='0,0,32,32' corner='6,6,6,6'&quot;
 								  minheight=&quot;24&quot;
 								  textpadding=&quot;4,0,4,0&quot;"/>
+	<Class name="ListItem_Label" value="bkcolor=&quot;BackgroundDefault&quot;
+								  halign=&quot;left&quot; valign=&quot;center&quot;
+								  hotimage=&quot;file='../public/list/item' source='0,0,32,32' corner='6,6,6,6'&quot;
+								  minheight=&quot;24&quot;"/>
 	<Class name="vscrollbar" width="8" fadealpha="true" thumbnormalimage="file='../public/vscrollbar/thumb_normal.png'  corner='4,3,3,3'" thumbhotimage="file='../public/vscrollbar/thumb_hovered.png' corner='3,3,3,3'" showbutton1="false" showbutton2="false" />
 	<Class name="hscrollbar" height="8" fadealpha="true" thumbnormalimage="file='../public/hscrollbar/thumb_normal.png' corner='4,3,3,3'" thumbhotimage="file='../public/hscrollbar/thumb_hovered.png' corner='3,3,3,3'" showbutton1="false" showbutton2="false"/>
 

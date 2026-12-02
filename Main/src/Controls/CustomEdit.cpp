@@ -17,9 +17,6 @@ CustomEdit::CustomEdit()
 	Edit->SetClass(L"Edit EditText");
 	Edit->SetWinStyle(ES_AUTOHSCROLL);
 	Edit->SetTextVerAlignType(kVerAlignCenter);
-	// 光标位置默认固定在文本区内（2,2）：RichEdit 的自绘光标按此坐标绘制，
-	// 不设置时初始坐标是 (0,0)，会紧贴控件边缘；可用 XML 的 caretpos 覆盖
-	SetCaretPos(2, 2);
 	Edit->AttachTextChange(EVENT(OnItemEvent, EventArgs*));
 	Edit->AttachKillFocus(EVENT(OnItemEvent, EventArgs*));
 }
