@@ -450,3 +450,5 @@ Lib/**/libInjecter.lib
 Lib/**/Tool.lib
 UILib/third_party/cef_wrapper/Lib/
 
+Main/resources/Style.zip
+
