@@ -2,7 +2,7 @@
 #include "cef_control_base.h"
 #include "include/cef_browser.h"
 #include "include/cef_frame.h"
-#include "include/cef_runnable.h"
+#include "include/cef_parser.h"
 #include "cef_control/handler/browser_handler.h"
 #include "cef_control/manager/cef_manager.h"
 #include "cef_control/app/cef_js_bridge.h"
@@ -52,7 +52,11 @@ void CefControlBase::LoadString(const CefString& stringW, const CefString& url)
 		if (!frame)
 			return;
 
-		frame->LoadStringW(stringW, url);
+		// CEF 109 已移除 CefFrame::LoadString，这里把 HTML 内容按 data: URL 加载。
+		// 注意：url 参数不再作为页面基地址生效，页面内相对路径按 data: URL 解析。
+		std::string html = nbase::UTF16ToUTF8(std::wstring(stringW.c_str()));
+		std::string data_url = "data:text/html;base64," + CefBase64Encode(html.data(), html.size()).ToString();
+		frame->LoadURL(CefString(data_url));
 	}
 	else
 	{

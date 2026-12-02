@@ -108,6 +108,7 @@
 	<Class name="IconClear" forenormalimage="file='../public/icon/Clear' dest='4,4,24,24'"/>
 	<Class name="IconCancel" forenormalimage="file='../public/icon/Cancel' dest='4,4,24,24'"/>
 	<Class name="IconBack" forenormalimage="file='../public/icon/Back' dest='4,4,24,24'"/>
+	<Class name="Iconreflush" forenormalimage="file='../public/icon/reflush' dest='4,4,24,24'"/>
 
 	<Class name="Switch" value="normalimage=&quot;file='../public/switch/switchDefault' source='0,0,44,24'&quot;
 								hotimage=&quot;file='../public/switch/switchDefault' source='44,0,88,24'&quot;
@@ -117,6 +118,16 @@
 								selectedhotimage=&quot;file='../public/switch/switchselected' source='44,0,88,24'&quot;
 								selectedpushedimage=&quot;file='../public/switch/switchselected' source='88,0,132,24'&quot;
 								selecteddisabledimage=&quot;file='../public/switch/switchselected' source='132,0,176,24'&quot;"/>
+	<Class name="CheckBox" value="normalimage=&quot;file='../public/edit/edit' source='0,0,32,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							hotimage=&quot;file='../public/edit/edit' source='32,0,64,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							pushedimage=&quot;file='../public/edit/edit' source='64,0,96,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							disabledimage=&quot;file='../public/edit/edit' source='96,0,128,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							selectednormalimage=&quot;file='../public/button/ButtonDefault' source='0,0,32,32' corner='6,6,6,6' dest='4,4,24,24'&quot; 
+							selectedhotimage=&quot;file='../public/button/ButtonDefault' source='32,0,64,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							selectedpushedimage=&quot;file='../public/button/ButtonDefault' source='64,0,96,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							selecteddisabledimage=&quot;file='../public/button/ButtonDefault' source='96,0,128,32' corner='6,6,6,6' dest='4,4,24,24'&quot;
+							selectedforenormalimage=&quot;file='../public/icon/Apply' dest='4,4,24,24'&quot;
+							textpadding=&quot;26,0,0,0&quot;"/>
 	<Class name="Button" value="normalimage=&quot;file='../public/button/ButtonDefault' source='0,0,32,32' corner='6,6,6,6'&quot; 
 								hotimage=&quot;file='../public/button/ButtonDefault' source='32,0,64,32' corner='6,6,6,6'&quot;
 								pushedimage=&quot;file='../public/button/ButtonDefault' source='64,0,96,32' corner='6,6,6,6'&quot;
@@ -127,15 +138,14 @@
 									disabledtextcolor=&quot;TextWhiteDisable&quot;"/>
 	<Class name="EditText" value="normaltextcolor=&quot;TextDefault&quot;
 								  disabledtextcolor=&quot;TextDefaultDisable&quot;"/>
-	<Class name="ListItem" value="bkcolor=&quot;BackgroundDefault&quot;
-								  halign=&quot;left&quot; valign=&quot;center&quot; mousechild=&quot;false&quot;
+	<Class name="ListItem" value="halign=&quot;left&quot; valign=&quot;center&quot;
 								  hotimage=&quot;file='../public/list/item' source='0,0,32,32' corner='6,6,6,6'&quot;
 								  selectednormalimage=&quot;file='../public/list/item' source='32,0,64,32' corner='6,6,6,6'&quot;
 								  selectedtextcolor=&quot;TextWhite&quot;
 								  minheight=&quot;24&quot;
 								  textpadding=&quot;4,0,4,0&quot;"/>
 	<Class name="ListItem_Btn" value="bkcolor=&quot;BackgroundDefault&quot;
-								  halign=&quot;left&quot; valign=&quot;center&quot; mousechild=&quot;false&quot;
+								  halign=&quot;left&quot; valign=&quot;center&quot;
 								  hotimage=&quot;file='../public/list/item' source='0,0,32,32' corner='6,6,6,6'&quot;
 								  minheight=&quot;24&quot;
 								  textpadding=&quot;4,0,4,0&quot;"/>

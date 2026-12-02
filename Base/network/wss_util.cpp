@@ -776,9 +776,10 @@ bool WebSocketClient::Impl::ConnectOnce(const std::string& url,
         const size_t slash = connectHost.find('/');
         if (slash != std::string::npos) connectHost.resize(slash);
     }
+    std::string resolveError;
     if (!AnalyzeNetDomain(connectHost + ":" + std::to_string(connectPort),
-                          ip, port)) {
-        SetLastError("websocket host resolve failed");
+                          ip, port, &resolveError)) {
+        SetLastError("websocket host resolve failed: " + resolveError);
         return false;
     }
     if (!SetServer(ip, port)) {

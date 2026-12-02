@@ -57,7 +57,7 @@
     <ClCompile Include="utils\FilePath.cpp">
       <Filter>utils</Filter>
     </ClCompile>
-    <ClCompile Include="utils\NetWork.cpp">
+    <ClCompile Include="utils\NetWork_util.cpp">
       <Filter>utils</Filter>
     </ClCompile>
     <ClCompile Include="utils\Protect.cpp">
@@ -102,6 +102,7 @@
     <ClCompile Include="third_party\miniz\zip.c">
       <Filter>third_party\miniz</Filter>
     </ClCompile>
+    <ClCompile Include="main\NetWork.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="base_config.h">
@@ -143,7 +144,7 @@
     <ClInclude Include="utils\CustomhKey.h">
       <Filter>utils</Filter>
     </ClInclude>
-    <ClInclude Include="utils\NetWork.h">
+    <ClInclude Include="utils\NetWork_util.h">
       <Filter>utils</Filter>
     </ClInclude>
     <ClInclude Include="utils\Protect.h">

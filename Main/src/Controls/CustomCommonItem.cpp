@@ -1,20 +1,20 @@
 #include "CustomItems.h"
-CustomCommonItem::CustomCommonItem(BoxType BoxType)
-	: CustomBaseItem(BoxType)
-	, TitleTextContainer(new VBox)
+
+CustomCommonItem::CustomCommonItem()
+	: TitleTextContainer(new VBox)
 	, TitleLabel(new Label)
 	, ContentLabel(new Label)
 	, Icon(new Control)
 {
-	Type = ControlType::TypeCustomCommonItem;
+	ItemType = ControlType::TypeCustomCommonItem;
 
-	CustomBaseItem::pMainContainer->SetFixedHeight(40);
+	SetFixedHeight(40);
 
 	TitleTextContainer->Add(TitleLabel);
 	TitleTextContainer->Add(ContentLabel);
 
-	pMainContainer->Add(Icon);
-	pMainContainer->Add(TitleTextContainer);
+	Add(Icon);
+	Add(TitleTextContainer);
 
 	Icon->SetFixedWidth(0);
 	Icon->SetFixedHeight(32);
@@ -23,9 +23,6 @@ CustomCommonItem::CustomCommonItem(BoxType BoxType)
 	TitleLabel->SetFixedHeight(24);
 	ContentLabel->SetClass(L"Content2");
 	ContentLabel->SetMinHeight(16);
-}
-CustomCommonItem::~CustomCommonItem() {
-	TitleTextContainer->RemoveAll();
 }
 void CustomCommonItem::SetTitleText(const std::wstring& Val) {
 	TitleLabel->SetText(Val);
@@ -47,10 +44,18 @@ std::wstring CustomCommonItem::GetContentText() const {
 }
 void CustomCommonItem::SetIcon(const std::wstring& Val) {
 	Icon->SetForeStateImage(ControlStateType::kControlStateNormal, Val);
-	bool bIconEmpty = Icon->GetForeStateImage(ControlStateType::kControlStateNormal).empty();
+	const bool bIconEmpty = Icon->GetForeStateImage(ControlStateType::kControlStateNormal).empty();
 	Icon->SetFixedWidth(bIconEmpty ? 0 : 32);
 	Icon->SetMargin(bIconEmpty ? UiRect(0, 0, 0, 0) : UiRect(4, 4, 4, 4));
 }
 std::wstring CustomCommonItem::GetIcon() const {
 	return Icon->GetForeStateImage(ControlStateType::kControlStateNormal);
+}
+void CustomCommonItem::SetAttribute(const std::wstring& Name, const std::wstring& Value) {
+	if (Name == L"titletext") SetTitleText(Value);
+	else if (Name == L"titletextid") SetTitleTextId(Value);
+	else if (Name == L"contenttext") SetContentText(Value);
+	else if (Name == L"contenttextid") SetContentTextId(Value);
+	else if (Name == L"icon") SetIcon(Value);
+	else CustomBaseItem<HBox>::SetAttribute(Name, Value);
 }

@@ -2,7 +2,6 @@
 #include "cef_native_control.h"
 #include "include/cef_browser.h"
 #include "include/cef_frame.h"
-#include "include/cef_runnable.h"
 #include "cef_control/handler/browser_handler.h"
 #include "cef_control/manager/cef_manager.h"
 
@@ -52,10 +51,10 @@ void CefNativeControl::ReCreateBrowser()
 	{
 		// 使用有窗模式
 		CefWindowInfo window_info;
-		window_info.SetAsChild(this->m_pWindow->GetHWND(), m_rcItem);
+		window_info.SetAsChild(this->m_pWindow->GetHWND(), CefRect(m_rcItem.left, m_rcItem.top, m_rcItem.GetWidth(), m_rcItem.GetHeight()));
 
 		CefBrowserSettings browser_settings;
-		CefBrowserHost::CreateBrowser(window_info, browser_handler_, L"", browser_settings, NULL);
+		CefBrowserHost::CreateBrowser(window_info, browser_handler_, L"", browser_settings, nullptr, nullptr);
 	}
 }
 
@@ -162,8 +161,8 @@ bool CefNativeControl::AttachDevTools(Control* /*view*/)
 		CefWindowInfo windowInfo;
 		windowInfo.SetAsPopup(NULL, L"cef_devtools");
 		CefBrowserSettings settings;
-		windowInfo.width = 900;
-		windowInfo.height = 700;
+		windowInfo.bounds.width = 900;
+		windowInfo.bounds.height = 700;
 		browser->GetHost()->ShowDevTools(windowInfo, new nim_comp::BrowserHandler, settings, CefPoint());
 		devtool_attached_ = true;
 		if (cb_devtool_visible_change_ != nullptr)

@@ -1,6 +1,10 @@
 #include "base/network/socket.h"
 #include "base/network/network_util.h"
 
+#if defined(OS_WIN)
+#include <ws2tcpip.h>   // IP_MULTICAST_IF / IP_MULTICAST_TTL
+#endif
+
 namespace nbase {
 
 bool CustomDatagram::SubmitRecv(SocketRecvContext* ctx) {
@@ -156,6 +160,62 @@ bool CustomDatagram::SetDestDomain(const std::string& domain) {
 	UINT16 port = 0;
 	if (!AnalyzeNetDomain(domain, ip, port)) return false;
 	SetDest(ip, port);
+	return true;
+}
+
+bool CustomDatagram::SetMulticastInterface(UINT32 localIp) {
+	if (Socketobject == INVALID_SOCKET) {
+		LastErr = WSAENOTCONN;
+		return false;
+	}
+	in_addr addr{};
+	addr.s_addr = htonl(localIp);
+	if (::setsockopt(Socketobject, IPPROTO_IP, IP_MULTICAST_IF,
+		reinterpret_cast<const char*>(&addr), sizeof(addr)) == SOCKET_ERROR) {
+		LastErr = WSAGetLastError();
+		return false;
+	}
+	// 回读校验：某些系统会静默忽略非法/不属于本机的地址。
+	in_addr actual{};
+	int len = sizeof(actual);
+	if (::getsockopt(Socketobject, IPPROTO_IP, IP_MULTICAST_IF,
+		reinterpret_cast<char*>(&actual), &len) == SOCKET_ERROR) {
+		LastErr = WSAGetLastError();
+		return false;
+	}
+	if (actual.s_addr != addr.s_addr) {
+		LastErr = WSAEADDRNOTAVAIL;
+		return false;
+	}
+	return true;
+}
+
+bool CustomDatagram::SetMulticastTTL(BYTE ttl) {
+	if (Socketobject == INVALID_SOCKET) {
+		LastErr = WSAENOTCONN;
+		return false;
+	}
+	if (ttl == 0) {
+		LastErr = WSAEINVAL;
+		return false;
+	}
+	const DWORD value = ttl;   // Windows 的 IP_MULTICAST_TTL 期望 DWORD
+	if (::setsockopt(Socketobject, IPPROTO_IP, IP_MULTICAST_TTL,
+		reinterpret_cast<const char*>(&value), sizeof(value)) == SOCKET_ERROR) {
+		LastErr = WSAGetLastError();
+		return false;
+	}
+	DWORD actual = 0;
+	int len = sizeof(actual);
+	if (::getsockopt(Socketobject, IPPROTO_IP, IP_MULTICAST_TTL,
+		reinterpret_cast<char*>(&actual), &len) == SOCKET_ERROR) {
+		LastErr = WSAGetLastError();
+		return false;
+	}
+	if (actual != value) {
+		LastErr = WSAEINVAL;
+		return false;
+	}
 	return true;
 }
 

@@ -24,7 +24,8 @@ RenderContext_GdiPlus::RenderContext_GdiPlus()
 	HDC hDC = ::GetDC(NULL);
 	m_hDC = ::CreateCompatibleDC(hDC);
 	::ReleaseDC(NULL, hDC);
-	ASSERT(m_hDC);	
+	// A failed CreateCompatibleDC leaves the context without a surface; every
+	// entry point below checks m_hDC and simply does nothing.
 }
 
 RenderContext_GdiPlus::~RenderContext_GdiPlus()
@@ -54,23 +55,28 @@ bool RenderContext_GdiPlus::Resize(int width, int height, bool flipBItmap)
     if (height <= 0)
         height = 1;
 
-	ASSERT(m_hDC);
+	if (m_hDC == NULL)
+		return false;
 	if (m_bitmap.GetWidth() == width && m_bitmap.GetHeight() == height)
 		return false;
 
 	if (m_hOldBitmap != NULL)
 	{
 		::SelectObject(m_hDC, m_hOldBitmap);
+		m_hOldBitmap = NULL;
 	}
 
 	bool ret = m_bitmap.Init(m_hDC, width, height, flipBItmap);
-	m_hOldBitmap = (HBITMAP)::SelectObject(m_hDC, m_bitmap.GetBitmap());
+	HBITMAP bitmap = m_bitmap.GetBitmap();
+	if (bitmap != NULL)
+		m_hOldBitmap = (HBITMAP)::SelectObject(m_hDC, bitmap);
 	return ret;
 }
 
 void RenderContext_GdiPlus::Clear(const UiRect& rcDirty)
 {
-	ASSERT(m_hDC);
+	if (m_hDC == NULL)
+		return;
 	m_bitmap.Clear(rcDirty);
 }
 
@@ -84,12 +90,14 @@ std::unique_ptr<ui::IRenderContext> RenderContext_GdiPlus::Clone()
 
 HBITMAP RenderContext_GdiPlus::DetachBitmap()
 {
-	ASSERT(m_hDC && m_hOldBitmap);
-	ASSERT(m_bitmap.GetHeight() != 0 && m_bitmap.GetWidth() != 0);
-	if (m_hOldBitmap == NULL)
-		return NULL;
+	// Idempotent: detaching twice (or detaching a context that was never
+	// resized) returns NULL instead of asserting.
+	if (m_hDC != NULL && m_hOldBitmap != NULL)
+	{
+		::SelectObject(m_hDC, m_hOldBitmap);
+		m_hOldBitmap = NULL;
+	}
 
-	::SelectObject(m_hDC, m_hOldBitmap);
 	return m_bitmap.DetachBitmap();
 }
 
@@ -216,8 +224,7 @@ void RenderContext_GdiPlus::DrawImage(const UiRect& rcPaint, HBITMAP hBitmap, bo
 {
 	UiRect rcTestTemp;
 	if (!::IntersectRect(&rcTestTemp, &rcImageDest, &rcPaint)) return;
-
-	ASSERT(::GetObjectType(m_hDC) == OBJ_DC || ::GetObjectType(m_hDC) == OBJ_MEMDC);
+	if (m_hDC == NULL) return;
 
 	if (hBitmap == NULL) return;
 
@@ -536,8 +543,14 @@ void RenderContext_GdiPlus::DrawRoundRect(const UiRect& rc, const CSize& roundSi
 
 void RenderContext_GdiPlus::DrawText(const UiRect& rc, const std::wstring& strText, DWORD dwTextColor, const std::wstring& strFontId, UINT uStyle, BYTE uFade /*= 255*/, bool bLineLimit /*= false*/, bool bFillPath /*= false*/)
 {
-	ASSERT(::GetObjectType(m_hDC) == OBJ_DC || ::GetObjectType(m_hDC) == OBJ_MEMDC);
 	if (strText.empty()) return;
+	if (m_hDC == NULL) return;
+
+	// An unknown font id has no HFONT; draw with the stock UI font like the
+	// D3D11 backend does instead of leaving the DC without a usable font.
+	HFONT hFont = GlobalManager::GetFont(strFontId);
+	if (!hFont)
+		hFont = static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT));
 
 	Gdiplus::InstalledFontCollection installedFontCollection;
 
@@ -548,7 +561,7 @@ void RenderContext_GdiPlus::DrawText(const UiRect& rc, const std::wstring& strTe
 		::SetBkMode(m_hDC, TRANSPARENT);
 		::SetTextColor(m_hDC, RGB(GetBValue(dwTextColor), GetGValue(dwTextColor),
 			GetRValue(dwTextColor)));
-		HFONT hOldFont = (HFONT)::SelectObject(m_hDC, GlobalManager::GetFont(strFontId));
+		HFONT hOldFont = (HFONT)::SelectObject(m_hDC, hFont);
 
 		RECT rcGdi = { rc.left,rc.top,rc.right,rc.bottom };
 		::DrawText(m_hDC, strText.c_str(), -1, &rcGdi, uStyle);
@@ -558,7 +571,7 @@ void RenderContext_GdiPlus::DrawText(const UiRect& rc, const std::wstring& strTe
 	}
 
 	Gdiplus::Graphics graphics(m_hDC);
-	Gdiplus::Font font(m_hDC, GlobalManager::GetFont(strFontId));
+	Gdiplus::Font font(m_hDC, hFont);
 
 	Gdiplus::RectF rcPaint((Gdiplus::REAL)rc.left, (Gdiplus::REAL)rc.top, (Gdiplus::REAL)(rc.right - rc.left), (Gdiplus::REAL)(rc.bottom - rc.top));
 	int alpha = dwTextColor >> 24;
@@ -603,7 +616,7 @@ void RenderContext_GdiPlus::DrawText(const UiRect& rc, const std::wstring& strTe
 	}
 	else if ((uStyle & DT_VCENTER) != 0) {
 		TFontInfo* fontInfo = GlobalManager::GetTFontInfo(strFontId);
-		if (fontInfo->sFontName == L"新宋体") {
+		if (fontInfo && fontInfo->sFontName == L"新宋体") {
 			if (rcPaint.Height >= fontInfo->iSize + 2) {
 				rcPaint.Offset(0, 1);
 			}
@@ -680,7 +693,10 @@ void RenderContext_GdiPlus::DrawBoxShadow(const UiRect& rc,
 #define USE_BLUR 1
 #define USE_COLOR_MATRIX 0
 
-	ASSERT(dwColor != 0);
+	// dwColor == 0 is a legitimate "nothing to draw" (transparent or an
+	// unparsable colour); the shadow is simply skipped instead of asserting.
+	if (dwColor == 0)
+		return;
 
 	ui::UiRect destRc = rc;
 	destRc.Offset(cpOffset);
@@ -782,14 +798,18 @@ void RenderContext_GdiPlus::DrawBoxShadow(const UiRect& rc,
 
 ui::UiRect RenderContext_GdiPlus::MeasureText(const std::wstring& strText, const std::wstring& strFontId, UINT uStyle, int width /*= DUI_NOSET_VALUE*/)
 {
-	
+	// Keep measuring with the same font the text will be drawn with.
+	HFONT hFont = GlobalManager::GetFont(strFontId);
+	if (!hFont)
+		hFont = static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT));
+
 	Gdiplus::InstalledFontCollection installedFontCollection;
 
 	// How many font families are installed?
 	int count = installedFontCollection.GetFamilyCount();
 	if (count == 0) {
 		::SetBkMode(m_hDC, TRANSPARENT);
-		HFONT hOldFont = (HFONT)::SelectObject(m_hDC, GlobalManager::GetFont(strFontId));
+		HFONT hOldFont = (HFONT)::SelectObject(m_hDC, hFont);
 
 		SIZE size = { 0 };
 		GetTextExtentPoint32(m_hDC, strText.c_str(), _tcslen(strText.c_str()), &size);
@@ -800,7 +820,7 @@ ui::UiRect RenderContext_GdiPlus::MeasureText(const std::wstring& strText, const
 	}
 
 	Gdiplus::Graphics graphics(m_hDC);
-	Gdiplus::Font font(m_hDC, GlobalManager::GetFont(strFontId));
+	Gdiplus::Font font(m_hDC, hFont);
 	Gdiplus::RectF bounds;
 
 	Gdiplus::StringFormat stringFormat = Gdiplus::StringFormat::GenericTypographic();

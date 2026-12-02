@@ -5,6 +5,8 @@
  * @date 2016/7/19
  */
 #pragma once
+#include <map>
+#include <set>
 #include "cef_control_base.h"
 #include "cef_control/util/memory_dc.h"
 
@@ -117,7 +119,28 @@ protected:
 	 * @return 返回消息处理结果
 	 */
 	LRESULT SendCaptureLostEvent(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
-	
+
+
+	/**
+	 * @brief 转发多点触控消息（WM_TOUCH）到 BrowserHost
+	 * @param[in] uMsg 消息（WM_TOUCH）
+	 * @param[in] wParam 消息附加参数，低字为触点数量
+	 * @param[in] lParam 消息附加参数，HTOUCHINPUT 句柄
+	 * @param[out] bHandled 是否继续传递消息
+	 * @return 返回消息处理结果
+	 */
+	LRESULT SendTouchEvent(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+
+	/**
+	 * @brief 转发指针触摸消息（WM_POINTER*，Windows 8+）到 BrowserHost
+	 * @param[in] uMsg 消息（WM_POINTERDOWN/WM_POINTERUPDATE/WM_POINTERUP/WM_POINTERCAPTURECHANGED）
+	 * @param[in] wParam 消息附加参数，低字为 pointer id
+	 * @param[in] lParam 消息附加参数
+	 * @param[out] bHandled 是否继续传递消息
+	 * @return 返回消息处理结果
+	 */
+	LRESULT SendPointerEvent(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+
 	/**
 	 * @brief 判断是否有按键按下
 	 * @param[in] wparam 消息附加参数
@@ -140,6 +163,12 @@ protected:
 	 */
 	static int GetCefMouseModifiers(WPARAM wparam);
 
+	/**
+	 * @brief 根据当前键盘状态计算 CEF 的修饰键标志（Shift/Ctrl/Alt/NumLock/CapsLock，不含鼠标按键）
+	 * @return 返回 EVENTFLAG_* 组合值
+	 */
+	static int GetCefModifiersFromKeyState();
+
 private:
 	// 当浏览器渲染数据变化时，会触发此接口，此时把渲染数据保存到内存dc
 	// 并且通知窗体刷新控件，在控件的Paint函数里把内存dc的位图画到窗体上
@@ -149,18 +178,20 @@ private:
 		const CefRenderHandler::RectList& dirtyRects,
 		const std::string* buffer,
 		int width,
-		int height) OVERRIDE;
+		int height) override;
 
-	virtual void ClientToControl(POINT &pt) OVERRIDE;
+	virtual void ClientToControl(POINT &pt) override;
 
-	virtual void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) OVERRIDE;
+	virtual void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override;
 
-	virtual void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) OVERRIDE;
+	virtual void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) override;
 
 private:
 	MemoryDC			dc_cef_;		// 内存dc,把cef离屏渲染的数据保存到dc中
 	MemoryDC			dc_cef_popup_;	// 内存dc,把cef的popup窗口的离屏渲染数据保存到dc中
 	CefRect				rect_popup_;	// 当网页的组合框一类的控件弹出时，记录弹出的位置
+	std::set<DWORD>		touch_point_ids_;	// 从本控件开始的多点触控 ID，用于过滤窗口级的 WM_TOUCH
+	std::map<UINT32, POINT>	pointer_points_;	// 已接管的指针 ID -> 最近一次的控件内容区坐标（WM_POINTER 取消事件回退用）
 };
 
 }

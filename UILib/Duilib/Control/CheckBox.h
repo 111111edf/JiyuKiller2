@@ -72,7 +72,8 @@ public:
 
     /**
      * @brief 设置被选择时的文本颜色
-     * @param[in] dwTextColor 要设置的颜色字符串，该颜色必须在 global.xml 中存在
+     * @param[in] dwTextColor 要设置的颜色，可以是颜色名称（global.xml 或窗口内定义），
+     *                        也可以是颜色字面量（如 `#AARRGGBB`、`#RRGGBB`）
      * @return 无
      */
     void SetSelectedTextColor(const std::wstring& dwTextColor);
@@ -80,14 +81,14 @@ public:
     /**
      * @brief 获取被选择时指定状态下的文本颜色
      * @param[in] stateType 要获取何种状态下的颜色
-     * @return 返回颜色字符串，该值在 global.xml 中定义
+     * @return 返回设置时使用的颜色字符串（颜色名称或颜色字面量）
      */
     std::wstring GetSelectedStateTextColor(ControlStateType stateType);
 
     /**
      * @brief 设置被选择时指定状态下的文本颜色
      * @param[in] stateType 要设置何种状态下的颜色
-     * @param[in] stateColor 要设置的颜色
+     * @param[in] stateColor 要设置的颜色，可以是颜色名称或颜色字面量
      * @return 无
      */
     void SetSelectedStateTextColor(ControlStateType stateType, const std::wstring& dwTextColor);
@@ -96,21 +97,21 @@ public:
      * @brief 获取被选择时指定状态下的实际被渲染文本颜色
      * @param[in] buttonStateType 要获取何种状态下的颜色
      * @param[out] stateType 实际被渲染的状态
-     * @return 返回颜色字符串，该值在 global.xml 中定义
+     * @return 返回设置时使用的颜色字符串（颜色名称或颜色字面量）
      */
     std::wstring GetPaintSelectedStateTextColor(ControlStateType buttonStateType, ControlStateType& stateType);
 
     /**
      * @brief 获取被选择时的控件颜色
      * @param[in] stateType 要获取何种状态下的颜色
-     * @return 返回颜色字符串，该值在 global.xml 中定义
+     * @return 返回设置时使用的颜色字符串（颜色名称或颜色字面量）
      */
     std::wstring GetSelectStateColor(ControlStateType stateType);
 
     /**
      * @brief 设置被选择时的控件颜色
      * @param[in] stateType 要设置何种状态下的颜色
-     * @param[in] stateColor 要设置的颜色
+     * @param[in] stateColor 要设置的颜色，可以是颜色名称或颜色字面量
      * @return 无
      */
     void SetSelectedStateColor(ControlStateType stateType, const std::wstring& stateColor);
@@ -157,6 +158,7 @@ CheckBoxTemplate<InheritType>::CheckBoxTemplate() : m_bSelected(false), m_bPaint
 {
     m_selectedColorMap.SetControl(this);
     m_selectedTextColorMap.SetControl(this);
+    this->m_uTextStyle = DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS | DT_NOCLIP | DT_SINGLELINE;
 }
 
 template<typename InheritType>

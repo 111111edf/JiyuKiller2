@@ -18,6 +18,28 @@
 | `json_util.h/.cpp` | JSON 解析 / 序列化封装（本文件重点） |
 | `zip_util.h/.cpp` | ZIP 压缩 / 解压封装 |
 
+## base64：Base64 编解码
+
+算法复用 `third_party/modp_b64`，本层只做参数校验和两种输出形式：
+
+| 需求 | API |
+| --- | --- |
+| 编码到字符串 | `Base64Encode(input, std::string*)` |
+| 解码到字符串 | `Base64Decode(input, std::string*)` |
+| 编码到调用方字节缓冲区 | `Base64Encode(input, unsigned char*, capacity)` |
+| 解码到调用方字节缓冲区 | `Base64Decode(input, unsigned char*, capacity)` |
+| 预先计算缓冲区大小 | `Base64EncodedLength(size)` / `Base64DecodedLength(input)` |
+
+- 字节缓冲区版本不额外分配内存，直接把结果写进调用方缓冲区并返回写入字节数；
+  `output` 传 `nullptr` 时不做编解码，只返回所需容量，可用于先申请空间；
+- 编码结果末尾会写一个 `'\0'`（可直接当 C 字符串用），所以编码所需容量为
+  `Base64EncodedLength(n) + 1`（该函数返回值不含 `'\0'`）；
+- `Base64DecodedLength` 按长度和末尾 `'='` 精确计算解码字节数，缓冲区容量
+  恰好等于该值即可；它返回 0 表示输入为空或长度不是 4 的倍数；
+- 解码失败（含非法字符等）返回 0，此时 `output` 中可能已写入部分数据，
+  只有返回值大于 0 时内容才有意义；
+- `modp_b64` 的 C 接口用 `int` 传递长度，输入超过 `INT_MAX` 时直接返回 0。
+
 ## zip_util：ZIP 压缩 / 解压
 
 ### 职责与分层

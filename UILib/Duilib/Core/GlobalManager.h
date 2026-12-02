@@ -193,7 +193,7 @@ public:
 	/**
 	 * @brief 添加一个全局颜色值提供程序使用
 	 * @param[in] strName 颜色名称（如 white）
-	 * @param[in] strValue 颜色具体数值（如 #FFFFFFFF）
+	 * @param[in] strValue 颜色字面量（如 #FFFFFFFF、#RRGGBB）
 	 * @return 无
 	 */
 	static void AddTextColor(const std::wstring& strName, const std::wstring& strValue);
@@ -201,15 +201,15 @@ public:
 	/**
 	 * @brief 添加一个全局颜色值提供程序使用
 	 * @param[in] strName 颜色名称（如 white）
-	  * @param[in] strValue 颜色具体数值（如 #FFFFFFFF）
+	 * @param[in] argb 32 位 ARGB 颜色值
 	 * @return 无
 	 */
 	static void AddTextColor(const std::wstring& strName, DWORD argb);
 
 	/**
 	 * @brief 根据名称获取一个颜色的具体数值
-	 * @param[in] strName 要获取的颜色名称
-	 * @return 返回 DWORD 格式的颜色描述值
+	 * @param[in] strName 要获取的颜色名称；名称不存在时按颜色字面量解析
+	 * @return 返回 DWORD 格式的 ARGB 颜色值；名称和颜色字面量都无法解析时返回 0
 	 */
 	static DWORD GetTextColor(const std::wstring& strName);
 
@@ -363,26 +363,26 @@ public:
 
 	/**
 	 * @brief 获取默认禁用状态下字体颜色
-	 * @return 默认禁用状态颜色的字符串表示，对应 global.xml 中指定颜色值
+	 * @return 默认禁用状态颜色的字符串表示（颜色名称或颜色字面量）
 	 */
 	static std::wstring GetDefaultDisabledTextColor();
 
 	/**
 	 * @brief 设置默认禁用状态下的字体颜色
-	 * @param[in] dwColor 字体颜色字符串值（如 white）
+	 * @param[in] strColor 字体颜色（颜色名称或颜色字面量，如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	static void SetDefaultDisabledTextColor(const std::wstring& strColor);
 
 	/**
 	 * @brief 获取默认字体颜色
-	 * @return 默认字体颜色字符串表示，对应 global.xml 中指定颜色值
+	 * @return 默认字体颜色字符串表示（颜色名称或颜色字面量）
 	 */
 	static std::wstring GetDefaultTextColor();
 
 	/**
 	 * @brief 设置默认字体颜色
-	 * @param[in] 字体颜色的字符串值，对应 global.xml 中指定颜色值
+	 * @param[in] strColor 字体颜色（颜色名称或颜色字面量，如 `#AARRGGBB`、`#RRGGBB`）
 	 * @return 无
 	 */
 	static void SetDefaultTextColor(const std::wstring& strColor);

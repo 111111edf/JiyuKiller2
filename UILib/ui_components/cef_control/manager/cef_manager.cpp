@@ -1,7 +1,10 @@
 #include "stdafx.h"
 #include "cef_manager.h"
 #include "include/wrapper/cef_closure_task.h"
+#include "include/base/cef_callback.h"
 #include "include/base/cef_bind.h"
+
+#include "Base/win32/win_util.h"
 
 #include "cef_control/app/client_app.h"
 #include "cef_control/handler/browser_handler.h"
@@ -68,43 +71,89 @@ CefManager::~CefManager()
 	ASSERT(map_drag_target_reference_.empty());
 }
 
-void CefManager::AddCefDllToPath()
+bool CefManager::CheckCefRuntime() const
 {
 #if !defined(SUPPORT_CEF)
-	return;
+	return true;
 #endif
 
-	TCHAR path_envirom[4096] = { 0 };
-	GetEnvironmentVariable(L"path", path_envirom, 4096);
-	
-	std::wstring cef_path = nbase::win32::GetCurrentModuleDirectory();
-
-#ifdef _WIN64
-	cef_path += L"cef_x64";
-#else
-	cef_path += L"cef";
-#endif
-
-	if (!nbase::FilePathIsExist(cef_path, true))
-	{
-		MessageBox(NULL, L"请解压Cef.rar压缩包", L"提示", MB_OK);
-		exit(0);
-	}
-	std::wstring new_envirom(cef_path);
-	new_envirom.append(L";").append(path_envirom);
-	SetEnvironmentVariable(L"path", new_envirom.c_str());
-
-	// 解决播放flash弹出黑框的问题
-	// https://blog.csdn.net/zhuhongshu/article/details/77482985
-	std::wstring cmd_path = cef_path + L"\\dummy_cmd.exe";
-	SetEnvironmentVariable(L"ComSpec", cmd_path.c_str());
+	// CEF 109 的运行时文件（libcef.dll、chrome_elf.dll、*.pak、icudtl.dat、locales 等）
+	// 需要与宿主程序位于同一目录，Windows 加载器会直接从程序目录加载，无需再改写 PATH
+	std::wstring module_dir = nbase::win32::GetCurrentModuleDirectory();
+	return nbase::FilePathIsExist(module_dir + L"libcef.dll", false);
 }
 
-// Cef的初始化接口，同时备注了使用各个版本的Cef时遇到的各种坑
-// Cef1916版本较稳定，各个功能使用正常，但是某些在debug模式网页打开时会出中断警告（但并不是错误），可能是因为对新html标准支持不够，但是在release模式下正常使用
-// Cef2357版本无法使用，当程序处理重定向信息并且重新加载页面后，渲染进程会崩掉
-// Cef2526、2623版本对各种新页面都支持，唯一的坑就是debug模式在多线程消息循环开启下，程序退出时会中断，但是release模式正常。
-//		(PS:如果开发者不使用负责Cef功能的开发，可以切换到release模式的cef dll文件，这样即使在deubg下也不会报错，修改AddCefDllToPath代码可以切换到release目录)
+///////////////////////////////////////////////////////////////////////////////////
+
+namespace
+{
+// 把 Win32 错误码转成 “错误码(系统描述)”
+std::wstring DescribeWin32Error(DWORD error)
+{
+	std::wstring text = nbase::win32::GetLastErrorStringW();
+	if (text.empty())
+		return std::to_wstring(error);
+	return std::to_wstring(error) + L" " + text;
+}
+}
+
+bool CefManager::CheckCefIpcSupport(std::wstring* error_message) const
+{
+#if !defined(SUPPORT_CEF)
+	return true;
+#endif
+
+	// 参数与 Chromium mojo/public/cpp/platform/platform_channel.cc 的 CreateChannel() 保持一致：
+	// 1) CreateNamedPipeW 建服务端；2) 同一进程里 CreateFileW 以读写方式打开客户端端。
+	// 两步都用 PCHECK，任一失败 libcef 就 int3，所以这里提前复刻一遍。
+	wchar_t pipe_name[64] = { 0 };
+	swprintf_s(pipe_name, L"\\\\.\\pipe\\mojo.check.%lu.%llu",
+		::GetCurrentProcessId(), static_cast<unsigned long long>(::GetTickCount64()));
+
+	HANDLE server = ::CreateNamedPipeW(pipe_name,
+		PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+		PIPE_TYPE_BYTE | PIPE_READMODE_BYTE, 1, 4096, 4096, 5000, nullptr);
+	if (server == INVALID_HANDLE_VALUE)
+	{
+		DWORD error = ::GetLastError();
+		if (error_message != nullptr)
+			*error_message = L"CreateNamedPipeW 失败（Win32 " + DescribeWin32Error(error) + L"）";
+		return false;
+	}
+
+	SECURITY_ATTRIBUTES security_attributes = { sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+	HANDLE client = ::CreateFileW(pipe_name, GENERIC_READ | GENERIC_WRITE, 0,
+		&security_attributes, OPEN_EXISTING,
+		SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS | FILE_FLAG_OVERLAPPED, nullptr);
+	if (client == INVALID_HANDLE_VALUE)
+	{
+		DWORD error = ::GetLastError();
+		::CloseHandle(server);
+		if (error_message != nullptr)
+			*error_message = L"CreateFileW 打不开命名管道（Win32 " + DescribeWin32Error(error) + L"）";
+		return false;
+	}
+
+	// 收尾与 Chromium 相同：客户端已连接时 ConnectNamedPipe 返回 FALSE，
+	// 且 GetLastError() 必须是 ERROR_PIPE_CONNECTED。
+	BOOL connected = ::ConnectNamedPipe(server, nullptr);
+	DWORD connect_error = ::GetLastError();
+	::CloseHandle(client);
+	::CloseHandle(server);
+
+	if (connected || connect_error != ERROR_PIPE_CONNECTED)
+	{
+		if (error_message != nullptr)
+			*error_message = L"ConnectNamedPipe 失败（Win32 " + DescribeWin32Error(connect_error) + L"）";
+		return false;
+	}
+
+	return true;
+}
+
+// Cef的初始化接口
+// 当前内核为 CEF 109.1.18（Chromium 109），运行时文件随输出目录部署，
+// 初始化前可用 CheckCefRuntime() 检查运行时是否完整。
 bool CefManager::Initialize(const std::wstring& app_data_dir, CefSettings &settings, bool is_enable_offset_render /*= true*/)
 {
 #if !defined(SUPPORT_CEF)
@@ -117,18 +166,18 @@ bool CefManager::Initialize(const std::wstring& app_data_dir, CefSettings &setti
 	
 	// 如果是在子进程中调用，会堵塞直到子进程退出，并且exit_code返回大于等于0
 	// 如果在Browser进程中调用，则立即返回-1
-	int exit_code = CefExecuteProcess(main_args, app.get(), NULL);
+	int exit_code = CefExecuteProcess(main_args, app, nullptr);
 	if (exit_code >= 0)
 		return false;
 
 	GetCefSetting(app_data_dir, settings);
 
-	bool bRet = CefInitialize(main_args, settings, app.get(), NULL);
+	bool bRet = CefInitialize(main_args, settings, app, nullptr);
 	
 	if (is_enable_offset_render_)
 	{
 		HWND hwnd = CreateWindow(L"Static", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, NULL, NULL);
-		CefPostTask(TID_UI, base::Bind(&FixContextMenuBug, hwnd));
+		CefPostTask(TID_UI, base::BindOnce(&FixContextMenuBug, hwnd));
 	}
 
 	return bRet;
@@ -243,16 +292,6 @@ void CefManager::GetCefSetting(const std::wstring& app_data_dir, CefSettings &se
 	// 设置debug log文件位置
 	CefString(&settings.log_file) = app_data_dir + L"cef.log";
 
-	// 调试模型下使用单进程，但是千万不要在release发布版本中使用，官方已经不推荐使用单进程模式
-	// cef1916版本debug模式:在单进程模式下程序退出时会触发中断
-#ifdef _DEBUG
-	settings.single_process = true;
-#else
-	settings.single_process = false;
-#endif
-
-	// cef2623、2526版本debug模式:在使用multi_threaded_message_loop时退出程序会触发中断
-	// 加入disable-extensions参数可以修复这个问题，但是会导致一些页面打开时报错
 	// 开启Cef多线程消息循环，兼容nbase库消息循环
 	settings.multi_threaded_message_loop = true;
 

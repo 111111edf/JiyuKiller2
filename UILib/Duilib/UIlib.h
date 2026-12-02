@@ -138,6 +138,7 @@
 #endif
 
 
+#include "Core/ColorUtil.h"
 #include "Core/Define.h"
 #include "Core/Markup.h"
 #include "Core/WindowBuilder.h"
