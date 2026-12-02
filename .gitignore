@@ -472,3 +472,5 @@ Main/resources/Style.zip
 /Drv/Main.h
 /Drv/packages.config
 /Drv/ReadMe.txt
+/Hook/Hook.vcxproj
+/Hook/Hook.vcxproj.filters
