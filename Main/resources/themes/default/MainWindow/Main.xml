@@ -119,14 +119,22 @@
 							</HBox>
 							<VBox>
 								<CheckBox class="CheckBox EditText" name="remote_power_friendly" width="stretch" height="26" text="友好模式"/>
-								<HBox name="remote_power_friendly_group" height="26" width="stretch" margin="8,0,0,0">
+								<HBox name="remote_power_friendly_group_time" height="26" width="stretch" margin="8,0,0,0" visible="false">
 									<Label class="Content" width="stretch" height="26" text="倒计时" valign="center"/>
-									<RichEdit class="Edit EditText" name="EDIT_POWERTIME" width="80" height="26"
+									<RichEdit class="Edit EditText" name="EDIT_REMOTE_POWERTIME" width="80" height="26"
 										autohscroll="true" valign="center" align="vcenter" number="true"/>
 								</HBox>
-								<Button class="Button ButtonText" name="REMOTE_SHUTDOWN" width="48" height="26" text="关机"/>
-								<Button class="Button ButtonText" name="REMOTE_REBOOT" width="48" height="26" text="重启"/>
-								<Button class="Button ButtonText" name="REMOTE_CLOSEPROGRAM" width="56" height="26" text="关窗口"/>
+								<HBox name="remote_power_friendly_group_tip" height="26" width="stretch" margin="8,8,0,0" visible="false">
+									<Label class="Content" width="120" height="26" text="提示信息" valign="center"/>
+									<RichEdit class="Edit EditText" name="EDIT_REMOTE_POWERTIP" width="stretch" height="26"
+										autohscroll="true" valign="center" align="vcenter"/>
+								</HBox>
+								<HBox name="remote_power_friendly_group_btn" height="26" width="stretch" margin="8,8,0,0">
+									<Control />
+									<Button class="Button ButtonText" name="REMOTE_SHUTDOWN" width="48" height="26" text="关机"/>
+									<Button class="Button ButtonText" name="REMOTE_REBOOT" width="48" height="26" text="重启"/>
+									<Button class="Button ButtonText" name="REMOTE_CLOSEPROGRAM" width="56" height="26" text="关窗口"/>
+								</HBox>
 								<Button class="Button ButtonText" name="REMOTE_LOCKINPUT" width="56" height="26" text="黑屏"/>
 							</VBox>
 						</VBox>

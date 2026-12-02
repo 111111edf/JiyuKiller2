@@ -324,7 +324,16 @@ bool MainWindow::InitElements() {
 	DeviceList = Find<ListBox>(L"DEVICELIST");
 	DeviceList_Refushbtn = Find<Button>(L"DEVICELIST_REFUSHBTN");
 	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
-	if (!BasicPage_SelProc || !pHidehKey || !pShowhKey || !videoplayer || !ModifyVideo_Priview) return false;
+	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
+	rpfgroup_time = Find<HBox>(L"remote_power_friendly_group_time");
+	rpfgroup_time_edit = Find<RichEdit>(L"EDIT_REMOTE_POWERTIME");
+	rpfgroup_tip = Find<HBox>(L"remote_power_friendly_group_tip");
+	rpfgroup_tip_edit = Find<RichEdit>(L"EDIT_REMOTE_POWERTIP");
+	rpfgroup_check = Find<CheckBox>(L"remote_power_friendly");
+	if (!BasicPage_SelProc || !pHidehKey || !pShowhKey || !videoplayer ||
+		!ModifyVideo_Priview || !rpfgroup_time || !rpfgroup_tip || !rpfgroup_check ||
+		!rpfgroup_time_edit || !rpfgroup_tip_edit)
+		return false;
 	/* 热键项绑定的目标热键对象 */
 	pHidehKey->SetDesthKey(&Main::HidehKey);
 	pShowhKey->SetDesthKey(&Main::ShowhKey);
@@ -347,6 +356,13 @@ bool MainWindow::InitElements() {
 		DeviceList_Refushbtn->AttachClick(EVENT(HandleAdvanceItemClick, EventArgs*));
 	if (DeviceList_searchbox)
 		DeviceList_searchbox->AttachTextChange(EVENT(HandleAdvanceItemClick, EventArgs*));
+	if (rpfgroup_time_edit)
+		rpfgroup_time_edit->AttachKillFocus(EVENT(HandleAdvanceItemClick, EventArgs*));
+	if (rpfgroup_check) {
+		rpfgroup_check->AttachSelect(EVENT(HandleAdvanceItemClick, EventArgs*));
+		rpfgroup_check->AttachUnSelect(EVENT(HandleAdvanceItemClick, EventArgs*));
+	}
+
 	for (const wchar_t* Name : { L"REMOTE_SHUTDOWN", L"REMOTE_REBOOT", L"REMOTE_CLOSEPROGRAM", L"REMOTE_LOCKINPUT" }) {
 		if (auto* Button_ = Find<Button>(Name))
 			Button_->AttachClick(EVENT(HandleAdvanceItemClick, EventArgs*));
@@ -638,12 +654,12 @@ bool MainWindow::HandleAdvanceItemClick(CtrlEventArgs& args) {
 		else if (DataID == _SetChannel)
 			return Main::SetChannel((BYTE)num);
 	__InvalidVal:
-		MessageBoxW(Main::hWnd, L"您只能在此项输入数字。", L"参数错误", MB_OK | MB_ICONERROR);
 		Edit->SetEditContentText(L"0");
+		MessageBoxW(Main::hWnd, L"您只能在此项输入数字。", L"参数错误", MB_OK | MB_ICONERROR);
 		return false;
 	__PortOutOfRange:
 		Edit->SetEditContentText(L"65535");
-		MessageBoxW(Main::hWnd, L"端口号只能取0~65535之间的任意一个值。", L"参数错误", MB_OK | MB_ICONERROR);
+		MessageBoxW(Main::hWnd, L"端口号只能取0~65,535之间的任意一个值。", L"参数错误", MB_OK | MB_ICONERROR);
 		return false;
 	__ChannelOutOfRange:
 		Edit->SetEditContentText(L"1");
@@ -670,6 +686,11 @@ bool MainWindow::HandleAdvanceItemClick(EventArgs* args) {
 		FilterDevices();
 		return true;
 	}
+	else if (Tag == L"remote_power_friendly") {
+		IsUseFriendlymode = rpfgroup_check->IsSelected();
+		rpfgroup_time->SetVisible(IsUseFriendlymode);
+		rpfgroup_tip->SetVisible(IsUseFriendlymode);
+	}
 	else if (Tag.compare(0, 7, L"REMOTE_") == 0) {
 		if (!DeviceList || DeviceList->GetCount() != DeviceInfodata.size())
 			return false;
@@ -681,11 +702,17 @@ bool MainWindow::HandleAdvanceItemClick(EventArgs* args) {
 				std::lock_guard<std::mutex> filterLock(DeviceInfodata_mtx);
 				DWORD ip = DeviceInfodata[i].ipaddr;
 				if (Tag == L"REMOTE_SHUTDOWN")
-					Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown);
+					IsUseFriendlymode
+					? Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown, rpfgroup_tip_edit->GetText(), rpftime)
+					: Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown);
 				else if (Tag == L"REMOTE_REBOOT")
-					Main::SendRemoteShutdown(ip, Main::Mythware::Reboot);
+					IsUseFriendlymode
+					? Main::SendRemoteShutdown(ip, Main::Mythware::Reboot, rpfgroup_tip_edit->GetText(), rpftime)
+					: Main::SendRemoteShutdown(ip, Main::Mythware::Reboot);
 				else if (Tag == L"REMOTE_CLOSEPROGRAM")
-					Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow);
+					IsUseFriendlymode
+					? Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow, rpfgroup_tip_edit->GetText(), rpftime)
+					: Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow);
 				else if (Tag == L"REMOTE_LOCKINPUT") {
 					DeviceInfodata[i].IsLockedInput = !DeviceInfodata[i].IsLockedInput;
 					if (DeviceInfodata[i].IsLockedInput) {
@@ -705,6 +732,34 @@ bool MainWindow::HandleAdvanceItemClick(EventArgs* args) {
 				}
 			}
 		}
+	}
+	else if (Tag == L"EDIT_REMOTE_POWERTIME") {
+		if (args->Type != kEventKillFocus) return false;
+		std::wstring szVal = rpfgroup_time_edit->GetText();
+		RemoveZero(szVal);
+		if (szVal.empty()) szVal = L"0";
+		DWORD num = 0;
+		try {
+			num = std::stoul(szVal);
+			if (num > UINT_MAX)
+				throw std::out_of_range("port out of range");
+		}
+		catch (const std::invalid_argument&) {
+			goto __InvalidVal;
+		}
+		catch (const std::out_of_range&) {
+			goto __OutOfRange;
+		}
+		rpftime = num;
+		return true;
+	__InvalidVal:
+		rpfgroup_time_edit->SetText(L"0");
+		MessageBoxW(Main::hWnd, L"您只能在此项输入数字。", L"参数错误", MB_OK | MB_ICONERROR);
+		return false;
+	__OutOfRange:
+		rpfgroup_time_edit->SetText(L"0");
+		MessageBoxW(Main::hWnd, L"此项只能取0~2,147,483,647之间的任意一个值。", L"参数错误", MB_OK | MB_ICONERROR);
+		return false;
 	}
 	return false;
 }

@@ -429,7 +429,7 @@ extern bool GetChannelEndpoint(BYTE channel, UINT32* mcastIp, WORD* port);
 extern bool BindPort(WORD port);
 extern bool SendUDPData(const BYTE* pData, size_t Datasize);
 // 关机/重启
-extern bool SendRemoteShutdown(UINT32 ipaddr, DWORD type, std::wstring Content);
+extern bool SendRemoteShutdown(UINT32 ipaddr, DWORD type, std::wstring Content, DWORD delay = 0);
 extern bool SendCOMDChat(UINT32 ipaddr, std::wstring Content);
 extern bool SendCOMDOpenUrl(UINT32 ipaddr, std::wstring Url);
 extern bool SendCOMDOpenProgram(UINT32 ipaddr, std::wstring Path, std::wstring Args,
