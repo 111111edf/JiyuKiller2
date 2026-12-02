@@ -1,6 +1,6 @@
 # 08 Hook：注入式画面替换与窗口过滤
 
-`Hook` 是注入到极域电子教室（Mythware）学生端进程里的 `DynamicLibrary`（`Hook.dll`）。
+`Hook` 是注入到极域电子教室（Mythware）学生端进程里的模块（`Hook.dll`）。
 它不创建进程、也不创建共享内存；被控制端 `Core` 通过 `libInjecter` 远程加载后，靠导出函数
 `Init` / `UnInit` / `Refush` 接受控制，改写学生端的采集、窗口与部分远程控制行为。
 ## 1. 定位与职责
@@ -38,14 +38,14 @@ StudentMain.exe（极域学生端，被注入进程）
 | 项 | 值（`Hook/Hook.vcxproj`） |
 | --- | --- |
 | 工程 / 类型 | `Hook`，`DynamicLibrary`，产物 `Hook.dll` |
-| 工具集 / 语言 | `v143`，`stdcpp17`，`ConformanceMode`，Unicode，`Cdecl` |
+| 工具集 / 语言 | `v143`，`stdcpp17`，`ConformanceMode`，Unicode；导出函数使用 `extern "C"` + `__stdcall` |
 | 平台 | `Win32` / `x64` × `Debug` / `Release`（`Hook.sln` 中 `x86` 映射到 `Win32`） |
 | 预处理器 | `HOOK_EXPORTS`、`_WINDOWS`、`_USRDLL`；Debug 加 `_DEBUG`，Release 加 `NDEBUG`；Win32 另加 `WIN32` |
 | 输出 / 中间 | `Run\$(Configuration)_$(Platform)\`、`Temp\$(Configuration)_$(Platform)\` |
 | 编译选项 | `/MP /utf-8`，`WarningLevel=3`，`SDLCheck`，`RuntimeLibrary=MultiThreaded[Debug]`（静态 CRT） |
 | 包含目录 | `.\`、`..\`、`.\3rdparty\minhook\include`；MinHook 的 `.c` 在工程内编译（PCH 为 `NotUsing`） |
 | 链接库 | `dwmapi` `shlwapi` `Psapi` `DbgHelp` `Ntdll`、`base(_d).lib`、`libInjecter.lib` |
-| 导出 / 后置 | `ModuleDefinitionFile=Hook.def`；`PostBuildEvent` 调 `upload.exe $(Configuration)_$(Platform)h` |
+| 导出 / 后置 | `ModuleDefinitionFile=Hook.$(Platform).def`（Win32 用 `Hook.Win32.def`，x64 用 `Hook.x64.def`）；`PostBuildEvent` 调 `upload.exe $(Configuration)_$(Platform)h` |
 | 仅 Debug\|Win32 | `CustomBuildStep`：`taskkill /f /im StudentMain.exe` |
 
 Release 开 `WholeProgramOptimization`；工程导入了 `masm.props/targets`，但没有 `.asm` 文件。
@@ -54,7 +54,7 @@ Release 开 `WholeProgramOptimization`；工程导入了 `masm.props/targets`，
 ```text
 Hook/
 ├─ Hook.vcxproj / .filters / .user      工程（Win32/x64 × Debug/Release）
-├─ Hook.def                            导出表（Init / UnInit / Refush）
+├─ Hook.Win32.def / Hook.x64.def        导出表（Init / UnInit / Refush，按平台选择）
 ├─ dllmain.cpp                         DllMain：只保存 hInst
 ├─ exports.cpp                         导出函数实现
 ├─ Hooks.h / Hooks.cpp                 加载卸载、模块地址、特征码、API Hook、call 改写
@@ -63,7 +63,6 @@ Hook/
 ├─ helper.h / helper/helper.cpp        屏幕尺寸、脏矩形填充
 ├─ hook_guard.hpp                      Lifecycle 在途计数
 ├─ 3rdparty/minhook/                   MinHook 源码
-├─ asm/                                空目录，未参与构建
 └─ original_dll/                       仅 README 提及，本快照中不存在
 ```
 ## 5. 加载 / 卸载流程
@@ -127,7 +126,16 @@ UnInit()  exports.cpp（恒返回 TRUE）
 | `Refush` | `BOOL __stdcall Refush(RemoteArg*)` | `type==0` 把 `AllowWindowed` 写进 StudentMain 特征码 +16 处；`type==1 && arg1==0` 重设全屏脏矩形并重建 DIB；其它返回 FALSE |
 
 `RemoteArg{ type, arg1, arg2 }` 由 Core 在目标进程分配后以指针传入（`RemoteCall(..., "p", ...)`）。
-`Hook.def` 里 `Init=?Init@@YGKXZ @1` 是 32 位 `__stdcall` 修饰名，x64 不可用（见 §12）。
+
+导出名必须固定为 `Init`/`UnInit`/`Refush`（`Core` 按这三个字符串 `GetProcAddress`）。
+`exports.cpp` 用 `extern "C"` 取消 C++ 名字修饰，工程再按平台选择 `.def`：
+
+| 平台 | 实际符号 | `.def` 导出名 |
+| --- | --- | --- |
+| Win32 | `_Init@0` / `_UnInit@0` / `_Refush@4` | `Init=_Init@0 @1` 等别名 |
+| x64 | `Init` / `UnInit` / `Refush` | 原名 `Init @1` 等 |
+
+这样既避免 `.def` 的 `Init` 同时匹配 `base.lib` 里 `FrameworkThread::Init` 等符号（LNK4022/LNK2001），又保证两种位数下导出名一致。
 ## 6. 已安装 Hook 一览
 
 代码实际安装 35 个 API Hook（34 个 `MH_CreateHook` + 1 个 `MH_CreateHookApi`），
@@ -226,7 +234,7 @@ unloaded : display=1 ret=123   // 卸载后原窗口过程恢复、消息恢复�
 RESULT: PASS
 ```
 
-导出自查：`dumpbin /exports Run\Debug_Win32\Hook.dll` 应看到 `Init`、`UnInit`、`Refush`（Win32 产物还带修饰名 `?Init@@YGKXZ`），x64 产物也必须包含 `Init`。
+导出自查：`dumpbin /exports Run\Debug_Win32\Hook.dll` 和 `Run\Debug_x64\Hook.dll` 都应看到导出名 `Init`、`UnInit`、`Refush`（Win32 内部别名为 `_Init@0`/`_UnInit@0`/`_Refush@4`，x64 为原名）。
 ## 12. 注意事项与风险
 
 1. **版本特征码**：三段特征码都是极域特定版本的字节序列。学生端升级后 `GetPatternAddr` 返回 `nullptr`，而 `InitPattern` / `LoadCalls` 仍返回 true → `Init()` 报成功、实际什么都没改；`Refush(0)` 会因地址为空返回 FALSE，可当弱信号。
@@ -239,13 +247,13 @@ RESULT: PASS
 8. **libTDMaster detour 复用**：三个 detour 都指向 `Hook_TDMaster_LocalInputToRemoteHost`，`LockLocalInput` / `BeginSimulate` 在“未禁用”时调用的也是 `OriginalTDMaster_LocalInputToRemoteHost`，行为与名字不符（疑似复制粘贴漏改）。
 9. **`Refush` 无 `EXTERN_GUARD`**：卸载竞态下 `type==1` 分支会解引用空的 `pSharememoryData`（`type==0` 分支有判空）。
 10. **窗口判定**：`IsChildFilled` 的容差实为 72 像素（注释写“±1 像素”）；`Hook_SetWindowPos` 中 `X+Y+cx+cy <= 512` 的调用被直接吞掉（用于压 1×1 隐藏窗口，也会误伤小窗口）。
-11. **32/64 位**：`Hook.def` 的 `Init=?Init@@YGKXZ` 是 32 位 `__stdcall` 修饰名，用同样片段在 v143 x64 工具链下复现为 `LNK2001: 无法解析的外部符号 ?Init@@YGKXZ`（x64 修饰名是 `?Init@@YAKXZ`），现存 `Run\Debug_x64\Hook.dll` 的导出表也只有 `Refush`/`UnInit`；窗口子类化与 `SetWindowLongW/A` Hook 也是 32 位写法（x64 的 `SetWindowLongW` 只接受 32 位新值），x64 目标需改用 `SetWindowLongPtrW`；`ShareMain` 布局不同（36 / 40 字节），Core 与 Hook 必须同位数。
+11. **32/64 位**：导出层已按平台拆分 `.def`，两种位数都导出 `Init`/`UnInit`/`Refush`；但 `WindowFilter` 与 `SetWindowLongW/A` Hook 仍是 32 位写法（x64 的 `SetWindowLongW` 只接受 32 位新值），x64 目标需改用 `SetWindowLongPtrW`；`ShareMain` 布局不同（36 / 40 字节），Core 与 Hook 必须同位数。
 12. **构建副作用**：四个配置的 `PostBuildEvent` 都调用 `upload.exe <配置>_<平台>h`（文件缺失会导致构建失败）；`Debug\|Win32` 还会 `taskkill /f /im StudentMain.exe`。
 13. **占位与死代码**：`CreateDCW`、`LoadLibraryW/ExW` 只转发；`GetVideoSize`、`OriginalSetWindowLongPtr` 无调用方。
 ## 13. 参考文件
 
 - `Hook/Hooks.cpp`、`Hook/Hooks.h`：`Load`/`UnLoad`、`InitGlobalHooks`、各 detour、`InitPattern`/`LoadCalls`
-- `Hook/exports.cpp`、`Hook/Hook.def`、`Hook/WindowFilter.cpp`、`Hook/hook_guard.hpp`
+- `Hook/exports.cpp`、`Hook/Hook.Win32.def`、`Hook/Hook.x64.def`、`Hook/WindowFilter.cpp`、`Hook/hook_guard.hpp`
 - `Hook/apidefines.h/.cpp`、`Hook/helper.h`、`Hook/helper/helper.cpp`、`Hook/Hook.vcxproj`、`Hook.sln`
 - `Public/ShareMemory.h`、`Public/ShareMemory.cpp`、`docs/10-shared-source.md`
 - `libInjecter/README.md`、`libInjecter/RemoteMem/{Pattern,call,IAT,remotememoryIO}.h`
