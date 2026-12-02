@@ -838,4 +838,35 @@ BASE_EXPORT sockaddr_in MakeSockAddr(UINT32 ipHostOrder, UINT16 portHostOrder) {
 	addr.sin_port = htons(portHostOrder);
 	return addr;
 }
+BASE_EXPORT bool IsIPv4Valid(const std::string& address) {
+	if (address.empty() || address.size() > 15)
+		return false;
+	int octetCount = 0; // 当前段已收集的字符数
+	int octetValue = 0; // 当前段的数值
+	int dotCount = 0;   // 点的个数
+	for (size_t i = 0; i < address.size(); ++i) {
+		char c = address[i];
+		if (c == '.') {
+			if (octetCount == 0) 
+				return false; // 连续点或开头就是点
+			if (octetCount > 1 && address[i - octetCount] == '0')
+				return false; // 前导零（如 "01"）
+			if (++dotCount > 3)
+				return false;
+			octetCount = 0;
+			octetValue = 0;
+		}
+		else if (c >= '0' && c <= '9') {
+			octetValue = octetValue * 10 + (c - '0');
+			if (++octetCount > 3 || octetValue > 255)
+				return false; // 超过 3 位或数值超过 255
+		}
+		else return false; // 非法字符
+	}
+	if (octetCount == 0 || dotCount != 3)
+		return false;
+	if (octetCount > 1 && address[address.size() - octetCount] == '0')
+		return false;
+	return true;
+}
 }  // namespace nbase
