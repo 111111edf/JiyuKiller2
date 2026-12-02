@@ -36,6 +36,10 @@ WinExecFunc OriginalWinExec;
 CreateDCWFunc OriginalCreateDCW;
 LoadLibraryWFunc OriginalLoadLibraryW;
 LoadLibraryExWFunc OriginalLoadLibraryExW;
+Process32FirstWFunc OriginalProcess32FirstW;
+Process32NextWFunc OriginalProcess32NextW;
+Process32FirstFunc OriginalProcess32First;
+Process32NextFunc OriginalProcess32Next;
 // 仅极域
 namespace Mythware_only {
 LibTDMasterFunc OriginalTDMaster_LocalInputToRemoteHost;

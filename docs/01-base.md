@@ -187,6 +187,7 @@
 
 - `FileHandle` 独占一个文件句柄（`file_util.h:145` 以 `void*` 保存内部 `FILE*`），析构自动关闭、支持移动、禁止拷贝；底层复用 `OpenFile`/`CloseFile`，Windows 下为 `_wfsopen` 宽字符路径（`file_util_win.cpp:92`），中文路径无需额外转换。
 - `GetProcessList` 直接调用 `NtQuerySystemInformation(SystemProcessInformation)`：先探长度，再对 `STATUS_INFO_LENGTH_MISMATCH` 重试；按 `NextEntryOffset` 精确切分条目，为 `ImageName` 补 `NUL` 并修正 `Buffer` 指针（`process_util.cpp:232-294`）。这是 `ntdll.lib` 依赖的主要来源。
+- `GetProcessPath(HANDLE)` 用 `GetProcessImageFileNameW` 取 NT 路径再转 DOS 路径，并按返回的字符数 `resize`（不再留下 `MAX_PATH` 长、尾部全是 0 的字符串，`size()`/`==` 比较因此可用）；`GetProcessName(DWORD)` 在其上取文件名（`process_util.cpp:69-95`）。
 - `AtExitManager` 以 LIFO 执行注册项（`at_exit.h:29-48`），`Singleton` 在其上挂接析构；`nbase::Bind` 对成员函数返回 `WeakCallback`，弱标志失效后调用直接返回默认值，避免对象析构后回调仍被投递。
 
 ## 7. 依赖关系

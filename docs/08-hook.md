@@ -10,7 +10,7 @@
 | 替换采集画面 | `Hooks.cpp` `Hook_BitBlt` | 把学生端采集到的内存 DC 内容换成共享内存里的帧 |
 | 改写脏矩形 | `Hooks.cpp` `InitPattern` / `LoadCalls` / `Hook_sub10020710` | 两处 `call sub_10020710` 改为“整屏一个矩形” |
 | 过滤显示变化 | `WindowFilter.cpp` | 吞掉本进程顶层窗口的 `WM_DISPLAYCHANGE` |
-| 拦远程动作 | `Hooks.cpp` 各 `Hook_*` | 置顶、锁键鼠、远程控制/关机/执行命令/枚举进程 |
+| 拦远程动作 | `Hooks.cpp` 各 `Hook_*` | 置顶、锁键鼠、远程控制/关机/执行命令、进程/窗口过滤 |
 | 生命周期 | `exports.cpp`、`hook_guard.hpp` | `Init` 安装、`UnInit` 还原、卸载时等在途调用归零 |
 
 边界：只面向极域（Mythware）学生端；控制端 UI、注入动作本身都不在本模块；不负责共享内存的创建与写帧。
@@ -59,6 +59,7 @@ Hook/
 ├─ exports.cpp                         导出函数实现
 ├─ Hooks.h / Hooks.cpp                 加载卸载、模块地址、特征码、API Hook、call 改写
 ├─ apidefines.h / .cpp                 函数原型、Original* 指针、UpdateRects、特征码结果
+├─ ProcessFilter.h                     SystemProcessInformation 结果缓冲区的就地条目删除
 ├─ WindowFilter.h / .cpp               顶层窗口子类化（WM_DISPLAYCHANGE）
 ├─ helper.h / helper/helper.cpp        屏幕尺寸、脏矩形填充
 ├─ hook_guard.hpp                      Lifecycle 在途计数
@@ -76,7 +77,7 @@ Init()  exports.cpp
      3 InitPattern()            StudentMain 广播窗口化；libTDDesk2 的 call1 / call2
      4 InitDC()                 CreateCompatibleDC(NULL)
      5 InithBitmapVideoFrame()  CreateDIBSection(共享内存) → pPixelData
-     6 InitGlobalHooks()        MH_Initialize + 35 个 API Hook（+ libTDMaster 3 个）
+     6 InitGlobalHooks()        MH_Initialize + 39 个 API Hook（+ libTDMaster 3 个）
      7 WindowFilter::Install()  枚举本进程顶层窗口，挂过滤过程
      8 LoadCalls()              读两处 call 目标，改成 Hook_sub10020710
      9 pSharememoryData->pid = GetCurrentProcessId(); markLoaded(); Loaded = true
@@ -123,7 +124,7 @@ UnInit()  exports.cpp（恒返回 TRUE）
 | --- | --- | --- |
 | `Init` | `DWORD __stdcall Init()` | `Load()` 成功返回 0；失败返回 `Lasterror`（可能仍是 0） |
 | `UnInit` | `BOOL __stdcall UnInit()` | 执行 `UnLoad()`，恒返回 TRUE |
-| `Refush` | `BOOL __stdcall Refush(RemoteArg*)` | `type==0` 把 `AllowWindowed` 写进 StudentMain 特征码 +16 处；`type==1 && arg1==0` 重设全屏脏矩形并重建 DIB；其它返回 FALSE |
+| `Refush` | `ULONG_PTR __stdcall Refush(RemoteArg*)` | `type` 见 `Public/ShareMemory.h`：`REFLUSHALLOWWINDOW(0)` 把 `AllowWindowed` 写进 StudentMain 特征码 +16 处；`UPDATEMODIFYVIDEORECT(1)` 重设全屏脏矩形并重建 DIB；`PUSHFILTERPROCESS(2)` 追加 `arg1` 指向的过滤进程名；`GETFILTERPROCESS(3)` 返回 `arg1` 索引的过滤项；`REMOVEFILTERPROCESS(4)` 目前仍走 `GetFilterProcessName`，不会删除（§12.14） |
 
 `RemoteArg{ type, arg1, arg2 }` 由 Core 在目标进程分配后以指针传入（`RemoteCall(..., "p", ...)`）。
 
@@ -138,7 +139,7 @@ UnInit()  exports.cpp（恒返回 TRUE）
 这样既避免 `.def` 的 `Init` 同时匹配 `base.lib` 里 `FrameworkThread::Init` 等符号（LNK4022/LNK2001），又保证两种位数下导出名一致。
 ## 6. 已安装 Hook 一览
 
-代码实际安装 35 个 API Hook（34 个 `MH_CreateHook` + 1 个 `MH_CreateHookApi`），
+代码实际安装 39 个 API Hook（38 个 `MH_CreateHook` + 1 个 `MH_CreateHookApi`），
 `libTDMaster` 存在时再加 3 个；此外有 2 处 `E8 call` 改写和 1 个窗口过程子类化。
 README 的表只列了其中 5 项。
 
@@ -153,13 +154,40 @@ README 的表只列了其中 5 项。
 | `user32!SetCursorPos` / `mouse_event` / `SendInput` | MinHook | `DisableRemoteControl` 时吞掉 | — |
 | `libTDMaster!HookLocalInputToRemoteHost` / `LockLocalInput` / `BeginSimulate` | MinHook（按导出名取址） | `DisableBlockInput` / `DisableRemoteControl` | 见 §12.8 |
 | `kernel32!CreateProcessW` / `WinExec`、`user32!ExitWindowsEx` | MinHook | `DisableRemoteRun` 拦执行；`DisableRemoteShutdown` 时关机/重启/注销弹确认框 | — |
-| `user32!EnumWindows` / `EnumChildWindows` / `GetWindow` / `GetTopWindow` / `WindowFromPoint` / `WindowFromPhysicalPoint` / `GetForegroundWindow` / `GetCapture`、`kernel32!CreateToolhelp32Snapshot`、`ntdll!NtQuerySystemInformation` | MinHook（ntdll 用 `MH_CreateHookApi`） | `DisableCheckProcesses` 时返回空 / NULL / `STATUS_ACCESS_DENIED` | — |
+| `user32!EnumWindows` / `EnumChildWindows` / `GetWindow` / `GetTopWindow` / `WindowFromPoint` / `WindowFromPhysicalPoint` / `GetForegroundWindow` / `GetCapture`、`kernel32!CreateToolhelp32Snapshot` | MinHook | `FilterCheckedProcesses` 非 `ShowAll` 时按“窗口所属进程”过滤：`HideAll` 返回空 / NULL；`ShowList` / `HideList` 只放行 / 只隐藏 `FiltedProcess` 中的进程（见 §6.1） | — |
+| `kernel32!Process32FirstW/NextW`、`Process32First/Next` | MinHook | 遍历 toolhelp 快照时跳过当前模式下应隐藏的进程条目；全部隐藏时返回 FALSE + `ERROR_NO_MORE_FILES`（见 §6.2） | — |
+| `ntdll!NtQuerySystemInformation` | MinHook（`MH_CreateHookApi`） | `FilterCheckedProcesses` 为 `HideAll` 时直接 `STATUS_ACCESS_DENIED`；`ShowList` / `HideList` 时删改 `SystemProcessInformation` 结果链（见 §6.1） | — |
 | `user32!SendMessageA/W` / `PostMessageA/W`、`kernel32!TerminateProcess` | MinHook | `DisableCloseProgram` 时吞 `WM_CLOSE` / `WM_DESTROY` / `WM_SYSCOMMAND+SC_CLOSE`，或让 TerminateProcess 返回 TRUE | — |
 | `gdi32!CreateDCW`、`kernel32!LoadLibraryW/ExW`、`dwmapi!DwmEnableComposition` | MinHook | 前两个只转发；`DwmEnableComposition` 加载后恒返回 0 | — |
 | 本进程顶层窗口过程 | `SetWindowLongPtr(GWLP_WNDPROC)` | 吞 `WM_DISPLAYCHANGE` | `WindowFilter`，非 API Hook |
 
 所有 detour 先判 `IS_LOADED`（`Lifecycle::active() && pSharememoryData && pPixelData`），未加载时直接转原函数。
 `Hook_BitBlt` 的递归保护 `bitBltHookActive` 已声明但从未置 true，实际是空操作。
+### 6.1 进程过滤（FilterCheckedProcesses）
+
+`ShareMain::FilterCheckedProcesses` 控制“受控端软件能看到哪些进程 / 窗口”：
+
+| 模式 | 语义 |
+| --- | --- |
+| `ShowAll` | 全部显示，各 Hook 直接转发 |
+| `ShowList` | 只显示 `FiltedProcess` 中列出的进程，其余隐藏 |
+| `HideList` | 只隐藏 `FiltedProcess` 中列出的进程 |
+| `HideAll` | 全部隐藏（沿用原来的空 / NULL / `STATUS_ACCESS_DENIED`） |
+
+- 过滤表 `FiltedProcess`（`Hook/Hooks.cpp` 全局变量）由 `Refush(PUSHFILTERPROCESS, arg1)` 追加；`REMOVEFILTERPROCESS` 目前仍误调 `GetFilterProcessName`（§12.14）。Main 侧只有列表控件，还没有推送逻辑；`ShareMain` 构造函数把模式初始化为 `ShowAll`。
+- 匹配规则：过滤值允许带路径（先用 `FilePathApartFileName` 取文件名），再与进程名做大小写不敏感的完整比较（`CompareStringOrdinal`），不做子串匹配。进程名统一走 `win32::GetProcessName`（`Base/win32/process_util.cpp`，本次修正了它返回带 NUL 填充、`size()` 不对的问题）。
+- 进程列表：`Hook_NtQuerySystemInformation` 只处理 `SystemProcessInformation`；删除条目由 `Hook/ProcessFilter.h` 的 `ProcessFilter::RemoveEntries` 完成（改链 + 修正 `ImageName.Buffer` + 同步 `ReturnLength`）。过滤后没有任何条目时返回 `STATUS_ACCESS_DENIED`（`ShowList` 没有命中时也走这里）。
+- 窗口：`EnumWindows` / `EnumChildWindows` 用过滤回调跳过隐藏窗口；`GetTopWindow` 与 `GetWindow`（`GW_HWNDNEXT` / `GW_HWNDPREV` / `GW_HWNDFIRST` / `GW_HWNDLAST` / `GW_CHILD`）会沿链继续找下一个可见窗口，避免调用方的遍历被隐藏窗口截断；`WindowFromPoint` / `WindowFromPhysicalPoint` / `GetForegroundWindow` / `GetCapture` 命中隐藏进程时返回 NULL。窗口按其所属进程的**进程名**判定（`GetWindowThreadProcessId` + `GetProcessName`），没有窗口级过滤。
+- toolhelp：`CreateToolhelp32Snapshot` / `Process32First*` / `Process32Next*` 见 §6.2。
+- 取不到进程名（权限不足、进程已退出等）按“空名字”处理：`ShowList` 会隐藏它，`HideList` 会放行它。
+- 当前进程不特殊对待：`ShowList` 下列表里没有 StudentMain 时，它自己的窗口也会从自己的枚举里消失（会连累依赖这些 API 的自身逻辑），需要时把 StudentMain 加进列表或改用 `HideList`。
+- `FiltedProcess` 没有同步保护，而这些 Hook 可能在任意线程被调用；Core 接入推送前需要补锁（§12.14）。
+### 6.2 Toolhelp 快照（CreateToolhelp32Snapshot / Process32First/Next）
+
+- `Hook_CreateToolhelp32Snapshot`：`HideAll` 直接返回 `NULL`；列表模式下，**指定单个进程**的快照命中隐藏进程时返回 `INVALID_HANDLE_VALUE`，全量快照（`th32ProcessID == 0`）照常创建。
+- 全量快照的条目由 `Hook_Process32FirstW/NextW`（`Process32First/Next`）在遍历时逐条过滤：命中隐藏的条目不返回；全部被隐藏时 `Process32First*` 返回 FALSE 并置 `ERROR_NO_MORE_FILES`（`ShowAll` 直接转发，`HideAll` 直接返回 FALSE）。`Process32First` 被隐藏后必须改用 `Process32Next` 继续找，不能重复调用 `Process32First`（它永远返回同一条）。
+- `CreateToolhelp32Snapshot` 内部会通过 `NtQuerySystemInformation(SystemProcessInformation)` 取进程列表，而这个函数同样被 Hook 过滤。因此 `ShowList` 下一个进程都不匹配时，创建全量快照本身就会失败（`ERROR_ACCESS_DENIED`）；能匹配时快照可能已经是过滤后的子集，`Process32*` 会再过滤一次（结果相同）。
+- 单进程快照的 `Thread32*` / `Module32*` 等不属于“进程列表”范围，没有做过滤。
 ## 7. 采集编码链与脏矩形改写
 
 ```text
@@ -204,7 +232,7 @@ sub_100144D0（编码入口）→ sub_10013B40（脏矩形求交/并集 → 逐�
 - **画面**：`EnableModifyVideoStream` → BitBlt；`AllowWindowed` → `Refush(0)`、`SetWindowPos`、`MoveWindow`。
 - **窗口 / 置顶**：`DisableControlerWindowTopmost` → `SetWindowPos`、`SetWindowLong*`、`SetForegroundWindow`、`SetFocus`、`BringWindowToTop`。
 - **输入 / 远程**：`DisableBlockInput` → libTDMaster 三个 detour；`DisableRemoteControl` → `SetCursorPos` / `mouse_event` / `SendInput` / `BeginSimulate`；`DisableRemoteRun` / `DisableRemoteShutdown` → `CreateProcessW` / `WinExec` / `ExitWindowsEx`。
-- **进程 / 关闭**：`DisableCloseProgram` → `SendMessage*` / `PostMessage*` / `TerminateProcess`；`DisableCheckProcesses` → `Enum*` / `GetWindow*` / `WindowFrom*` / `GetForegroundWindow` / `GetCapture` / `CreateToolhelp32Snapshot` / `NtQuerySystemInformation`。
+- **进程 / 关闭**：`DisableCloseProgram` → `SendMessage*` / `PostMessage*` / `TerminateProcess`；`FilterCheckedProcesses` → `Enum*` / `GetWindow*` / `WindowFrom*` / `GetForegroundWindow` / `GetCapture` / `CreateToolhelp32Snapshot` / `Process32First*` / `Process32Next*` / `NtQuerySystemInformation`，按模式只显示 / 只隐藏 / 全部隐藏（§6.1、§6.2）。
 ## 10. 与其他模块的接口
 
 | 对方 | 接口 | 约定 |
@@ -247,12 +275,14 @@ RESULT: PASS
 8. **libTDMaster detour 复用**：三个 detour 都指向 `Hook_TDMaster_LocalInputToRemoteHost`，`LockLocalInput` / `BeginSimulate` 在“未禁用”时调用的也是 `OriginalTDMaster_LocalInputToRemoteHost`，行为与名字不符（疑似复制粘贴漏改）。
 9. **`Refush` 无 `EXTERN_GUARD`**：卸载竞态下 `type==1` 分支会解引用空的 `pSharememoryData`（`type==0` 分支有判空）。
 10. **窗口判定**：`IsChildFilled` 的容差实为 72 像素（注释写“±1 像素”）；`Hook_SetWindowPos` 中 `X+Y+cx+cy <= 512` 的调用被直接吞掉（用于压 1×1 隐藏窗口，也会误伤小窗口）。
-11. **32/64 位**：导出层已按平台拆分 `.def`，两种位数都导出 `Init`/`UnInit`/`Refush`；但 `WindowFilter` 与 `SetWindowLongW/A` Hook 仍是 32 位写法（x64 的 `SetWindowLongW` 只接受 32 位新值），x64 目标需改用 `SetWindowLongPtrW`；`ShareMain` 布局不同（36 / 40 字节），Core 与 Hook 必须同位数。
+11. **32/64 位**：导出层已按平台拆分 `.def`，两种位数都导出 `Init`/`UnInit`/`Refush`；但 `WindowFilter` 与 `SetWindowLongW/A` Hook 仍是 32 位写法（x64 的 `SetWindowLongW` 只接受 32 位新值），x64 目标需改用 `SetWindowLongPtrW`；`ShareMain` 布局不同（x86 36 / x64 40 字节），Core 与 Hook 必须同位数。
 12. **构建副作用**：四个配置的 `PostBuildEvent` 都调用 `upload.exe <配置>_<平台>h`（文件缺失会导致构建失败）；`Debug\|Win32` 还会 `taskkill /f /im StudentMain.exe`。
 13. **占位与死代码**：`CreateDCW`、`LoadLibraryW/ExW` 只转发；`GetVideoSize`、`OriginalSetWindowLongPtr` 无调用方。
+14. **过滤实现的范围**：`FiltedProcess` 没有同步保护，由 `Refush`（远程线程）增删、各 Hook 在任意线程读取，Core 接入 `PUSHFILTERPROCESS` 前需要补锁（可参考 `WindowFilter` 的 `CRITICAL_SECTION` 写法）。另外：`REMOVEFILTERPROCESS` 分支实际调用的是 `GetFilterProcessName`（`Hook/exports.cpp`），并不会删除；`RemoveFilterProcessName` 的索引从 1 开始，与 `GetFilterProcessName` 的 0 基不一致；进程名取自 `GetProcessName`，权限不足时会退化成“空名字”（`ShowList` 隐藏、`HideList` 放行），因此对高完整性进程的过滤不保证生效；`CreateToolhelp32Snapshot` 只过滤进程列表，`Thread32*` / `Module32*` 等不在范围内（§6.2）。
 ## 13. 参考文件
 
 - `Hook/Hooks.cpp`、`Hook/Hooks.h`：`Load`/`UnLoad`、`InitGlobalHooks`、各 detour、`InitPattern`/`LoadCalls`
+- `Hook/ProcessFilter.h`：`SystemProcessInformation` 结果缓冲区的就地条目删除
 - `Hook/exports.cpp`、`Hook/Hook.Win32.def`、`Hook/Hook.x64.def`、`Hook/WindowFilter.cpp`、`Hook/hook_guard.hpp`
 - `Hook/apidefines.h/.cpp`、`Hook/helper.h`、`Hook/helper/helper.cpp`、`Hook/Hook.vcxproj`、`Hook.sln`
 - `Public/ShareMemory.h`、`Public/ShareMemory.cpp`、`docs/10-shared-source.md`
@@ -260,7 +290,7 @@ RESULT: PASS
 - `Core/main/Injecter.cpp`、`Core/main/modifyvideostream.cpp`、`Core/main/main.cpp`、`Temp/e2e/{test,fake}.cpp`
 ## 附录：README / docs 与代码的差异
 
-1. README 的 Hook 表只有 5 项；代码实际装 35 个 API Hook（+3 个 libTDMaster），输入、进程枚举、关机、消息等 Hook 均未列出。
+1. README 的 Hook 表只有 5 项；代码实际装 39 个 API Hook（+3 个 libTDMaster），输入、进程枚举、关机、消息等 Hook 均未列出。
 2. README 说“特征码扫描、IAT 改写、E8 call 改写复用 libInjecter”；当前 Hook 只用 Pattern / call / `LocalWriteMemory`，`IAT.*` 未被调用（仅 include）；README 称“卸载时还原”，但 `Loaded` 不复位、`Init()` 失败仍可能返回 0、`Refush` 无守卫，校验章节只覆盖成功路径。
 3. README 目录树里的 `original_dll/` 在本快照中不存在；另有未提及的空目录 `asm/`。
 4. README 的 `sub_100157C0+0x264/+0x2C4` 只是 README/IDA 标注，代码中不存在这两个常量（实际是特征码 +44/+50）。

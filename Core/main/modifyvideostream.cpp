@@ -429,7 +429,7 @@ bool ReLoadModifyVideoStreamTargetSize(DWORD Size) {
     InterlockedIncrement(&pShareProps->generation);   // 偶 = 稳定
     MemoryBarrier();
 
-    CustomRemoteCallRefush(1, NULL, NULL);
+    CustomRemoteCallRefush(UPDATEMODIFYVIDEORECT, NULL, NULL);
     return true;
 }
 }

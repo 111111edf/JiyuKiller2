@@ -73,17 +73,28 @@
 								  titletextid="FEATURE_DISABLECONTROLERTOPMOST" contenttextid="FEATURE_DISABLECONTROLERTOPMOST_CONTENT"/>
 					<CustomSwitch name="SwDisableCloseProgram" dataid="FEATURE_DISABLECLOSEPROGRAM"
 								  titletextid="FEATURE_DISABLECLOSEPROGRAM" contenttextid="FEATURE_DISABLECLOSEPROGRAM_CONTENT"/>
-					<CustomSwitch name="SwDisableCheckProcesses" dataid="FEATURE_DISABLECHECKPROCESSES"
-								  titletextid="FEATURE_DISABLECHECKPROCESSES" contenttextid="FEATURE_DISABLECHECKPROCESSES_CONTENT"/>
+					<!-- 进程过滤 -->
+					<CustomCombo name="cbFilterCheckedProcesses" dataid="FEATURE_FILTERCHECKEDPROCESSES"
+								 titletextid="FEATURE_FILTERCHECKEDPROCESSES" contenttextid="FEATURE_FILTERCHECKEDPROCESSES_CONTENT"
+								 itemsid="FEATURE_FILTERCHECKEDPROCESSES_CONTENT_COMBO" cursel="0"/>
+					<VBox height="280" name="FilterCheckedProcesses_group" visible="false">
+						<Label class="Content" name="FilterCheckedProcesses_title" text="下列进程将不会被发送到教师端。"/>
+						<VListBox name="FilterCheckedProcesses_Filter" vscrollbar="true" vscrollunit="48">
+							<Button class="Button ButtonText Iconadd" name="AddFilterControl" width="stretch" height="26"/>
+						</VListBox>
+					</VBox>
 					<CustomSwitch name="SwModifyVideoStream" dataid="FEATURE_MODIFYVIDEOSTREAM"
 								  titletextid="FEATURE_MODIFYVIDEOSTREAM" contenttextid="FEATURE_MODIFYVIDEOSTREAM_CONTENT"/>
 					<CustomButton name="BtnOpenVideoFile" dataid="FEATURE_OPENMODIFYVIDEOSTREAMFILE"
 								  titletextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE" contenttextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE_CONTENT"
 								  buttontextid="TITLE_OPEN" visible="false"/>
 					<!-- 修改画面预览：画面由 VideoPlayer 控件拉伸绘制 -->
-					<HBox name="ModifyVideoPriview" height="240" margin="8,8,8,0" visible="false">
-						<VideoPlayer name="VideoPlayerView" bkcolor="TextDefault"/>
-					</HBox>
+					<VBox name="ModifyVideoPriview" height="280" visible="false">
+						<HBox name="ModifyVideoPriview_frame" height="240" margin="8,8,8,0">
+							<VideoPlayer name="VideoPlayerView" bkcolor="TextDefault"/>
+						</HBox>
+						<HBox name="ModifyVideoPriview_Control"></HBox>
+					</VBox>
 					<CustomSwitch name="SwPauseControler" dataid="FEATURE_PAUSECONTROLER"
 								  titletextid="FEATURE_PAUSECONTROLER" contenttextid="FEATURE_PAUSECONTROLER_CONTENT"/>
 					<CustomButton name="BtnStopService" dataid="FEATURE_STOPCONTROLERSERVICE"
