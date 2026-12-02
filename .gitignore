@@ -467,3 +467,8 @@ Main/resources/Style.zip
 /UpdateTheme.cmd
 /Drv/Drv.vcxproj
 /Drv/Drv.vcxproj.filters
+/Drv/Drv.inf
+/Drv/Main.cpp
+/Drv/Main.h
+/Drv/packages.config
+/Drv/ReadMe.txt
