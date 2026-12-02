@@ -1,0 +1,6 @@
+LIBRARY "Hook.dll"
+
+EXPORTS
+    Init @1
+    UnInit @2
+    Refush @3
