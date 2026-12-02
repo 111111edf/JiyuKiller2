@@ -70,7 +70,11 @@ BASE_EXPORT std::wstring GetProcessPath(HANDLE hProcess) {
     if (!IS_HANDLE_VALID(hProcess)) return std::wstring();
     std::wstring szProcessPath;
     szProcessPath.resize(MAX_PATH);
-    if (!::GetProcessImageFileNameW(hProcess, &szProcessPath[0], MAX_PATH)) return std::wstring();
+    // 返回值是写入的字符数（不含结尾 0）。不按它裁剪的话，调用方拿到的是
+    // 一整个 MAX_PATH 长度的字符串（尾部全是 0），size()/== 比较都会出错。
+    const DWORD length = ::GetProcessImageFileNameW(hProcess, &szProcessPath[0], MAX_PATH);
+    if (length == 0) return std::wstring();
+    szProcessPath.resize(length);
     NtPathToDosPath(szProcessPath);
     return szProcessPath;
 }

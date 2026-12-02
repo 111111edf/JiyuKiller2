@@ -31,7 +31,7 @@ enum FeaturesSettings {
 #define _DisableRemoteShutdown		L"FEATURE_DISABLEREMOTESHUTDOWN"    
 #define _DisableControlerTopmost	L"FEATURE_DISABLECONTROLERTOPMOST"  
 #define _DisableCloseProgram		L"FEATURE_DISABLECLOSEPROGRAM"      
-#define _DisableCheckProcesses		L"FEATURE_DISABLECHECKPROCESSES"    
+#define _FilterCheckedProcesses		L"FEATURE_FILTERCHECKEDPROCESSES"    
 #define _ModifyVideoStream			L"FEATURE_MODIFYVIDEOSTREAM"        
 #define _OpenModifyVideoStreamFile	L"FEATURE_OPENMODIFYVIDEOSTREAMFILE"
 #define _ModifyVideoStreamPriview	L"FEATURE_MODIFYVIDEOSTREAM_PRIVIEW"        

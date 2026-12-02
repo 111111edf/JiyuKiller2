@@ -318,11 +318,15 @@ bool MainWindow::InitElements() {
 	/* 需要在运行期改属性/取值的控件 */
 	BasicPage_SelProc = Find<ListBox>(L"SelProcList");
 	SearchBoxProcess = Find<RichEdit>(L"EDIT_SEARCHBOX");
+	pFilterCheckedProcesses = Find<CustomCombo>(L"cbFilterCheckedProcesses");
+	pFilterCheckedProcstitle = Find<Label>(L"FilterCheckedProcesses_title");
+	FiltedProcesses_group = Find<VBox>(L"FilterCheckedProcesses_group");
+	FilterProcesses_list = Find<ListBox>(L"FilterCheckedProcesses_Filter");
 	pOpenProcessButton = Find<CustomButton>(L"BtnSelectProcess");
 	pOpenVideoFileButton = Find<CustomButton>(L"BtnOpenVideoFile");
 	pHidehKey = Find<CustomhKeyPanel>(L"hKeyHide");
 	pShowhKey = Find<CustomhKeyPanel>(L"hKeyShow");
-	ModifyVideo_Priview = Find<HBox>(L"ModifyVideoPriview");
+	ModifyVideo_Priview = Find<VBox>(L"ModifyVideoPriview");
 	videoplayer = Find<VideoPlayerControl>(L"VideoPlayerView");
 	DeviceList = Find<ListBox>(L"DEVICELIST");
 	DeviceList_Refushbtn = Find<Button>(L"DEVICELIST_REFUSHBTN");
@@ -345,24 +349,29 @@ bool MainWindow::InitElements() {
 	rcpage = Find<VBox>(L"remote_command_page");
 	rccmdedit = Find<RichEdit>(L"remote_cmd_edit");
 
-	if (!BasicPage_SelProc		||
-		!pHidehKey				||
-		!pShowhKey				||
-		!videoplayer			||
-		!ModifyVideo_Priview	||
-		!rpfgroup_time			||
-		!rpfgroup_tip			||
-		!rpfgroup_check			||
-		!rpfgroup_time_edit		||
-		!rpfgroup_tip_edit		||
-		!rppagetab				||
-		!rppage					||
-		!rmpagetab				||
-		!rmpage					||
-		!rmmsgedit				||
-		!rcpagetab				||
-		!rcpage					||
-		!rccmdedit				//||
+	if (!BasicPage_SelProc			||
+		!SearchBoxProcess			||
+		!pFilterCheckedProcesses	||
+		!pFilterCheckedProcstitle	||
+		!FiltedProcesses_group		||
+		!FilterProcesses_list		||
+		!pHidehKey					||
+		!pShowhKey					||
+		!videoplayer				||
+		!ModifyVideo_Priview		||
+		!rpfgroup_time				||
+		!rpfgroup_tip				||
+		!rpfgroup_check				||
+		!rpfgroup_time_edit			||
+		!rpfgroup_tip_edit			||
+		!rppagetab					||
+		!rppage						||
+		!rmpagetab					||
+		!rmpage						||
+		!rmmsgedit					||
+		!rcpagetab					||
+		!rcpage						||
+		!rccmdedit					//||
 		)
 		return false;
 	/* 热键项绑定的目标热键对象 */
@@ -489,8 +498,7 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 	else if (DataID == _OnFulScreenWindowShow) {
 		auto* c = AsCtrl<CustomCombo>(args, TypeCustomCombo);
 		if (!c) return false;
-		Main::SetOnFullScreenWindowShow(c->GetComboCurSel());
-		return true;
+		return Main::SetOnFullScreenWindowShow((Main::efswinshow)c->GetComboCurSel());
 	}
 	else if (DataID == _OpenModifyVideoStreamFile) {
 		ShowOpenVideoDialog();
@@ -522,6 +530,18 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 		Main::StopControlerService();
 		return true;
 	}
+	else if (DataID == _FilterCheckedProcesses) {
+		auto* c = AsCtrl<CustomCombo>(args, TypeCustomCombo);
+		if (!c) return false;
+		fcpsmode cursel = (fcpsmode)c->GetComboCurSel();
+		bool ret = Main::SetFilterCheckedProcessesMode(cursel);
+		FiltedProcesses_group->SetVisible(cursel == fcpsmode::HideAll || cursel == fcpsmode::ShowAll);
+		if (cursel == fcpsmode::HideList)
+			pFilterCheckedProcstitle->SetText(L"教师端将不显示下列进程。");
+		else if (cursel == fcpsmode::ShowList)
+			pFilterCheckedProcstitle->SetText(L"教师端将只显示下列进程。");
+		return ret;
+	}
 	else if (DataID == L"FEATURE_SELECTPROCESS_BACK") {
 		if (args.EventFrom != TypeCustomTitleBar) return false;
 		if (!args.Msg || !args.Msg->pSender || args.Msg->pSender->GetName() != L"BackButton") return false;
@@ -541,7 +561,6 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 	if (DataID == _DisableRemoteShutdown) return Main::SetFeatureofControler(Main::FeatureType::DisableRemoteShutdown, Checked);
 	if (DataID == _DisableControlerTopmost) return Main::SetFeatureofControler(Main::FeatureType::DisableControlerTopmost, Checked);
 	if (DataID == _DisableCloseProgram) return Main::SetFeatureofControler(Main::FeatureType::DisableCloseProgram, Checked);
-	if (DataID == _DisableCheckProcesses) return Main::SetFeatureofControler(Main::FeatureType::DisableCheckProcesses, Checked);
 	return false;
 }
 bool MainWindow::HandleBasicItemClick_SelProc(CtrlEventArgs& args) {

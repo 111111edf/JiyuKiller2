@@ -1,6 +1,19 @@
 #pragma once
 #include "Windows.h"
 #include <winternl.h>
+#include <TlHelp32.h>
+#ifdef Process32First
+#undef Process32First
+#endif // Process32First
+#ifdef Process32Next
+#undef Process32Next
+#endif // Process32Next
+#ifdef LPPROCESSENTRY32
+#undef LPPROCESSENTRY32
+#endif // LPPROCESSENTRY32
+#ifdef PROCESSENTRY32
+#undef PROCESSENTRY32
+#endif // PROCESSENTRY32
 typedef BOOL(WINAPI* BitBltFunc)(HDC, int, int, int, int, HDC, int, int, DWORD);
 typedef BOOL(WINAPI* SetWindowPosFunc)(HWND, HWND, int, int, int, int, UINT);
 typedef HWND(WINAPI* CreateWindowExWFunc)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
@@ -36,7 +49,10 @@ typedef UINT(WINAPI* WinExecFunc)(LPCSTR, UINT);
 typedef HDC(WINAPI* CreateDCWFunc)(LPCWSTR, LPCWSTR, LPCWSTR, const DEVMODEW*);
 typedef HMODULE(WINAPI* LoadLibraryWFunc)(LPCWSTR);
 typedef HMODULE(WINAPI* LoadLibraryExWFunc)(LPCWSTR, HANDLE, DWORD);
-
+typedef BOOL(WINAPI* Process32FirstWFunc)(HANDLE, LPPROCESSENTRY32W);
+typedef BOOL(WINAPI* Process32NextWFunc)(HANDLE, LPPROCESSENTRY32W);
+typedef BOOL(WINAPI* Process32FirstFunc)(HANDLE, LPPROCESSENTRY32);
+typedef BOOL(WINAPI* Process32NextFunc)(HANDLE, LPPROCESSENTRY32);
 extern BitBltFunc OriginalBitBlt;
 extern SetWindowPosFunc OriginalSetWindowPos;
 extern CreateWindowExWFunc OriginalCreateWindowExW;
@@ -72,6 +88,10 @@ extern WinExecFunc OriginalWinExec;
 extern CreateDCWFunc OriginalCreateDCW;
 extern LoadLibraryWFunc OriginalLoadLibraryW;
 extern LoadLibraryExWFunc OriginalLoadLibraryExW;
+extern Process32FirstWFunc OriginalProcess32FirstW;
+extern Process32NextWFunc OriginalProcess32NextW;
+extern Process32FirstFunc OriginalProcess32First;
+extern Process32NextFunc OriginalProcess32Next;
 
 // 仅极域
 namespace Mythware_only {

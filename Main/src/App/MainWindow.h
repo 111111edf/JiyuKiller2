@@ -143,49 +143,53 @@ public:
 	 * 
 	 */
 	// 所有需要被修改属性的控件
-	PageManager*		pPageManager			= nullptr; // 页面管理器
-	Page*				SettingPage				= nullptr; // 设置页面
-	Page*				BasicPage				= nullptr; // 基本功能页面
-	Page*				HackerPage				= nullptr; // 高级功能页面
-	ListBox*			BasicPage_SelProc		= nullptr; // 基本功能 - 选择进程页面 - 进程列表
-	CustomButton*		pOpenProcessButton		= nullptr; // 基本功能 - 主页面 - 打开进程按钮
-	CustomButton*		pOpenVideoFileButton	= nullptr; // 基本功能 - 主页面 - 打开视频文件按钮
-	CustomhKeyPanel*	pShowhKey				= nullptr; // 基本功能 - 主页面 - 隐藏快捷键
-	CustomhKeyPanel*	pHidehKey				= nullptr; // 基本功能 - 主页面 - 显示快捷键
-	VideoPlayerControl*	videoplayer				= nullptr; // 基本功能 - 主页面 - 修改的画面视频预览
-	HBox*				ModifyVideo_Priview		= nullptr; // 基本功能 - 主页面 - 修改的画面视频预览容器
-	RichEdit*			SearchBoxProcess		= nullptr; // 基本功能 - 选择进程页面 - 搜索框
-	ThreadTimer*		ThreadFetchProcess		= nullptr;
-	DWORD				LastProcCount			= (DWORD)-1;
-	DWORD				CurrentProc				= (DWORD)-1;
-	DWORD				Winver					= 0;
-	std::wstring		SearchProc;						   // 基本功能 - 选择进程页面 - 搜索关键词
+	PageManager*		pPageManager				= nullptr; // 页面管理器
+	Page*				SettingPage					= nullptr; // 设置页面
+	Page*				BasicPage					= nullptr; // 基本功能页面
+	Page*				HackerPage					= nullptr; // 高级功能页面
+	ListBox*			BasicPage_SelProc			= nullptr; // 基本功能 - 选择进程页面 - 进程列表
+	CustomCombo*		pFilterCheckedProcesses		= nullptr; // 基本功能 - 主页面 - 进程过滤模式
+	Label*				pFilterCheckedProcstitle	= nullptr; // 基本功能 - 主页面 - 进程过滤列表标题
+	VBox*				FiltedProcesses_group		= nullptr; // 基本功能 - 主页面 - 被阻止显示的进程分组
+	ListBox*			FilterProcesses_list		= nullptr; // 基本功能 - 主页面 - 被阻止显示的进程列表
+	CustomButton*		pOpenProcessButton			= nullptr; // 基本功能 - 主页面 - 打开进程按钮
+	CustomButton*		pOpenVideoFileButton		= nullptr; // 基本功能 - 主页面 - 打开视频文件按钮
+	CustomhKeyPanel*	pShowhKey					= nullptr; // 基本功能 - 主页面 - 隐藏快捷键
+	CustomhKeyPanel*	pHidehKey					= nullptr; // 基本功能 - 主页面 - 显示快捷键
+	VideoPlayerControl*	videoplayer					= nullptr; // 基本功能 - 主页面 - 修改的画面视频预览
+	VBox*				ModifyVideo_Priview			= nullptr; // 基本功能 - 主页面 - 修改的画面视频预览容器
+	RichEdit*			SearchBoxProcess			= nullptr; // 基本功能 - 选择进程页面 - 搜索框
+	ThreadTimer*		ThreadFetchProcess			= nullptr;
+	DWORD				LastProcCount				= (DWORD)-1;
+	DWORD				CurrentProc					= (DWORD)-1;
+	DWORD				Winver						= 0;
+	std::wstring		SearchProc;							   // 基本功能 - 选择进程页面 - 搜索关键词
 	std::mutex			SearchProc_mtx;
 
-	ListBox*			DeviceList				= nullptr; // 高级功能 - 设备列表
-	Button*				DeviceList_Refushbtn	= nullptr; // 高级功能 - 设备列表刷新按钮
-	RichEdit*			DeviceList_searchbox	= nullptr; // 高级功能 - 设备列表搜索框
-	Button*				DeviceList_addipbtn		= nullptr; // 高级功能 - 添加设备按钮
+	ListBox*			DeviceList					= nullptr; // 高级功能 - 设备列表
+	Button*				DeviceList_Refushbtn		= nullptr; // 高级功能 - 设备列表刷新按钮
+	RichEdit*			DeviceList_searchbox		= nullptr; // 高级功能 - 设备列表搜索框
+	Button*				DeviceList_addipbtn			= nullptr; // 高级功能 - 添加设备按钮
 
-	VBox*				rppage					= nullptr; // 高级功能 - 远程电源操作页面
-	CheckBox*			rppagetab				= nullptr; // 高级功能 - 远程电源操作页面选项卡
-	HBox*				rpfgroup_tip			= nullptr; // 高级功能 - 远程电源操作 - 提示分组
-	RichEdit*			rpfgroup_tip_edit		= nullptr; // 高级功能 - 远程电源操作 - 提示
-	HBox*				rpfgroup_time			= nullptr; // 高级功能 - 远程电源操作 - 倒计时分组
-	RichEdit*			rpfgroup_time_edit		= nullptr; // 高级功能 - 远程电源操作 - 倒计时
-	CheckBox*			rpfgroup_check			= nullptr; // 高级功能 - 远程电源操作 - 友好模式复选框
-	bool				IsUseFriendlymode		= false;   // 高级功能 - 远程电源操作 - 启用友好模式
-	DWORD				rpftime					= 0;       // 高级功能 - 远程电源操作 - 倒计时数据
+	VBox*				rppage						= nullptr; // 高级功能 - 远程电源操作页面
+	CheckBox*			rppagetab					= nullptr; // 高级功能 - 远程电源操作页面选项卡
+	HBox*				rpfgroup_tip				= nullptr; // 高级功能 - 远程电源操作 - 提示分组
+	RichEdit*			rpfgroup_tip_edit			= nullptr; // 高级功能 - 远程电源操作 - 提示
+	HBox*				rpfgroup_time				= nullptr; // 高级功能 - 远程电源操作 - 倒计时分组
+	RichEdit*			rpfgroup_time_edit			= nullptr; // 高级功能 - 远程电源操作 - 倒计时
+	CheckBox*			rpfgroup_check				= nullptr; // 高级功能 - 远程电源操作 - 友好模式复选框
+	bool				IsUseFriendlymode			= false;   // 高级功能 - 远程电源操作 - 启用友好模式
+	DWORD				rpftime						= 0;       // 高级功能 - 远程电源操作 - 倒计时数据
 
-	VBox*				rmpage					= nullptr; // 高级功能 - 远程消息页面
-	CheckBox*			rmpagetab				= nullptr; // 高级功能 - 远程消息页面选项卡
-	RichEdit*			rmmsgedit				= nullptr; // 高级功能 - 远程消息 - 消息
+	VBox*				rmpage						= nullptr; // 高级功能 - 远程消息页面
+	CheckBox*			rmpagetab					= nullptr; // 高级功能 - 远程消息页面选项卡
+	RichEdit*			rmmsgedit					= nullptr; // 高级功能 - 远程消息 - 消息
 
-	VBox*				rcpage					= nullptr; // 高级功能 - 远程命令页面
-	CheckBox*			rcpagetab				= nullptr; // 高级功能 - 远程命令页面选项卡
-	RichEdit*			rccmdedit				= nullptr; // 高级功能 - 远程命令 - 命令
+	VBox*				rcpage						= nullptr; // 高级功能 - 远程命令页面
+	CheckBox*			rcpagetab					= nullptr; // 高级功能 - 远程命令页面选项卡
+	RichEdit*			rccmdedit					= nullptr; // 高级功能 - 远程命令 - 命令
 
-	std::wstring		SearchDevice;					   // 高级功能 - 设备列表 - 搜索关键词
+	std::wstring		SearchDevice;						   // 高级功能 - 设备列表 - 搜索关键词
 	std::mutex			SearchDevice_mtx;
 
 	// 高级功能 - 设备列表扫描的取消标志。扫描线程持有同一份 shared_ptr，
