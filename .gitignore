@@ -463,3 +463,5 @@ Main/resources/Style.zip
 # 强制 Windows 脚本保持 CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
+/hgit push
+/UpdateTheme.cmd
