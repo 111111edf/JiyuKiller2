@@ -43,6 +43,38 @@ struct DeviceInfo {
 	std::wstring name;
 	bool IsLockedInput;
 };
+class DeviceList_Data : public UserDataBase {
+	Control*      space;
+	CheckHBox*    Parent;
+	DWORD         Index;
+	Button*       DeleteBtn;
+	Button*       EditBtn;
+	RichEdit*     Edit;
+	EventCallback callback_;
+public:
+	enum {
+		BtnDelete,
+		BtnEdit,
+		Controlspace,
+		EditEdit,
+	};
+	DeviceList_Data(DWORD index = 0);
+	~DeviceList_Data() = default;
+	void SetEvent(EventCallback callback);
+	void SetIndex(DWORD index);
+	bool SetParent(CheckHBox* c);
+	void SetVisible(bool v);
+	void DoEdit();
+	bool IsDoingEdit();
+	void FocusEdit();
+	void ApplyEdit();
+	void RemoveEdit();
+	bool OnEvent(EventArgs* args);
+	DWORD GetIndex() const;
+	std::wstring GetEditText() const;
+	bool operator==(Control* c);
+	bool operator!=(Control* c);
+};
 class MainWindow : public WindowImplBase {
 public:
 	MainWindow();
@@ -74,6 +106,7 @@ public:
 	bool HandleBasicItemClick_SelProc(EventArgs* args);
 	bool HandleAdvanceItemClick(CtrlEventArgs& args);
 	bool HandleAdvanceItemClick_RightView(EventArgs* args);
+	bool HandleAdvanceItemClick_DeviceList(EventArgs* args);
 	bool HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args);
 	bool HandleAdvanceItemClick_RemotePower(EventArgs* args);
 	bool HandleAdvanceItemClick_RemoteMsg(EventArgs* args);
@@ -132,6 +165,7 @@ public:
 	ListBox*			DeviceList				= nullptr; // 高级功能 - 设备列表
 	Button*				DeviceList_Refushbtn	= nullptr; // 高级功能 - 设备列表刷新按钮
 	RichEdit*			DeviceList_searchbox	= nullptr; // 高级功能 - 设备列表搜索框
+	Button*				DeviceList_addipbtn		= nullptr; // 高级功能 - 添加设备按钮
 
 	VBox*				rppage					= nullptr; // 高级功能 - 远程电源操作页面
 	CheckBox*			rppagetab				= nullptr; // 高级功能 - 远程电源操作页面选项卡

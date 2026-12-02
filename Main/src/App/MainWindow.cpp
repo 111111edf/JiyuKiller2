@@ -107,8 +107,6 @@ void MainWindow::InitWindow() {
 	title = Find<HBox>(L"title");
 	Winver = win32::GetWindowsVer();
 	if (Winver <= 9908) {
-		// Windows 8.1 及更早的系统没有 DWM 的透明标题栏，标题区域由窗口自己绘制，
-		// 这里清掉标题栏背景色。主题里可能没有 titlebkg 控件，查找不到时直接跳过。
 		if (title) title->SetBkColor(L"");
 		if (Control* titlebkg = FindControl(L"titlebkg"))
 			titlebkg->SetBkColor(L"");
@@ -265,7 +263,6 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		}
 		case WM_ONFETCHDEVICE: {
 			if (lParam == 1 && wParam == (WPARAM)this) {
-				// 扫描结束（正常结束 / 取消 / 参数无效都会回调一次）
 				DeviceListScanning = false;
 				if (DeviceList_Refushbtn) DeviceList_Refushbtn->SetClass(L"Button ButtonText Iconreflush");
 				break;
@@ -274,13 +271,19 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			if (!DeviceList) break;
 			std::wstring text;
 			win32::MBCSToUnicode(InetNumberToString(wParam), text);
-			CheckBox* item = new CheckBox;
+			CheckHBox* item = new CheckHBox;
+			DeviceList->AddAt(item, DeviceList->GetCount() - 1);
 			item->SetTextStyle(DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-			item->SetFixedWidth(DeviceList->GetWidth());
 			item->SetClass(L"ListItem Content");
 			item->SetFixedHeight(26);
 			item->SetText(text);
-			DeviceList->Add(item);
+			DeviceList_Data* itemdata = new DeviceList_Data;
+			itemdata->SetParent(item);
+			itemdata->SetIndex(DeviceList->GetCount() - 1 /* 添加IP地址按钮 */ - 1 /* 从0开始计数 */);
+			itemdata->SetEvent(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+			item->SetUserDataBase(itemdata);
+			item->AttachMouseEnter(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+			item->AttachMouseLeave(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
 		}
 	}
 	return WindowImplBase::HandleMessage(uMsg, wParam, lParam);
@@ -324,7 +327,7 @@ bool MainWindow::InitElements() {
 	DeviceList = Find<ListBox>(L"DEVICELIST");
 	DeviceList_Refushbtn = Find<Button>(L"DEVICELIST_REFUSHBTN");
 	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
-	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
+	DeviceList_addipbtn = Find<Button>(L"AddItemControl");
 
 	rppagetab = Find<CheckBox>(L"remote_power_tab");
 	rppage = Find<VBox>(L"remote_power_page");
@@ -386,6 +389,8 @@ bool MainWindow::InitElements() {
 		DeviceList_searchbox->AttachTextChange(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
 	if (rpfgroup_time_edit)
 		rpfgroup_time_edit->AttachKillFocus(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
+	if (DeviceList_addipbtn)
+		DeviceList_addipbtn->AttachClick(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
 	if (rpfgroup_check) {
 		rpfgroup_check->AttachSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
 		rpfgroup_check->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
@@ -559,7 +564,7 @@ bool MainWindow::HandleBasicItemClick_SelProc(CtrlEventArgs& args) {
 			if (Item->GetCount() == 2)
 				continue;
 			CurrentProc = (DWORD)Item->GetFlag();
-			Item->SetFixedHeight(88);
+			Item->SetFixedHeight(80);
 
 			HBox* ItemButtons = new HBox;
 			ItemButtons->SetMargin({ 8, 0, 8, 0 });
@@ -729,6 +734,49 @@ bool MainWindow::HandleAdvanceItemClick_RightView(EventArgs* args) {
 	}
 	return false;
 }
+bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	if (DeviceList_Data* itemdata = dynamic_cast<DeviceList_Data*>(args->pSender->GetUserDataBase())) {
+		if (args->Type == kEventMouseEnter)
+			itemdata->SetVisible(true);
+		else if (args->Type == kEventMouseLeave) {
+			if (*itemdata != FindControl(args->ptMouse))
+				itemdata->SetVisible(false);
+		}
+		else if (args->Type == kEventClick) {
+			if (args->lParam == DeviceList_Data::BtnDelete) {
+				DeviceInfodata.erase(DeviceInfodata.begin() + itemdata->GetIndex());
+				args->pSender->GetParent()->Remove(args->pSender);
+			}
+			else if (args->lParam == DeviceList_Data::BtnEdit) {
+				if (itemdata->IsDoingEdit())
+					itemdata->RemoveEdit();
+				else
+					itemdata->DoEdit();
+			}
+		}
+		else if (args->Type == kEventKillFocus) {
+			if (args->lParam == DeviceList_Data::EditEdit) {
+				std::string szip;
+				win32::UnicodeToMBCS(itemdata->GetEditText(), szip);
+				if (!IsIPv4Valid(szip)) {
+					MessageBoxW(Main::hWnd, L"IP地址格式不正确。", L"参数错误", MB_OK | MB_ICONERROR);
+					itemdata->FocusEdit();
+					return true;
+				}
+				DWORD dwip = InetStringToNumber(szip);
+				DeviceInfodata[itemdata->GetIndex()].ipaddr = dwip;
+				itemdata->ApplyEdit();
+			}
+		}
+		return true;
+	}
+	else if (Tag == L"AddItemControl") {
+		OnHostAlive(NULL);
+	}
+	return true;
+}
 bool MainWindow::HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
@@ -753,6 +801,7 @@ bool MainWindow::HandleAdvanceItemClick_RemotePower(EventArgs* args) {
 		std::wstring szVal = rpfgroup_time_edit->GetText();
 		RemoveZero(szVal);
 		if (szVal.empty()) szVal = L"0";
+		rpfgroup_time_edit->SetText(szVal);
 		DWORD num = 0;
 		try {
 			num = std::stoul(szVal);
@@ -788,10 +837,10 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
 	if (Tag.compare(0, 7, L"REMOTE_") == 0) {
-		if (!DeviceList || DeviceList->GetCount() != DeviceInfodata.size())
-			return false;
-		for (int i = 0; i < DeviceList->GetCount(); ++i) {
-			CheckBox* item = (CheckBox*)DeviceList->GetItemAt(i);
+		if (!DeviceList || DeviceList->GetCount() != DeviceInfodata.size() + 1)
+			return true;
+		for (int i = 0; i < DeviceList->GetCount() - 1; ++i) {
+			CheckHBox* item = (CheckHBox*)DeviceList->GetItemAt(i);
 			if (!item) continue;
 			if (!item->IsSelected()) continue;
 			{
@@ -834,14 +883,16 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 				}
 				else if (Tag == L"REMOTE_SENDCMD") {
 					std::wstring program;
-					std::wstring args;
-					SplitCmdLine(rccmdedit->GetText(), &program, &args);
-					Main::SendCOMDOpenProgram(ip, program, args, 1, FALSE);
+					std::wstring szargs;
+					SplitCmdLine(rccmdedit->GetText(), &program, &szargs);
+					Main::SendCOMDOpenProgram(ip, program, szargs, 1, FALSE);
 				}
+				else continue;
+				return true;
 			}
 		}
 	}
-	return false;
+	return true;
 }
 void MainWindow::InitDefaultSettings() {
 	Main::SetSelfAllowTop(ALLOWTOP);
@@ -890,7 +941,6 @@ bool MainWindow::SelProcAddItem(CustomCheckVBox* Item, CustomCommonItem* ItemCon
 	auto* DescriptionInfo = ProcessInfo->DescriptionInfo;
 	if (!DescriptionInfo) {
 		ItemContent->SetTitleText(ProcessInfo->ProcessName);
-
 		return false;
 	}
 	ItemContent->SetTitleText(ProcessInfo->DescriptionInfo->ProcessDescription);
@@ -900,8 +950,6 @@ bool MainWindow::SelProcAddItem(CustomCheckVBox* Item, CustomCommonItem* ItemCon
 bool MainWindow::FetchProcess() {
 	std::lock_guard<std::mutex> lock(Processes_mtx);
 	win32::GetProcessList(Processes);
-
-	// 过滤词由 UI 线程改写，这里先加锁取一份快照，后续循环只用快照
 	std::wstring FilterText;
 	{
 		std::lock_guard<std::mutex> filterLock(SearchProc_mtx);
@@ -974,13 +1022,15 @@ ProcDescInfo* MainWindow::GetFileDisplayInfo(DWORD ProcessID) {
 	ProcessDescriptionInfo_.emplace(Arg_ProcessPath, ret);
 	return ret;
 }
-
 void MainWindow::RefushDeviceList() {
 	if (!DeviceList || !DeviceList_Refushbtn) return;
 	std::vector<IpAddressMask> ipaddr;
 	if (!GetIpAddressListWithMask(ipaddr)) return;
 	DeviceInfodata.clear();
-	DeviceList->RemoveAll();
+	for (DWORD i = 0; i < DeviceList->GetCount(); ++i) {
+		if (DeviceList->GetItemAt(0)->GetName() != L"AddItemControl")
+			DeviceList->RemoveAt(0);
+	}
 	DeviceList_Refushbtn->SetClass(L"Button ButtonText IconCancel");
 	cancelFlag->store(false, std::memory_order_release);   // 每次扫描用一份干净的取消标志
 	DeviceListScanning = true;
@@ -1010,4 +1060,97 @@ void MainWindow::FilterDevices() {
 		LowerString(text);
 		item->SetVisible(text.find(SearchDevice) != std::wstring::npos);
 	}
+}
+
+DeviceList_Data::DeviceList_Data(DWORD index)
+	: DeleteBtn(new Button), EditBtn(new Button), Parent(nullptr), Index(0)
+	, space(new Control), Edit(nullptr){ };
+void DeviceList_Data::SetEvent(EventCallback callback) {
+	callback_ = std::move(callback);
+}
+void DeviceList_Data::SetIndex(DWORD index) {
+	Index = index;
+}
+bool DeviceList_Data::SetParent(CheckHBox* c) {
+	if (!c) return false;
+	if (c->Add(space) && c->Add(EditBtn) && c->Add(DeleteBtn))
+		Parent = c;
+	else return false;
+	space->SetMinWidth(DUI_LENGTH_STRETCH);
+	DeleteBtn->SetClass(L"Button IconClear");
+	DeleteBtn->SetFixedWidth(26);
+	DeleteBtn->SetFixedHeight(26);
+	DeleteBtn->AttachClick(EVENT(OnEvent, EventArgs*));
+	DeleteBtn->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
+	DeleteBtn->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
+	EditBtn->SetClass(L"Button IconEdit");
+	EditBtn->SetFixedWidth(26);
+	EditBtn->SetFixedHeight(26);
+	EditBtn->AttachClick(EVENT(OnEvent, EventArgs*));
+	EditBtn->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
+	EditBtn->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
+	space->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
+	space->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
+	SetVisible(false);
+	return true;
+}
+void DeviceList_Data::SetVisible(bool v) {
+	DeleteBtn->SetVisible(v);
+	EditBtn->SetVisible(v);
+}
+void DeviceList_Data::DoEdit() {
+	if (Edit) return;
+	Edit = new RichEdit;
+	Parent->AddAt(Edit, 0);
+	Edit->SetBkColor(0xFFFFFFFF);
+	Edit->SetText(Parent->GetText());
+	Edit->SetVerAlignType(kVerAlignCenter);
+	Edit->AttachKillFocus(EVENT(OnEvent, EventArgs*));
+	Edit->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
+	Edit->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
+	Edit->SetFocus();
+	EditBtn->SetClass(L"Button IconCancel");
+	space->SetVisible(false);
+}
+bool DeviceList_Data::IsDoingEdit() {
+	return Edit;
+}
+void DeviceList_Data::FocusEdit() {
+	Edit->SetFocus();
+}
+void DeviceList_Data::ApplyEdit() {
+	Parent->SetText(Edit->GetText());
+	RemoveEdit();
+}
+void DeviceList_Data::RemoveEdit() {
+	Edit->GetParent()->Remove(Edit);
+	space->SetVisible(true);
+	Edit = nullptr;
+	EditBtn->SetClass(L"Button IconEdit");
+}
+bool DeviceList_Data::OnEvent(EventArgs* args) {
+	args->wParam = Index;
+	if (args->pSender == DeleteBtn)
+		args->lParam = BtnDelete;
+	else if (args->pSender == EditBtn)
+		args->lParam = BtnEdit;
+	else if (args->pSender == space)
+		args->lParam = Controlspace;
+	else if (args->pSender == Edit)
+		args->lParam = EditEdit;
+	else return true;
+	args->pSender = Parent;
+	if (callback_) return callback_(args);
+}
+DWORD DeviceList_Data::GetIndex() const {
+	return Index;
+}
+std::wstring DeviceList_Data::GetEditText() const {
+	return Edit->GetText();
+}
+bool DeviceList_Data::operator==(Control* c) {
+	return c == DeleteBtn || c == EditBtn || c == space || c == Edit;
+}
+bool DeviceList_Data::operator!=(Control* c) {
+	return c != DeleteBtn && c != EditBtn && c != space && c != Edit;
 }

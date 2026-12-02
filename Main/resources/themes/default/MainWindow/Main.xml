@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Window size="580,400" mininfo="580,400" caption="0,0,90,32" shadowattached="false" sizebox="0,0,0,0">
+<Window size="580,420" mininfo="580,420" caption="0,0,90,32" shadowattached="false" sizebox="0,0,0,0">
 	<VBox padding="0,0,0,0" name="root">
 		<!-- 标题栏 -->
 		<HBox height="32" bkcolor="BackgroundDefault" name="titlebkg">
@@ -112,7 +112,7 @@
 					<CustomEdit name="EditChannel" dataid="FEATURE_SETCHANNEL"
 								titletextid="FEATURE_SETCHANNEL" contenttextid="FEATURE_SETCHANNEL_CONTENT"
 								edittext="1" editwidth="64" inputtype="number"/>
-					<HBox name="WorkSpace" margin="0,8,0,0" minheight="240">
+					<HBox name="WorkSpace" margin="0,8,0,8" minheight="208">
 						<VBox name="LeftView">
 							<HBox name="LeftTab" height="26">
 								<Option class="TabBtn" width="48" height="26" name="remote_power_tab" text="基本" align="center" selected="true"/>
@@ -158,11 +158,13 @@
 						</VBox>
 						<VBox name="HackerRightView" width="160" margin="8,0,0,0">
 							<HBox name="DeviceToolbar" height="26">
-								<RichEdit class="Edit EditText" name="DEVICELIST_SEARCHEDIT" width="134"
+								<RichEdit class="Edit EditText" name="DEVICELIST_SEARCHEDIT" width="stretch"
 										  autohscroll="true" valign="center" align="vcenter"/>
 								<Button class="Button ButtonText Iconreflush" name="DEVICELIST_REFUSHBTN" width="26" height="26"/>
 							</HBox>
-							<VListBox class="Group" name="DEVICELIST" vscrollbar="true"/>
+							<VListBox class="Group" name="DEVICELIST" vscrollbar="true">
+								<Button class="Button ButtonText Iconadd" name="AddItemControl" width="stretch" height="26"/>
+							</VListBox>
 						</VBox>
 					</HBox>
 				</VListBox>
