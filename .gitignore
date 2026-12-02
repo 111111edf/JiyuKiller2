@@ -448,3 +448,5 @@ Lib/**/libcef_dll_wrapper.lib
 Lib/**/libcef_dll_wrapper_d.lib
 Lib/**/libInjecter.lib
 Lib/**/Tool.lib
+UILib/third_party/cef_wrapper/Lib/
+
