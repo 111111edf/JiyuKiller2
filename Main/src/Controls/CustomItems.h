@@ -35,6 +35,7 @@ enum ControlType : unsigned char {
 	TypeCustomCombo,
 	TypeCustomEdit,
 	TypeCustomTitleBar,
+	TypeCustomListItem,
 };
 
 class CustomItem;
@@ -157,6 +158,10 @@ public:
 	bool OnItemEvent(EventArgs* Args) { return Dispatch(Args); }
 };
 
+typedef LabelTemplate<VBox>  LabelVBox;
+typedef LabelTemplate<HBox>  LabelHBox;
+typedef LabelTemplate<ListBox> LabelListbox;
+
 typedef ButtonTemplate<VBox>  ButtonVBox;
 typedef ButtonTemplate<HBox>  ButtonHBox;
 typedef ButtonTemplate<ListBox> ButtonListbox;
@@ -184,6 +189,7 @@ typedef CustomBaseItem<CheckListbox> CustomCheckListBox;
 #define DUI_CTR_CUSTOM_COMBO			L"CustomCombo"
 #define DUI_CTR_CUSTOM_EDIT				L"CustomEdit"
 #define DUI_CTR_CUSTOM_TITLEBAR			L"CustomTitleBar"
+#define DUI_CTR_CUSTOM_LISTITEM			L"CustomListItem"
 
 /* 具有「图标 + 标题 + 说明」外观的复合项基类，所有可配置功能项都基于它 */
 class CustomCommonItem : public CustomBaseItem<HBox> {
@@ -528,4 +534,26 @@ public:
 protected:
 	Button*   BackButton;
 	Label*    Title;
+};
+
+/// 单行列表项
+class CustomListItem : public CustomBaseItem<CheckHBox> {
+public:
+	CustomListItem();
+	~CustomListItem() override = default;
+	bool DoEdit();
+	void ApplyEdit();
+	void RemoveEdit();
+	void FocusEdit();
+	bool IsDoingEdit();
+protected:
+	void SetToolButtonVisible(bool Val);
+	bool OnButtonEvent(EventArgs* Msg);
+	bool OnEditEvent(EventArgs* Msg);
+	virtual bool MouseEnter(EventArgs& msg) override;
+	virtual bool MouseLeave(EventArgs& msg) override;
+	RichEdit* Edit;
+	Control* Space;
+	Button* EditButton;
+	Button* DeleteButton;
 };

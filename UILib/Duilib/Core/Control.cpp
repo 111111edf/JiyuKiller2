@@ -136,7 +136,7 @@ Control::~Control()
 
 std::wstring Control::GetType() const
 {
-	return _T("Control");
+	return DUI_CTR_CONTROL;
 }
 
 std::wstring Control::GetBkColor() const
