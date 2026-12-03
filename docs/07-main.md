@@ -101,7 +101,7 @@ PostBuild: $(SolutionDir)upload.exe $(Configuration)_$(Platform)
 | `src/Entry.cpp`、`src/build.h` | 入口、`_WIN32_WINNT_WIN7` | 是 |
 | `src/App/MainThread.*`、`MainWindow.*` | UI 线程、主窗口与全部事件处理 | 是 |
 | `src/Bootstrap/AppGlobal.*`、`InitProtect.cpp` | `g_hInstance`/`EnabledDebug`；静态期清理 | 是 |
-| `src/Common/{CustomDefines.h,UiHelper.h,Logger.*,Console.*,CheckUIAccess.*}` | `dataid` 宏、模板工具、日志、控制台、UIAccess | 是 |
+| `src/Common/{CustomDefines.h,UiHelper.h,Logger.*,Console.*,CheckUIAccess.*}` | 控件名宏（与 `Main.xml` 的 `name` 一一对应）、`dataid` 宏、模板工具、日志、控制台、UIAccess | 是 |
 | `src/Controls/CustomItems.h`、`Custom*.cpp` | 复合项契约、`CustomBaseItem<BoxT>`、7 个复合项实现 | 是 |
 | `src/Controls/CustomItemFactory.*`、`CustomVideoPlayer.*` | 标签工厂、视频画面控件 | 是 |
 | `src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` | 页面框架（无独立 PageManager.h） | 是 |
@@ -160,22 +160,31 @@ LoadWindow
 | `WM_NCCALCSIZE` | 非最大化时四边内缩 7px（≤Win8.1 再 +1px）、顶边 1px |
 | `WM_NCHITTEST` | 7px 调节区，四角优先，返回 `HTTOPLEFT`… |
 | `WM_NCPAINT` | 仅 `Winver <= 9908` 时 `PatBlt` 手绘边框 |
-| `WM_NCACTIVATE` | `Winver > 9908` 时切换 `title` 的 `bkcolor`（`ThemeTransparent14/10`） |
+| `WM_NCACTIVATE` | `Winver > 9908` 时切换 `_Title` 的 `bkcolor`（`ThemeTransparent14/10`） |
 | `WM_DISPLAYCHANGE`/`WM_SIZE` | 按容器宽高比重算画面尺寸与 letterbox/pillarbox 边距 |
 | `WM_ADDPROCESSITEM` | `wParam` = `new std::vector<ProcessInfo>`，UI 线程消费并释放；无人接管也释放 |
-| `WM_ONVIDEOFRAME` | 新帧 → `videoplayer->Invalidate()` |
+| `WM_ONVIDEOFRAME` | 新帧 → `GetControl<VideoPlayerControl>(_VideoPlayerView)->Invalidate()` |
 | `WM_ONFETCHDEVICE` | `(ip,this)` 追加设备项；`(this,1)` 扫描结束 |
 | `WM_SETOWNER` | WinEvent 钩子为弹窗认领 owner |
 
-`Winver = win32::GetWindowsVer()`，`9908` 是 Win8.1 分界；≤Win8.1 时 `InitWindow` 清空 `title`/`titlebkg` 背景色。
+`Winver = win32::GetWindowsVer()`，`9908` 是 Win8.1 分界；≤Win8.1 时 `InitWindow` 清空 `_Title`/`_TitleBkg` 背景色（此时 `Controls` 尚未登记，直接用 `Find<T>()` 取用）。
 
-**XML 主题**：静态界面全部在 `resources/themes/default/MainWindow/Main.xml`（146 行）——标题栏（`titlebkg`/`title`/最小化/最大化/还原/关闭）、左侧 `VListBox name="Tab"` 三个 `ListContainerElement`（`TAB_SETTING_PAGE`/`TAB_BASICFEATURE_PAGE`/`TAB_HACKFEATURE_PAGE`）、右侧三页的标题栏与内容容器、高级页 `WorkSpace`（设备列表与远程操作按钮）。约定：
+**XML 主题**：静态界面全部在 `resources/themes/default/MainWindow/Main.xml`（185 行）——标题栏（`titlebkg`/`title`/最小化/最大化/还原/关闭）、左侧 `VListBox name="Tab"` 三个 `ListContainerElement`（`TAB_SETTING_PAGE`/`TAB_BASICFEATURE_PAGE`/`TAB_HACKFEATURE_PAGE`）、右侧三页的标题栏与内容容器、高级页 `WorkSpace`（设备列表与远程操作按钮）。约定：
 
 * 纵向列表必须 `VListBox`（普通 `ListBox` 拿到空 `Layout`，不会纵向排列）；
-* `name` 供 `Find<T>()` 取名，`dataid` 承载功能标识（对应 `CustomDefines.h` 的 `FEATURE_*`）；
+* `Main.xml` 里每个 `name` 都在 `CustomDefines.h` 有同名宏，代码里取控件只写宏、不写字面量；改 `name` 必须同步改宏；
+* `name` 只用于取控件，`dataid` 承载功能标识（对应 `CustomDefines.h` 的 `FEATURE_*` 宏）；两套宏分节维护，少数同名控件（`hKeyHide`/`hKeyShow`/`WorkSpace`）的控件名宏带类型后缀（`_hKeyHidePanel`/`_hKeyShowPanel`/`_WorkSpaceBox`）；
 * `class` 必须是元素的第一个属性——`WindowBuilder::_Parse` 有 `ASSERT`（`WindowBuilder.cpp:380,484`）。
 
-`InitElements()` 只做绑定：`new PageManager(pTab)` → 三页 `GetPage(...)`+`AddChild(标题栏, 内容)` → 取需运行期改属性的控件 → 给 `ContentSetting/ContentBasic/ContentHacker` 挂 `AttachItemEvent` → 绑普通控件事件 → **先把三页全 `SetVisible(false)`**，再 `SelectPage(StrBasicPage)`、`BasicPage->SelectChildPage(0)`。这是页面可见性的唯一保证。数据驱动的项仍由代码建：进程项 `AddCustomItem<CustomCheckVBox>`（含"定位进程/结束进程/选择"按钮）、设备项 `new CheckBox`。
+**控件绑定**：`MainWindow` 不再为每个控件留成员，运行期要改属性/取值的控件统一放进 `ControlMap Controls`（Key 为控件名宏）。三个入口职责互不重叠：
+
+| 接口 | 用途 | 说明 |
+| --- | --- | --- |
+| `Find<T>(Name)` | 绑定期一次性取用 | `FindControl(Name)` + `dynamic_cast`，不登记 |
+| `AddControl<T>(Name)` | `InitElements` 登记 | 取控件并校验类型；XML 里没有该控件或类型不符时 `assert` 并返回 `false`（不登记空项） |
+| `GetControl<T>(Name)` | 运行期使用 | 查 `Controls`；未登记时 `assert` 并返回 `nullptr` |
+
+`InitElements()` 的顺序：**先登记并校验全部运行期控件** → `new PageManager(GetControl<ListBox>(_Tab))` → 三页 `GetPage(...)`+`AddChild(标题栏, 内容)` → 热键项 `SetDesthKey` → 给 `_ContentSetting`/`_ContentBasic`/`_ContentHacker` 挂 `AttachItemEvent` → 绑普通控件事件 → **先把三页全 `SetVisible(false)`**，再 `SelectPage(StrBasicPage)`、`BasicPage->SelectChildPage(0)`。这是页面可见性的唯一保证。标题栏与内容容器只由 `Page` 持有、不在 `Controls` 里。数据驱动的项仍由代码建：进程项 `AddCustomItem<CustomCheckVBox>`（含"定位进程/结束进程/选择"按钮）、设备项 `new CheckHBox` + `ListItemToolBtn`；设备列表末尾的"添加设备"项是 XML 声明的 `ITEM_ADDDEVICEITEM`，代码按这个 `name` 判定保留。
 
 **Page / PageManager**（`Pages.h`）：`Page` 只记录 `TabItem` 与 `ChildPage{TitleBar,Content}`、`Visible`、`CurrentChildPage`，**不创建不销毁控件**；`SetVisible(true)` 只显示当前子页，`Visible==false` 时 `SelectChildPage` 只记索引（`Page.cpp:10-15`）。`PageManager` 构造即 `AttachSelect`，`Select()` 遍历 `Pages` 逐个 `SetVisible(Item==SourceItem)` 并同步选项卡 `Selected`——"隐藏其它页面"集中在此。页面 ID 为 `StrSettingPage/StrBasicPage/StrAdvacePage`（`Advace` 为源码既有拼写）。
 
@@ -286,7 +295,7 @@ README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"
 
 **代码层限制**
 
-* `InitDefaultSettings()` 在 `InitElements()` 之前执行，此时 `pShowhKey` 仍是 `nullptr`，其中 `SetVisible(USEDIFFERENTHKEY)` 是死代码。
+* `InitDefaultSettings()` 在 `InitElements()` 之前执行，此时 `Controls` 还空着，所以它用 `Find<CustomhKeyPanel>(_hKeyShowPanel)` 直接取控件（不用 `GetControl`）。
 * "定位进程/结束进程/选择"与 `L"无"` 均为硬编码中文，未走 `textid`。
 * `FilterDevices()` 用 `SearchProc_mtx` 而非 `SearchDevice_mtx` 加锁，与写入方语义不一致。
 * `~MainWindow` 在 `SelectObject` 返回值不等于 `hBrush` 时 `assert(0)` 后直接 `return`，跳过 `ReleaseDC`。
@@ -300,7 +309,7 @@ README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"
 | `Main/src/Entry.cpp` | `LoadWindow`、`wWinMain`、`CPlApplet`、`DllMain` |
 | `Main/src/App/MainThread.cpp`、`MainWindow.{h,cpp}` | 初始化顺序、消息处理、`InitElements`、各 `Handle*Click` |
 | `Main/src/Bootstrap/{AppGlobal.cpp,InitProtect.cpp}` | `g_hInstance`、静态期 `KillSBZMjfglzs()` |
-| `Main/src/Common/{CustomDefines.h,UiHelper.h,CheckUIAccess.cpp,Logger.cpp,Console.cpp}` | `dataid`、事件模板、UIAccess、日志、控制台 |
+| `Main/src/Common/{CustomDefines.h,UiHelper.h,CheckUIAccess.cpp,Logger.cpp,Console.cpp}` | 控件名/`dataid` 宏、事件模板、UIAccess、日志、控制台 |
 | `Main/src/Controls/{CustomItems.h,CustomItemFactory.cpp,CustomVideoPlayer.*}` | 复合项契约、标签工厂、画面控件 |
 | `Main/src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` | 页面可见性规则 |
 | `Main/src/Script/{UserScript.*,UserScriptBridge.cpp,UserScriptPage.cpp}` | Lua 封装与宿主门面 |

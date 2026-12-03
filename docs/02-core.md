@@ -137,7 +137,7 @@ URL / 程序 / 锁键鼠的字段顺序取自 `Core/temp/test.py` 的 `send_open
 | `MESSPayloadBlackscreenBase` / `NoText` | 36 / 结构体 40、**线上 39** | `msg_type 0x20`、`start_flag`、`lock_input`、`timer_flag`、`timeout` 等；`NoText` 多 `pad[3]`，长度用 `offsetof(pad)+3` |
 | `MESSPayloadBlackscreenStop` | 13 | `#pragma pack(1)`：`total_size 13 / msg_type 0x20 / start_flag 0x90000000 / tail 0x01` |
 
-黑屏是**双路径**（见 `Core/temp/README.md` 的"黑屏命令的双路径之谜"）：MESS `msg_type=0x20` + `start_flag=0x80000000` 设置学生端黑屏窗口与 bit 0x20；COMD `case 0x06`（`SendCOMDLockInput`）真正锁键鼠。`Main` 的"黑屏"按钮两条一起发（`MainWindow.cpp:695-696`），解除只发 MESS 停止包（`start_flag=0x90000000`）。`SendMESSBlackscreen()`（`NetWork.cpp:278`）先**单播**到 `ipaddr : 5000+频道*512`（实测生效），再**组播**一份到频道会话端点，组播前 `SetMulticastInterface(目标同网段本机地址)` + `SetMulticastTTL(64)`；两个包内容相同且幂等，频道非法直接 false。
+黑屏是**双路径**（见 `Core/temp/README.md` 的"黑屏命令的双路径之谜"）：MESS `msg_type=0x20` + `start_flag=0x80000000` 设置学生端黑屏窗口与 bit 0x20；COMD `case 0x06`（`SendCOMDLockInput`）真正锁键鼠。`Main` 的"黑屏"按钮两条一起发（`MainWindow.cpp:901-902`），解除只发 MESS 停止包（`start_flag=0x90000000`）。`SendMESSBlackscreen()`（`NetWork.cpp:278`）先**单播**到 `ipaddr : 5000+频道*512`（实测生效），再**组播**一份到频道会话端点，组播前 `SetMulticastInterface(目标同网段本机地址)` + `SetMulticastTTL(64)`；两个包内容相同且幂等，频道非法直接 false。
 
 ### 5.5 频道公式
 
@@ -153,7 +153,7 @@ channel ∈ [1, 32]
 
 ### 5.6 `WM_ONVIDEOFRAME`
 
-`Core/build/defines.h:33`：`#define WM_ONVIDEOFRAME (WM_USER + 0x102)`（同处还有 `WM_SETOWNER = +0x100`、`WM_CONTROLERCRASH = +0x101`、`WM_ONFETCHDEVICE = +0x103`）。`OnModifyVideoStreamVideoFrame()` 每帧 `frameSeq++` 后 `PostMessageW(hWnd, WM_ONVIDEOFRAME, (WPARAM)Main::OnModifyVideoStreamVideoFrame, NULL)`（`modifyvideostream.cpp:237`）；`Main` 用 `wParam` 比对函数地址后刷新预览（`MainWindow.cpp:260-264`）。`Main/src/Common/CustomDefines.h:66` 只留注释、不重复定义。
+`Core/build/defines.h:33`：`#define WM_ONVIDEOFRAME (WM_USER + 0x102)`（同处还有 `WM_SETOWNER = +0x100`、`WM_CONTROLERCRASH = +0x101`、`WM_ONFETCHDEVICE = +0x103`）。`OnModifyVideoStreamVideoFrame()` 每帧 `frameSeq++` 后 `PostMessageW(hWnd, WM_ONVIDEOFRAME, (WPARAM)Main::OnModifyVideoStreamVideoFrame, NULL)`（`modifyvideostream.cpp:237`）；`Main` 用 `wParam` 比对函数地址后刷新预览（`MainWindow.cpp:260-265`）。`Main/src/Common/CustomDefines.h:154` 只留注释、不重复定义。
 
 ## 6. 主要子系统
 
@@ -214,7 +214,7 @@ SetTargetPID(pid) → StartInjectControler()
 
 ### 6.6 网段扫描（`utils/NetWork_util`）
 
-`IsHostAlive(ip, timeout = 3000)` 做单地址 ICMP；`ScanIPRangeParallel(start,end,onHostAlive,onComplete,cancelFlag,threadCount)` 扫描闭区间，`threadCount == 0` 按 CPU 核数（上限 64，不超过地址数），工作线程复用 ICMP 句柄，`onComplete` 恰好一次；`ScanSubnet(ip, netmask, ...)` 排除网络/广播地址，`/31`、`/32` 直接 `onComplete(false)`，用 64 位运算避免回绕。单地址超时 200ms。`Main` 的设备扫描（`MainWindow.cpp:852`）即调用 `ScanSubnet`，结果通过 `WM_ONFETCHDEVICE` 回 UI。
+`IsHostAlive(ip, timeout = 3000)` 做单地址 ICMP；`ScanIPRangeParallel(start,end,onHostAlive,onComplete,cancelFlag,threadCount)` 扫描闭区间，`threadCount == 0` 按 CPU 核数（上限 64，不超过地址数），工作线程复用 ICMP 句柄，`onComplete` 恰好一次；`ScanSubnet(ip, netmask, ...)` 排除网络/广播地址，`/31`、`/32` 直接 `onComplete(false)`，用 64 位运算避免回绕。单地址超时 200ms。`Main` 的设备扫描（`MainWindow.cpp:1076`）即调用 `ScanSubnet`，结果通过 `WM_ONFETCHDEVICE` 回 UI。
 
 ### 6.7 进程 / 服务清理
 

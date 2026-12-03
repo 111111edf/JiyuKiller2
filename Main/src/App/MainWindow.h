@@ -2,6 +2,8 @@
 #include "build.h"
 
 #include <atomic>
+#include <cassert>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -43,9 +45,30 @@ struct DeviceInfo {
 	std::wstring name;
 	bool IsLockedInput;
 };
-class DeviceList_Data : public UserDataBase {
+/// 控件登记项：登记时就必须有控件，因此表里不存在空项
+struct ControlInfo {
+	explicit ControlInfo(Control* control)
+		: Control_(control)
+		, type(control ? control->GetType() : std::wstring())
+	{
+		assert(control);
+	}
+	Control*     Control_;
+	std::wstring type; // 登记时的控件类型（Control::GetType()），排查用
+	/// <summary>
+	/// 取指定类型的控件
+	/// </summary>
+	/// <returns>控件指针，类型不符时为 nullptr</returns>
+	template <class T>
+	T* Get() const {
+		return dynamic_cast<T*>(Control_);
+	}
+};
+/// 运行期需要改属性/取值的控件表，Key 为控件名（Common/CustomDefines.h 的控件名宏）
+using ControlMap = std::map<std::wstring, ControlInfo>;
+class ListItemToolBtn : public UserDataBase {
 	Control*      space;
-	CheckHBox*    Parent;
+	LabelBox*     Parent;
 	DWORD         Index;
 	Button*       DeleteBtn;
 	Button*       EditBtn;
@@ -58,11 +81,11 @@ public:
 		Controlspace,
 		EditEdit,
 	};
-	DeviceList_Data(DWORD index = 0);
-	~DeviceList_Data() = default;
+	ListItemToolBtn(DWORD index = 0);
+	~ListItemToolBtn() = default;
 	void SetEvent(EventCallback callback);
 	void SetIndex(DWORD index);
-	bool SetParent(CheckHBox* c);
+	bool SetParent(LabelBox* c);
 	void SetVisible(bool v);
 	void DoEdit();
 	bool IsDoingEdit();
@@ -86,18 +109,9 @@ public:
 	virtual std::wstring GetSkinFile() override;
 	virtual LRESULT HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) override;
 	virtual LRESULT OnNcActivate(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) override;
-
-	/// <summary>
-	/// 自定义控件工厂：把 XML 标签映射成复合项/自定义控件
-	/// </summary>
-	/// <param name="pstrClass">XML 标签名</param>
-	/// <returns>控件指针，未登记的标签交给 duilib 处理</returns>
 	virtual Control* CreateControl(const std::wstring& pstrClass) override;
-
 	void InitIcon();
-
 	bool InitElements();
-
 	void RefushDisplayPID();
 
 	bool HandleSettingItemClick(CtrlEventArgs& args);
@@ -106,7 +120,13 @@ public:
 	bool HandleBasicItemClick_SelProc(EventArgs* args);
 	bool HandleAdvanceItemClick(CtrlEventArgs& args);
 	bool HandleAdvanceItemClick_RightView(EventArgs* args);
+	bool HandleAdvanceItemClick_FilterProcList(EventArgs* args);
+
 	bool HandleAdvanceItemClick_DeviceList(EventArgs* args);
+	bool DeviceListAddItem(DWORD ip);
+	bool DeviceListRemoveItem(DWORD iIndex);
+	bool DeviceListDoEditItem(DWORD iIndex);
+	bool DeviceListDoEditItem(ListItemToolBtn* iIndex);
 	bool HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args);
 	bool HandleAdvanceItemClick_RemotePower(EventArgs* args);
 	bool HandleAdvanceItemClick_RemoteMsg(EventArgs* args);
@@ -131,34 +151,53 @@ public:
 	void FilterDevices();
 
 	/// <summary>
-	/// 按名字取 XML 中声明的控件
+	/// 按名字取 XML 中声明的控件（绑定期一次性取用；运行期反复使用请先登记到 Controls）
 	/// </summary>
-	/// <param name="Name">控件名</param>
+	/// <param name="Name">控件名（Common/CustomDefines.h 的控件名宏）</param>
 	/// <returns>控件指针，找不到或类型不符时为 nullptr</returns>
-	template <class T>
+	template <class T = Control>
 	T* Find(const std::wstring& Name) const {
 		return dynamic_cast<T*>(FindControl(Name));
 	}
-	/* 若要在运行过程中修改控件属性，则在本类添加需要修改属性的控件
-	 * 
-	 */
-	// 所有需要被修改属性的控件
+
+	/// <summary>
+	/// 把 XML 中声明的控件登记到 Controls，并校验控件类型
+	/// </summary>
+	/// <param name="Name">控件名（Common/CustomDefines.h 的控件名宏）</param>
+	/// <returns>true：登记成功；false：XML 中无此控件或类型不符（不登记空项）</returns>
+	template <class T = Control>
+	bool AddControl(const std::wstring& Name) {
+		T* Ctrl = Find<T>(Name);
+		if (!Ctrl) {
+			assert(false && "XML 中没有该控件，或控件类型与预期不符");
+			return false;
+		}
+		Controls.insert_or_assign(Name, ControlInfo(Ctrl));
+		return true;
+	}
+
+	/// <summary>
+	/// 取已登记的控件（运行期使用）
+	/// </summary>
+	/// <param name="Name">控件名（Common/CustomDefines.h 的控件名宏）</param>
+	/// <returns>控件指针，未登记或类型不符时为 nullptr</returns>
+	template <class T = Control>
+	T* GetControl(const std::wstring& Name) const {
+		auto it = Controls.find(Name);
+		if (it == Controls.end()) {
+			//assert(false && "控件没有在 InitElements 里登记");
+			return nullptr;
+		}
+		return it->second.Get<T>();
+	}
+
+	// 运行期需要修改属性/取值的控件全部登记在这里，不再为每个控件单独留成员
+	ControlMap Controls;
+
 	PageManager*		pPageManager				= nullptr; // 页面管理器
 	Page*				SettingPage					= nullptr; // 设置页面
 	Page*				BasicPage					= nullptr; // 基本功能页面
 	Page*				HackerPage					= nullptr; // 高级功能页面
-	ListBox*			BasicPage_SelProc			= nullptr; // 基本功能 - 选择进程页面 - 进程列表
-	CustomCombo*		pFilterCheckedProcesses		= nullptr; // 基本功能 - 主页面 - 进程过滤模式
-	Label*				pFilterCheckedProcstitle	= nullptr; // 基本功能 - 主页面 - 进程过滤列表标题
-	VBox*				FiltedProcesses_group		= nullptr; // 基本功能 - 主页面 - 被阻止显示的进程分组
-	ListBox*			FilterProcesses_list		= nullptr; // 基本功能 - 主页面 - 被阻止显示的进程列表
-	CustomButton*		pOpenProcessButton			= nullptr; // 基本功能 - 主页面 - 打开进程按钮
-	CustomButton*		pOpenVideoFileButton		= nullptr; // 基本功能 - 主页面 - 打开视频文件按钮
-	CustomhKeyPanel*	pShowhKey					= nullptr; // 基本功能 - 主页面 - 隐藏快捷键
-	CustomhKeyPanel*	pHidehKey					= nullptr; // 基本功能 - 主页面 - 显示快捷键
-	VideoPlayerControl*	videoplayer					= nullptr; // 基本功能 - 主页面 - 修改的画面视频预览
-	VBox*				ModifyVideo_Priview			= nullptr; // 基本功能 - 主页面 - 修改的画面视频预览容器
-	RichEdit*			SearchBoxProcess			= nullptr; // 基本功能 - 选择进程页面 - 搜索框
 	ThreadTimer*		ThreadFetchProcess			= nullptr;
 	DWORD				LastProcCount				= (DWORD)-1;
 	DWORD				CurrentProc					= (DWORD)-1;
@@ -166,28 +205,8 @@ public:
 	std::wstring		SearchProc;							   // 基本功能 - 选择进程页面 - 搜索关键词
 	std::mutex			SearchProc_mtx;
 
-	ListBox*			DeviceList					= nullptr; // 高级功能 - 设备列表
-	Button*				DeviceList_Refushbtn		= nullptr; // 高级功能 - 设备列表刷新按钮
-	RichEdit*			DeviceList_searchbox		= nullptr; // 高级功能 - 设备列表搜索框
-	Button*				DeviceList_addipbtn			= nullptr; // 高级功能 - 添加设备按钮
-
-	VBox*				rppage						= nullptr; // 高级功能 - 远程电源操作页面
-	CheckBox*			rppagetab					= nullptr; // 高级功能 - 远程电源操作页面选项卡
-	HBox*				rpfgroup_tip				= nullptr; // 高级功能 - 远程电源操作 - 提示分组
-	RichEdit*			rpfgroup_tip_edit			= nullptr; // 高级功能 - 远程电源操作 - 提示
-	HBox*				rpfgroup_time				= nullptr; // 高级功能 - 远程电源操作 - 倒计时分组
-	RichEdit*			rpfgroup_time_edit			= nullptr; // 高级功能 - 远程电源操作 - 倒计时
-	CheckBox*			rpfgroup_check				= nullptr; // 高级功能 - 远程电源操作 - 友好模式复选框
 	bool				IsUseFriendlymode			= false;   // 高级功能 - 远程电源操作 - 启用友好模式
 	DWORD				rpftime						= 0;       // 高级功能 - 远程电源操作 - 倒计时数据
-
-	VBox*				rmpage						= nullptr; // 高级功能 - 远程消息页面
-	CheckBox*			rmpagetab					= nullptr; // 高级功能 - 远程消息页面选项卡
-	RichEdit*			rmmsgedit					= nullptr; // 高级功能 - 远程消息 - 消息
-
-	VBox*				rcpage						= nullptr; // 高级功能 - 远程命令页面
-	CheckBox*			rcpagetab					= nullptr; // 高级功能 - 远程命令页面选项卡
-	RichEdit*			rccmdedit					= nullptr; // 高级功能 - 远程命令 - 命令
 
 	std::wstring		SearchDevice;						   // 高级功能 - 设备列表 - 搜索关键词
 	std::mutex			SearchDevice_mtx;
@@ -208,7 +227,5 @@ public:
 	HDC hWindowdc = NULL;
 	HBRUSH hBrush = NULL;
 	HBRUSH oldBrush = NULL;
-	ListBox* pTab							= nullptr;
-	HBox* title								= nullptr;
 	std::wstring ClassName;
 };
