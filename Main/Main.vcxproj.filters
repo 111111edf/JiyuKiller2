@@ -497,4 +497,7 @@
   <ItemGroup>
     <Image Include="resources\icon.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Controls\CustomListItem.cpp" />
+  </ItemGroup>
 </Project>

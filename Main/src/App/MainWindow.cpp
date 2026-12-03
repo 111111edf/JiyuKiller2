@@ -103,13 +103,11 @@ void MainWindow::InitWindow() {
 	UserScriptBridge::InitGlobalObjects();
 	UserScriptBridge::AutoLoadControlerProcess();
 	Main::hWnd = m_hWnd;
-	pTab = Find<ListBox>(L"Tab");
-	title = Find<HBox>(L"title");
 	Winver = win32::GetWindowsVer();
 	if (Winver <= 9908) {
-		if (title) title->SetBkColor(L"");
-		if (Control* titlebkg = FindControl(L"titlebkg"))
-			titlebkg->SetBkColor(L"");
+		// 旧系统由本窗口自绘边框，标题栏不画背景色（此时 Controls 尚未登记，直接用 Find 取用）
+		if (auto* Title = Find<HBox>(_Title)) Title->SetBkColor(L"");
+		if (auto* TitleBkg = Find<Control>(_TitleBkg)) TitleBkg->SetBkColor(L"");
 	}
 	InitDefaultSettings();
 	InitElements();
@@ -130,14 +128,17 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 	switch (uMsg) {
 		case WM_DISPLAYCHANGE: {
 			Main::ReLoadModifyVideoStreamTargetSize(lParam);
-			if (Main::pShareProps && Main::EnableModifyVideoStream)
-				videoplayer->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
+			auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView);
+			if (Player && Main::pShareProps && Main::EnableModifyVideoStream)
+				Player->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
 			break;
 		}
 		case WM_SIZE: {
-			if (videoplayer && ModifyVideo_Priview && ModifyVideo_Priview->IsVisible()) {
-				const int width = ModifyVideo_Priview->GetWidth();   // 容器宽
-				const int height = ModifyVideo_Priview->GetHeight();  // 容器高
+			auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView);
+			auto* Priview = GetControl<VBox>(_ModifyVideoPriviewGroup);
+			if (Player && Priview && Priview->IsVisible()) {
+				const int width = Priview->GetWidth();   // 容器宽
+				const int height = Priview->GetHeight();  // 容器高
 				DWORD scrw = 0, scrh = 0;
 				win32::GetScreenSizeByEnum(&scrw, &scrh);             // 内容宽高
 				if (!width || !height || !scrh || !scrw) break;
@@ -160,7 +161,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 					marginLeft = marginRight = marginH;
 				}
 
-				videoplayer->SetMargin({ marginLeft, marginTop, marginRight, marginBottom });
+				Player->SetMargin({ marginLeft, marginTop, marginRight, marginBottom });
 			}
 			break;
 		}
@@ -221,14 +222,15 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		case WM_ADDPROCESSITEM: {
 			if (!wParam) return 1;
 			auto* ProcessInfo_ = (std::vector<ProcessInfo>*)wParam;
-			if (lParam != (LPARAM)this || !BasicPage_SelProc) {
+			auto* List = GetControl<ListBox>(_SelProcList);
+			if (lParam != (LPARAM)this || !List) {
 				FreeProcessInfoList(ProcessInfo_); // 消息无人接管也要释放，含每条 DescriptionInfo
 				return 1;
 			}
-			while (ProcessInfo_->size() < (std::size_t)BasicPage_SelProc->GetCount())
-				BasicPage_SelProc->RemoveAt(BasicPage_SelProc->GetCount() - 1);
-			while (ProcessInfo_->size() > (std::size_t)BasicPage_SelProc->GetCount()) {
-				auto* Item = AddCustomItem<CustomCheckVBox>(BasicPage_SelProc, EVENT(HandleBasicItemClick_SelProc, CtrlEventArgs&));
+			while (ProcessInfo_->size() < (std::size_t)List->GetCount())
+				List->RemoveAt(List->GetCount() - 1);
+			while (ProcessInfo_->size() > (std::size_t)List->GetCount()) {
+				auto* Item = AddCustomItem<CustomCheckVBox>(List, EVENT(HandleBasicItemClick_SelProc, CtrlEventArgs&));
 				Item->SetDataID(L"PROCESS_ITEM");
 				Item->SetFixedHeight(48);
 				Item->SetClass(L"ListItem");
@@ -236,7 +238,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 				ItemContent->SetMargin({ 8, 4, 8, 4 });
 			}
 			for (std::size_t i = 0; i < ProcessInfo_->size(); ++i) {
-				auto* Item = dynamic_cast<CustomCheckVBox*>(BasicPage_SelProc->GetItemAt(i));
+				auto* Item = dynamic_cast<CustomCheckVBox*>(List->GetItemAt(i));
 				if (!Item || Item->GetCount() < 1) continue;
 				auto* ItemContent = dynamic_cast<CustomCommonItem*>(Item->GetItemAt(0));
 				SelProcAddItem(Item, ItemContent, &ProcessInfo_->at(i));
@@ -257,40 +259,29 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		}
 		case WM_ONVIDEOFRAME: {
 			if (wParam != (WPARAM)Main::OnModifyVideoStreamVideoFrame) break;
-			if (!videoplayer->GetVideoDC()) break;
-			videoplayer->Invalidate();
+			auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView);
+			if (!Player || !Player->GetVideoDC()) break;
+			Player->Invalidate();
 			break;
 		}
 		case WM_ONFETCHDEVICE: {
 			if (lParam == 1 && wParam == (WPARAM)this) {
 				DeviceListScanning = false;
-				if (DeviceList_Refushbtn) DeviceList_Refushbtn->SetClass(L"Button ButtonText Iconreflush");
+				if (auto* Btn = GetControl<Button>(_DeviceListRefushBtn))
+					Btn->SetClass(L"Button ButtonText Iconreflush");
 				break;
 			}
 			if (lParam != (LPARAM)this) break;
-			if (!DeviceList) break;
-			std::wstring text;
-			win32::MBCSToUnicode(InetNumberToString(wParam), text);
-			CheckHBox* item = new CheckHBox;
-			DeviceList->AddAt(item, DeviceList->GetCount() - 1);
-			item->SetTextStyle(DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-			item->SetClass(L"ListItem Content");
-			item->SetFixedHeight(26);
-			item->SetText(text);
-			DeviceList_Data* itemdata = new DeviceList_Data;
-			itemdata->SetParent(item);
-			itemdata->SetIndex(DeviceList->GetCount() - 1 /* 添加IP地址按钮 */ - 1 /* 从0开始计数 */);
-			itemdata->SetEvent(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
-			item->SetUserDataBase(itemdata);
-			item->AttachMouseEnter(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
-			item->AttachMouseLeave(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+			return DeviceListAddItem(wParam);
 		}
 	}
 	return WindowImplBase::HandleMessage(uMsg, wParam, lParam);
 }
 LRESULT MainWindow::OnNcActivate(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) {
-	if (Winver > 9908 && title)
-		title->SetBkColor(wParam == TRUE ? L"ThemeTransparent14" : L"ThemeTransparent10");
+	if (Winver > 9908) {
+		if (auto* Title = GetControl<HBox>(_Title))
+			Title->SetBkColor(wParam == TRUE ? L"ThemeTransparent14" : L"ThemeTransparent10");
+	}
 	bHandled = FALSE;
 	return 0;
 }
@@ -302,123 +293,95 @@ std::wstring MainWindow::GetSkinFile() {
 }
 
 bool MainWindow::InitElements() {
-	pPageManager = new PageManager(pTab);
+	/* 登记运行期需要改属性/取值的控件（名字见 Common/CustomDefines.h），登记时顺带校验控件类型 */
+	if (!AddControl<ListBox>(_Tab) ||
+		!AddControl<HBox>(_Title) ||
+		!AddControl<ListBox>(_SelProcList) ||
+		!AddControl<RichEdit>(_SearchProcessBox) ||
+		!AddControl<CustomCombo>(_CbFilterCheckedProcesses) ||
+		!AddControl<Label>(_FilterCheckedProcessesTitle) ||
+		!AddControl<VBox>(_FilterCheckedProcessesGroup) ||
+		!AddControl<ListBox>(_FilterCheckedProcessesList) ||
+		!AddControl<CustomButton>(_BtnSelectProcess) ||
+		!AddControl<CustomButton>(_BtnOpenVideoFile) ||
+		!AddControl<CustomhKeyPanel>(_hKeyHidePanel) ||
+		!AddControl<CustomhKeyPanel>(_hKeyShowPanel) ||
+		!AddControl<VBox>(_ModifyVideoPriviewGroup) ||
+		!AddControl<VideoPlayerControl>(_VideoPlayerView) ||
+		!AddControl<ListBox>(_DeviceList) ||
+		!AddControl<Button>(_DeviceListRefushBtn) ||
+		!AddControl<RichEdit>(_DeviceListSearchEdit) ||
+		!AddControl<Button>(_ItemAddDeviceItem) ||
+		!AddControl<CheckBox>(_RemotePowerTab) ||
+		!AddControl<CheckBox>(_RemoteMessageTab) ||
+		!AddControl<CheckBox>(_RemoteCommandTab) ||
+		!AddControl<VBox>(_RemotePowerPage) ||
+		!AddControl<VBox>(_RemoteMessagePage) ||
+		!AddControl<VBox>(_RemoteCommandPage) ||
+		!AddControl<CheckBox>(_RemotePowerFriendly) ||
+		!AddControl<HBox>(_RemotePowerTimeGroup) ||
+		!AddControl<RichEdit>(_RemotePowerTimeEdit) ||
+		!AddControl<HBox>(_RemotePowerTipGroup) ||
+		!AddControl<RichEdit>(_RemotePowerTipEdit) ||
+		!AddControl<RichEdit>(_RemoteMsgEdit) ||
+		!AddControl<RichEdit>(_RemoteCmdEdit))
+		return false;
+
+	pPageManager = new PageManager(GetControl<ListBox>(_Tab));
 	if (!pPageManager) return false;
 	/* 页面：控件全部由 Main.xml 声明，这里只做绑定 */
-	SettingPage = pPageManager->GetPage(StrSettingPage, Find<ListContainerElement>(L"TAB_SETTING_PAGE"));
-	BasicPage = pPageManager->GetPage(StrBasicPage, Find<ListContainerElement>(L"TAB_BASICFEATURE_PAGE"));
-	HackerPage = pPageManager->GetPage(StrAdvacePage, Find<ListContainerElement>(L"TAB_HACKFEATURE_PAGE"));
+	SettingPage = pPageManager->GetPage(StrSettingPage, Find<ListContainerElement>(_TabSettingPage));
+	BasicPage = pPageManager->GetPage(StrBasicPage, Find<ListContainerElement>(_TabBasicFeaturePage));
+	HackerPage = pPageManager->GetPage(StrAdvacePage, Find<ListContainerElement>(_TabHackFeaturePage));
 	if (!SettingPage || !BasicPage || !HackerPage) return false;
 
-	SettingPage->AddChild(Find<Control>(L"TitleSetting"), Find<Control>(L"ContentSetting"));
-	BasicPage->AddChild(Find<Control>(L"TitleBasic"), Find<Control>(L"ContentBasic"));
-	BasicPage->AddChild(Find<Control>(L"TitleSelectProcess"), Find<Control>(L"SelProcList"));
-	HackerPage->AddChild(Find<Control>(L"TitleHacker"), Find<Control>(L"ContentHacker"));
-	
-	/* 需要在运行期改属性/取值的控件 */
-	BasicPage_SelProc = Find<ListBox>(L"SelProcList");
-	SearchBoxProcess = Find<RichEdit>(L"EDIT_SEARCHBOX");
-	pFilterCheckedProcesses = Find<CustomCombo>(L"cbFilterCheckedProcesses");
-	pFilterCheckedProcstitle = Find<Label>(L"FilterCheckedProcesses_title");
-	FiltedProcesses_group = Find<VBox>(L"FilterCheckedProcesses_group");
-	FilterProcesses_list = Find<ListBox>(L"FilterCheckedProcesses_Filter");
-	pOpenProcessButton = Find<CustomButton>(L"BtnSelectProcess");
-	pOpenVideoFileButton = Find<CustomButton>(L"BtnOpenVideoFile");
-	pHidehKey = Find<CustomhKeyPanel>(L"hKeyHide");
-	pShowhKey = Find<CustomhKeyPanel>(L"hKeyShow");
-	ModifyVideo_Priview = Find<VBox>(L"ModifyVideoPriview");
-	videoplayer = Find<VideoPlayerControl>(L"VideoPlayerView");
-	DeviceList = Find<ListBox>(L"DEVICELIST");
-	DeviceList_Refushbtn = Find<Button>(L"DEVICELIST_REFUSHBTN");
-	DeviceList_searchbox = Find<RichEdit>(L"DEVICELIST_SEARCHEDIT");
-	DeviceList_addipbtn = Find<Button>(L"AddItemControl");
+	/* 子页 = 标题栏 + 内容；标题栏与内容容器只由 Page 持有，不需要登记 */
+	SettingPage->AddChild(Find<Control>(_TitleSetting), Find<Control>(_ContentSetting));
+	BasicPage->AddChild(Find<Control>(_TitleBasic), Find<Control>(_ContentBasic));
+	BasicPage->AddChild(Find<Control>(_TitleSelectProcess), Find<Control>(_SelProcList));
+	HackerPage->AddChild(Find<Control>(_TitleHacker), Find<Control>(_ContentHacker));
 
-	rppagetab = Find<CheckBox>(L"remote_power_tab");
-	rppage = Find<VBox>(L"remote_power_page");
-	rpfgroup_time = Find<HBox>(L"remote_power_friendly_group_time");
-	rpfgroup_time_edit = Find<RichEdit>(L"EDIT_REMOTE_POWERTIME");
-	rpfgroup_tip = Find<HBox>(L"remote_power_friendly_group_tip");
-	rpfgroup_tip_edit = Find<RichEdit>(L"EDIT_REMOTE_POWERTIP");
-	rpfgroup_check = Find<CheckBox>(L"remote_power_friendly");
-
-	rmpagetab = Find<CheckBox>(L"remote_message_tab");
-	rmpage = Find<VBox>(L"remote_message_page");
-	rmmsgedit = Find<RichEdit>(L"remote_msg_edit");
-
-	rcpagetab = Find<CheckBox>(L"remote_command_tab");
-	rcpage = Find<VBox>(L"remote_command_page");
-	rccmdedit = Find<RichEdit>(L"remote_cmd_edit");
-
-	if (!BasicPage_SelProc			||
-		!SearchBoxProcess			||
-		!pFilterCheckedProcesses	||
-		!pFilterCheckedProcstitle	||
-		!FiltedProcesses_group		||
-		!FilterProcesses_list		||
-		!pHidehKey					||
-		!pShowhKey					||
-		!videoplayer				||
-		!ModifyVideo_Priview		||
-		!rpfgroup_time				||
-		!rpfgroup_tip				||
-		!rpfgroup_check				||
-		!rpfgroup_time_edit			||
-		!rpfgroup_tip_edit			||
-		!rppagetab					||
-		!rppage						||
-		!rmpagetab					||
-		!rmpage						||
-		!rmmsgedit					||
-		!rcpagetab					||
-		!rcpage						||
-		!rccmdedit					//||
-		)
-		return false;
 	/* 热键项绑定的目标热键对象 */
-	pHidehKey->SetDesthKey(&Main::HidehKey);
-	pShowhKey->SetDesthKey(&Main::ShowhKey);
+	auto* HidePanel = GetControl<CustomhKeyPanel>(_hKeyHidePanel);
+	auto* ShowPanel = GetControl<CustomhKeyPanel>(_hKeyShowPanel);
+	if (!HidePanel || !ShowPanel) return false;
+	HidePanel->SetDesthKey(&Main::HidehKey);
+	ShowPanel->SetDesthKey(&Main::ShowhKey);
 
 	/* 复合项事件：同一页内的复合项共用一个回调，用自身 dataid 区分具体功能 */
-	AttachItemEvent(Find<Box>(L"ContentSetting"), EVENT(HandleSettingItemClick, CtrlEventArgs&));
-	AttachItemEvent(Find<Box>(L"ContentBasic"), EVENT(HandleBasicItemClick, CtrlEventArgs&));
-	AttachItemEvent(Find<Box>(L"ContentHacker"), EVENT(HandleAdvanceItemClick, CtrlEventArgs&));
+	AttachItemEvent(Find<Box>(_ContentSetting), EVENT(HandleSettingItemClick, CtrlEventArgs&));
+	AttachItemEvent(Find<Box>(_ContentBasic), EVENT(HandleBasicItemClick, CtrlEventArgs&));
+	AttachItemEvent(Find<Box>(_ContentHacker), EVENT(HandleAdvanceItemClick, CtrlEventArgs&));
 
 	/* 标题栏事件（返回按钮） */
-	if (auto* TitleSelectProcess = Find<CustomTitleBar>(L"TitleSelectProcess"))
+	if (auto* TitleSelectProcess = Find<CustomTitleBar>(_TitleSelectProcess))
 		TitleSelectProcess->SetEvent(EVENT(HandleBasicItemClick, CtrlEventArgs&));
 	
 	/* 普通 duilib 控件事件 */
-	if (auto* BtnAutoSelect = Find<Button>(L"BTN_AUTOSELECT"))
+	if (auto* BtnAutoSelect = Find<Button>(_BtnAutoSelect))
 		BtnAutoSelect->AttachClick(EVENT(HandleBasicItemClick_SelProc, EventArgs*));
-	if (SearchBoxProcess)
-		SearchBoxProcess->AttachTextChange(EVENT(HandleBasicItemClick_SelProc, EventArgs*));
-	if (DeviceList_Refushbtn)
-		DeviceList_Refushbtn->AttachClick(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
-	if (DeviceList_searchbox)
-		DeviceList_searchbox->AttachTextChange(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
-	if (rpfgroup_time_edit)
-		rpfgroup_time_edit->AttachKillFocus(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
-	if (DeviceList_addipbtn)
-		DeviceList_addipbtn->AttachClick(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
-	if (rpfgroup_check) {
-		rpfgroup_check->AttachSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
-		rpfgroup_check->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
+	if (auto* SearchEdit = GetControl<RichEdit>(_SearchProcessBox))
+		SearchEdit->AttachTextChange(EVENT(HandleBasicItemClick_SelProc, EventArgs*));
+	if (auto* RefushBtn = GetControl<Button>(_DeviceListRefushBtn))
+		RefushBtn->AttachClick(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
+	if (auto* DeviceSearchEdit = GetControl<RichEdit>(_DeviceListSearchEdit))
+		DeviceSearchEdit->AttachTextChange(EVENT(HandleAdvanceItemClick_RightView, EventArgs*));
+	if (auto* PowerTimeEdit = GetControl<RichEdit>(_RemotePowerTimeEdit))
+		PowerTimeEdit->AttachKillFocus(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
+	if (auto* AddDeviceItem = GetControl<Button>(_ItemAddDeviceItem))
+		AddDeviceItem->AttachClick(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+	if (auto* FriendlyCheck = GetControl<CheckBox>(_RemotePowerFriendly)) {
+		FriendlyCheck->AttachSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
+		FriendlyCheck->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
+	}
+	for (const wchar_t* Name : { _RemotePowerTab, _RemoteMessageTab, _RemoteCommandTab }) {
+		if (auto* Tab = Find<CheckBox>(Name)) {
+			Tab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+			Tab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
+		}
 	}
 
-	if (rppagetab) {
-		rppagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
-		rppagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
-	}
-	if (rmpagetab) {
-		rmpagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
-		rmpagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
-	}
-	if (rcpagetab) {
-		rcpagetab->AttachSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
-		rcpagetab->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemoteFuncTab, EventArgs*));
-	}
-
-	for (const wchar_t* Name : { L"REMOTE_SHUTDOWN", L"REMOTE_REBOOT", L"REMOTE_CLOSEPROGRAM", L"REMOTE_LOCKINPUT", L"REMOTE_SENDMSG", L"REMOTE_SENDCMD" }) {
+	for (const wchar_t* Name : { _RemoteShutdown, _RemoteReboot, _RemoteCloseProgram, _RemoteLockInput, _RemoteSendMsg, _RemoteSendCmd }) {
 		if (auto* Button_ = Find<Button>(Name))
 			Button_->AttachClick(EVENT(HandleAdvanceItemClick_RemotePack, EventArgs*));
 	}
@@ -432,14 +395,15 @@ bool MainWindow::InitElements() {
 	return true;
 }
 void MainWindow::RefushDisplayPID() {
-	if (!pOpenProcessButton) return;
+	auto* OpenProcessButton = GetControl<CustomButton>(_BtnSelectProcess);
+	if (!OpenProcessButton) return;
 	std::wstring BtnText = _TT(Main::TargetPID ? L"TITLE_UNSELECT" : L"TITLE_SELECT");
 	std::wstring Title = _TT(L"FEATURE_SELECTPROCESS_CONTENT");
 	std::wstring ProcessName = win32::GetProcessName(Main::TargetPID);
 	if (ProcessName.empty()) ProcessName = L"无";
 	StringReplaceAll(L"%Process", ProcessName, Title);
-	pOpenProcessButton->SetContentText(Title);
-	pOpenProcessButton->SetButtonText(BtnText);
+	OpenProcessButton->SetContentText(Title);
+	OpenProcessButton->SetButtonText(BtnText);
 }
 bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 	Control* Ctrl = args.GetControl();
@@ -460,19 +424,21 @@ bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 	}
 	else if (DataID == _UseDifferentKey) {
 		auto* Switch = AsCtrl<CustomSwitch>(args, TypeCustomSwitch);
-		if (!Switch || !pShowhKey) return false;
+		if (!Switch) return false;
+		auto* ShowPanel = GetControl<CustomhKeyPanel>(_hKeyShowPanel);
+		if (!ShowPanel) return false;
 		Main::UseDifferenthKey = Switch->Check();
-		pShowhKey->SetVisible(Main::UseDifferenthKey);
+		ShowPanel->SetVisible(Main::UseDifferenthKey);
 		return true;
 	}
 	else if (DataID == _hKeyHide) {
 		if (!AsCtrl<CustomhKeyPanel>(args, TypeCustomhKeyPanel)) return false;
-		if (pShowhKey) pShowhKey->KillFocus();
+		if (auto* ShowPanel = GetControl<CustomhKeyPanel>(_hKeyShowPanel)) ShowPanel->KillFocus();
 		return true;
 	}
 	else if (DataID == _hKeyShow) {
 		if (!AsCtrl<CustomhKeyPanel>(args, TypeCustomhKeyPanel)) return false;
-		if (pHidehKey) pHidehKey->KillFocus();
+		if (auto* HidePanel = GetControl<CustomhKeyPanel>(_hKeyHidePanel)) HidePanel->KillFocus();
 		return true;
 	}
 	return false;
@@ -508,14 +474,18 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 		auto* c = AsCtrl<CustomSwitch>(args, TypeCustomSwitch);
 		if (!c) return false;
 		Main::SetEnableModifyVideoStream(c->Check());
-		if (pOpenVideoFileButton) pOpenVideoFileButton->SetVisible(c->Check());
-		if (ModifyVideo_Priview) ModifyVideo_Priview->SetVisible(c->Check());
+		if (auto* OpenVideoFileBtn = GetControl<CustomButton>(_BtnOpenVideoFile))
+			OpenVideoFileBtn->SetVisible(c->Check());
+		if (auto* Priview = GetControl<VBox>(_ModifyVideoPriviewGroup))
+			Priview->SetVisible(c->Check());
 		if (!Main::Injected || !Main::pShareProps || !Main::hVideoFrameDC || !Main::hVideoFrame) {
 			MessageBoxW(m_hWnd, L"没有注入控制端，该功能无法使用", _TT(L"TITLE_MBINFO").c_str(), MB_ICONWARNING);
 			return false;
 		}
-		videoplayer->SetVideoDC(Main::hVideoFrameDC);
-		videoplayer->SetVideoSize(Main::pShareProps->Width, Main::pShareProps->Height);
+		if (auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView)) {
+			Player->SetVideoDC(Main::hVideoFrameDC);
+			Player->SetVideoSize(Main::pShareProps->Width, Main::pShareProps->Height);
+		}
 		return true;
 	}
 	else if (DataID == _PauseControler) {
@@ -533,13 +503,16 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 	else if (DataID == _FilterCheckedProcesses) {
 		auto* c = AsCtrl<CustomCombo>(args, TypeCustomCombo);
 		if (!c) return false;
+		auto* Group = GetControl<VBox>(_FilterCheckedProcessesGroup);
+		auto* Title = GetControl<Label>(_FilterCheckedProcessesTitle);
+		if (!Group || !Title) return false;
 		fcpsmode cursel = (fcpsmode)c->GetComboCurSel();
 		bool ret = Main::SetFilterCheckedProcessesMode(cursel);
-		FiltedProcesses_group->SetVisible(cursel == fcpsmode::HideAll || cursel == fcpsmode::ShowAll);
+		Group->SetVisible(cursel == fcpsmode::HideList || cursel == fcpsmode::ShowList);
 		if (cursel == fcpsmode::HideList)
-			pFilterCheckedProcstitle->SetText(L"教师端将不显示下列进程。");
+			Title->SetText(L"教师端将不显示下列进程。");
 		else if (cursel == fcpsmode::ShowList)
-			pFilterCheckedProcstitle->SetText(L"教师端将只显示下列进程。");
+			Title->SetText(L"教师端将只显示下列进程。");
 		return ret;
 	}
 	else if (DataID == L"FEATURE_SELECTPROCESS_BACK") {
@@ -567,10 +540,11 @@ bool MainWindow::HandleBasicItemClick_SelProc(CtrlEventArgs& args) {
 	Control* Ctrl = args.GetControl();
 	if (!Ctrl) return false;
 	if (Ctrl->GetDataID() == L"PROCESS_ITEM") {
-		if (!BasicPage_SelProc) return false;
-		const int Count = BasicPage_SelProc->GetCount();
+		auto* List = GetControl<ListBox>(_SelProcList);
+		if (!List) return false;
+		const int Count = List->GetCount();
 		for (int i = 0; i < Count; ++i) {
-			auto* Item = dynamic_cast<CustomCheckVBox*>(BasicPage_SelProc->GetItemAt(i));
+			auto* Item = dynamic_cast<CustomCheckVBox*>(List->GetItemAt(i));
 			if (!Item) continue;
 			if (Item->GetControl() != Ctrl) {
 				if (Item->GetCount() == 2)
@@ -625,7 +599,7 @@ bool MainWindow::HandleBasicItemClick_SelProc(CtrlEventArgs& args) {
 bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
-	if (Tag == L"BTN_AUTOSELECT") {
+	if (Tag == _BtnAutoSelect) {
 		bool ret = UserScriptBridge::AutoLoadControlerProcess();
 		delete ThreadFetchProcess;
 		ThreadFetchProcess = nullptr;
@@ -635,10 +609,11 @@ bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 		}
 		return ret;
 	}
-	else if (Tag == L"EDIT_SEARCHBOX") {
-		if (!SearchBoxProcess) return false;
+	else if (Tag == _SearchProcessBox) {
+		auto* SearchEdit = GetControl<RichEdit>(_SearchProcessBox);
+		if (!SearchEdit) return false;
 		std::lock_guard<std::mutex> lock(SearchProc_mtx); // 与抓取线程读取 SearchProc 互斥
-		SearchProc = SearchBoxProcess->GetText();
+		SearchProc = SearchEdit->GetText();
 		LowerString(SearchProc);
 		return true;
 	}
@@ -736,17 +711,18 @@ bool MainWindow::HandleAdvanceItemClick(CtrlEventArgs& args) {
 bool MainWindow::HandleAdvanceItemClick_RightView(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
-	if (Tag == L"DEVICELIST_REFUSHBTN") {
+	if (Tag == _DeviceListRefushBtn) {
 		// 扫描期间按钮显示为“取消”：只请求停止，按钮与状态由完成消息恢复
 		if (DeviceListScanning)
 			cancelFlag->store(true, std::memory_order_release);
 		else
 			RefushDeviceList();
 	}
-	else if (Tag == L"DEVICELIST_SEARCHEDIT") {
-		if (!DeviceList_searchbox) return false;
+	else if (Tag == _DeviceListSearchEdit) {
+		auto* SearchEdit = GetControl<RichEdit>(_DeviceListSearchEdit);
+		if (!SearchEdit) return false;
 		std::lock_guard<std::mutex> lock(SearchDevice_mtx); // 与抓取线程读取 SearchDevice 互斥
-		SearchDevice = DeviceList_searchbox->GetText();
+		SearchDevice = SearchEdit->GetText();
 		LowerString(SearchDevice);
 		FilterDevices();
 		return true;
@@ -756,7 +732,7 @@ bool MainWindow::HandleAdvanceItemClick_RightView(EventArgs* args) {
 bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
-	if (DeviceList_Data* itemdata = dynamic_cast<DeviceList_Data*>(args->pSender->GetUserDataBase())) {
+	if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(args->pSender->GetUserDataBase())) {
 		if (args->Type == kEventMouseEnter)
 			itemdata->SetVisible(true);
 		else if (args->Type == kEventMouseLeave) {
@@ -764,19 +740,40 @@ bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
 				itemdata->SetVisible(false);
 		}
 		else if (args->Type == kEventClick) {
-			if (args->lParam == DeviceList_Data::BtnDelete) {
-				DeviceInfodata.erase(DeviceInfodata.begin() + itemdata->GetIndex());
-				args->pSender->GetParent()->Remove(args->pSender);
-			}
-			else if (args->lParam == DeviceList_Data::BtnEdit) {
-				if (itemdata->IsDoingEdit())
-					itemdata->RemoveEdit();
-				else
-					itemdata->DoEdit();
-			}
+			if (args->lParam == ListItemToolBtn::BtnDelete)
+				return DeviceListRemoveItem(itemdata->GetIndex());
+			else if (args->lParam == ListItemToolBtn::BtnEdit)
+				return DeviceListDoEditItem(itemdata);
 		}
 		else if (args->Type == kEventKillFocus) {
-			if (args->lParam == DeviceList_Data::EditEdit) {
+			if (args->lParam == ListItemToolBtn::EditEdit)
+				itemdata->ApplyEdit();
+		}
+		return true;
+	}
+	else if (Tag == _ItemAddDeviceItem) {
+		DeviceListAddItem(NULL);
+	}
+	return true;
+}
+bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(args->pSender->GetUserDataBase())) {
+		if (args->Type == kEventMouseEnter)
+			itemdata->SetVisible(true);
+		else if (args->Type == kEventMouseLeave) {
+			if (*itemdata != FindControl(args->ptMouse))
+				itemdata->SetVisible(false);
+		}
+		else if (args->Type == kEventClick) {
+			if (args->lParam == ListItemToolBtn::BtnDelete)
+				return DeviceListRemoveItem(itemdata->GetIndex());
+			else if (args->lParam == ListItemToolBtn::BtnEdit)
+				return DeviceListDoEditItem(itemdata);
+		}
+		else if (args->Type == kEventKillFocus) {
+			if (args->lParam == ListItemToolBtn::EditEdit) {
 				std::string szip;
 				win32::UnicodeToMBCS(itemdata->GetEditText(), szip);
 				if (!IsIPv4Valid(szip)) {
@@ -791,36 +788,100 @@ bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
 		}
 		return true;
 	}
-	else if (Tag == L"AddItemControl") {
-		OnHostAlive(NULL);
+	else if (Tag == _ItemAddDeviceItem) {
+		DeviceListAddItem(NULL);
 	}
+	return true;
+}
+bool MainWindow::DeviceListAddItem(DWORD ip) {
+	auto* List = GetControl<ListBox>(_DeviceList);
+	if (!List) return false;
+	std::wstring text;
+	win32::MBCSToUnicode(InetNumberToString(ip), text);
+	CheckHBox* item = new CheckHBox;
+	List->AddAt(item, List->GetCount() - 1);
+	item->SetTextStyle(DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+	item->SetClass(L"CheckBox Content");
+	item->SetFixedHeight(26);
+	item->SetText(text);
+	ListItemToolBtn* itemdata = new ListItemToolBtn;
+	itemdata->SetParent((LabelBox*)item);
+	itemdata->SetIndex(DeviceInfodata.size() - 1);
+	itemdata->SetEvent(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+	item->SetUserDataBase(itemdata);
+	item->AttachMouseEnter(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+	item->AttachMouseLeave(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+	return true;
+}
+bool MainWindow::DeviceListRemoveItem(DWORD iIndex) {
+	if (iIndex >= DeviceInfodata.size()) return false;
+	DeviceInfodata.erase(DeviceInfodata.begin() + iIndex);
+	auto* List = GetControl<ListBox>(_DeviceList);
+	if (!List) return false;
+	for (DWORD i = iIndex; i < List->GetCount(); ++i) {
+		if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(List->GetItemAt(i)->GetUserDataBase()))
+			itemdata->SetIndex(itemdata->GetIndex() - 1);
+	}
+	return List->RemoveAt(iIndex);
+}
+bool MainWindow::DeviceListDoEditItem(DWORD iIndex) {
+	if (iIndex >= DeviceInfodata.size()) return false;
+	auto* List = GetControl<ListBox>(_DeviceList);
+	if (!List) return false;
+	for (DWORD i = iIndex; i < List->GetCount(); ++i) {
+		if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(List->GetItemAt(i)->GetUserDataBase())) {
+			return DeviceListDoEditItem(itemdata);
+		}
+	}
+	return false;
+}
+bool MainWindow::DeviceListDoEditItem(ListItemToolBtn* itemdata) {
+	if (!itemdata) return false;
+	if (itemdata->IsDoingEdit())
+		itemdata->RemoveEdit();
+	else
+		itemdata->DoEdit();
 	return true;
 }
 bool MainWindow::HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args) {
 	if (!args || !args->pSender) return false;
+	auto* PowerTab = GetControl<CheckBox>(_RemotePowerTab);
+	auto* MessageTab = GetControl<CheckBox>(_RemoteMessageTab);
+	auto* CommandTab = GetControl<CheckBox>(_RemoteCommandTab);
+	auto* PowerPage = GetControl<VBox>(_RemotePowerPage);
+	auto* MessagePage = GetControl<VBox>(_RemoteMessagePage);
+	auto* CommandPage = GetControl<VBox>(_RemoteCommandPage);
+	if (!PowerTab || !MessageTab || !CommandTab || !PowerPage || !MessagePage || !CommandPage) return false;
 	std::wstring Tag = args->pSender->GetName();
-	if (args->pSender != rppagetab) rppagetab->Selected(Tag == L"remote_power_tab");
-	if (args->pSender != rmpagetab) rmpagetab->Selected(Tag == L"remote_message_tab");
-	if (args->pSender != rcpagetab) rcpagetab->Selected(Tag == L"remote_command_tab");
-	rppage->SetVisible(Tag == L"remote_power_tab");
-	rmpage->SetVisible(Tag == L"remote_message_tab");
-	rcpage->SetVisible(Tag == L"remote_command_tab");
+	// 被点中的选项卡由 duilib 自己选中，这里只同步另外两个
+	if (args->pSender != PowerTab) PowerTab->Selected(Tag == _RemotePowerTab);
+	if (args->pSender != MessageTab) MessageTab->Selected(Tag == _RemoteMessageTab);
+	if (args->pSender != CommandTab) CommandTab->Selected(Tag == _RemoteCommandTab);
+	PowerPage->SetVisible(Tag == _RemotePowerTab);
+	MessagePage->SetVisible(Tag == _RemoteMessageTab);
+	CommandPage->SetVisible(Tag == _RemoteCommandTab);
 	return true; 
 }
 bool MainWindow::HandleAdvanceItemClick_RemotePower(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
-	if (Tag == L"remote_power_friendly") {
-		IsUseFriendlymode = rpfgroup_check->IsSelected();
-		rpfgroup_time->SetVisible(IsUseFriendlymode);
-		rpfgroup_tip->SetVisible(IsUseFriendlymode);
+	if (Tag == _RemotePowerFriendly) {
+		auto* FriendlyCheck = GetControl<CheckBox>(_RemotePowerFriendly);
+		auto* TimeGroup = GetControl<HBox>(_RemotePowerTimeGroup);
+		auto* TipGroup = GetControl<HBox>(_RemotePowerTipGroup);
+		if (!FriendlyCheck || !TimeGroup || !TipGroup) return false;
+		IsUseFriendlymode = FriendlyCheck->IsSelected();
+		TimeGroup->SetVisible(IsUseFriendlymode);
+		TipGroup->SetVisible(IsUseFriendlymode);
 	}
-	else if (Tag == L"EDIT_REMOTE_POWERTIME") {
+	else if (Tag == _RemotePowerTimeEdit) {
 		if (args->Type != kEventKillFocus) return false;
-		std::wstring szVal = rpfgroup_time_edit->GetText();
+		auto* TimeEdit = GetControl<RichEdit>(_RemotePowerTimeEdit);
+		if (!TimeEdit) return false;
+		std::wstring szVal = TimeEdit->GetText();
 		RemoveZero(szVal);
 		if (szVal.empty()) szVal = L"0";
-		rpfgroup_time_edit->SetText(szVal);
+		TimeEdit->SetText(szVal);
 		DWORD num = 0;
 		try {
 			num = std::stoul(szVal);
@@ -836,11 +897,11 @@ bool MainWindow::HandleAdvanceItemClick_RemotePower(EventArgs* args) {
 		rpftime = num;
 		return true;
 	__InvalidVal:
-		rpfgroup_time_edit->SetText(L"0");
+		TimeEdit->SetText(L"0");
 		MessageBoxW(Main::hWnd, L"您只能在此项输入数字。", L"参数错误", MB_OK | MB_ICONERROR);
 		return false;
 	__OutOfRange:
-		rpfgroup_time_edit->SetText(L"0");
+		TimeEdit->SetText(L"0");
 		MessageBoxW(Main::hWnd, L"此项只能取0~2,147,483,647之间的任意一个值。", L"参数错误", MB_OK | MB_ICONERROR);
 		return false;
 	}
@@ -856,31 +917,37 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
 	if (Tag.compare(0, 7, L"REMOTE_") == 0) {
-		if (!DeviceList || DeviceList->GetCount() != DeviceInfodata.size() + 1)
+		auto* List = GetControl<ListBox>(_DeviceList);
+		auto* TipEdit = GetControl<RichEdit>(_RemotePowerTipEdit);
+		auto* MsgEdit = GetControl<RichEdit>(_RemoteMsgEdit);
+		auto* CmdEdit = GetControl<RichEdit>(_RemoteCmdEdit);
+		if (!List || !TipEdit || !MsgEdit || !CmdEdit)
 			return true;
-		for (int i = 0; i < DeviceList->GetCount() - 1; ++i) {
-			CheckHBox* item = (CheckHBox*)DeviceList->GetItemAt(i);
+		if (List->GetCount() != DeviceInfodata.size() + 1)
+			return true;
+		for (DWORD i = 0; i < (DWORD)List->GetCount() - 1; ++i) {
+			CheckHBox* item = (CheckHBox*)List->GetItemAt(i);
 			if (!item) continue;
 			if (!item->IsSelected()) continue;
 			{
 				std::lock_guard<std::mutex> filterLock(DeviceInfodata_mtx);
 				DWORD ip = DeviceInfodata[i].ipaddr;
-				if (Tag == L"REMOTE_SHUTDOWN") {
+				if (Tag == _RemoteShutdown) {
 					IsUseFriendlymode
-						? Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown, rpfgroup_tip_edit->GetText(), rpftime)
+						? Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown, TipEdit->GetText(), rpftime)
 						: Main::SendRemoteShutdown(ip, Main::Mythware::ShutDown);
 				}
-				else if (Tag == L"REMOTE_REBOOT") {
+				else if (Tag == _RemoteReboot) {
 					IsUseFriendlymode
-						? Main::SendRemoteShutdown(ip, Main::Mythware::Reboot, rpfgroup_tip_edit->GetText(), rpftime)
+						? Main::SendRemoteShutdown(ip, Main::Mythware::Reboot, TipEdit->GetText(), rpftime)
 						: Main::SendRemoteShutdown(ip, Main::Mythware::Reboot);
 				}
-				else if (Tag == L"REMOTE_CLOSEPROGRAM") {
+				else if (Tag == _RemoteCloseProgram) {
 					IsUseFriendlymode
-						? Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow, rpfgroup_tip_edit->GetText(), rpftime)
+						? Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow, TipEdit->GetText(), rpftime)
 						: Main::SendRemoteShutdown(ip, Main::Mythware::CloseWindow);
 				}
-				else if (Tag == L"REMOTE_LOCKINPUT") {
+				else if (Tag == _RemoteLockInput) {
 					DeviceInfodata[i].IsLockedInput = !DeviceInfodata[i].IsLockedInput;
 					if (DeviceInfodata[i].IsLockedInput) {
 						// 黑屏走两条路径（与教师端一致，见 Core/temp/README.md）：
@@ -897,13 +964,13 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 					if (Button* btn = dynamic_cast<Button*>(args->pSender))
 						btn->SetText(DeviceInfodata[i].IsLockedInput ? L"解除" : L"黑屏");
 				}
-				else if (Tag == L"REMOTE_SENDMSG") {
-					Main::SendCOMDChat(ip, rmmsgedit->GetText());
+				else if (Tag == _RemoteSendMsg) {
+					Main::SendCOMDChat(ip, MsgEdit->GetText());
 				}
-				else if (Tag == L"REMOTE_SENDCMD") {
+				else if (Tag == _RemoteSendCmd) {
 					std::wstring program;
 					std::wstring szargs;
-					SplitCmdLine(rccmdedit->GetText(), &program, &szargs);
+					SplitCmdLine(CmdEdit->GetText(), &program, &szargs);
 					Main::SendCOMDOpenProgram(ip, program, szargs, 1, FALSE);
 				}
 				else continue;
@@ -917,7 +984,9 @@ void MainWindow::InitDefaultSettings() {
 	Main::SetSelfAllowTop(ALLOWTOP);
 	Main::SetDontCapture(DONTCAPTURE);
 	Main::UseDifferenthKey = true;
-	if (pShowhKey) pShowhKey->SetVisible(USEDIFFERENTHKEY);
+	// 绑定期取用（InitElements 尚未登记控件）
+	if (auto* ShowPanel = Find<CustomhKeyPanel>(_hKeyShowPanel))
+		ShowPanel->SetVisible(USEDIFFERENTHKEY);
 }
 bool MainWindow::ShowOpenVideoDialog() {
 	size_t length = MAX_PATH * sizeof(WCHAR) * 4;
@@ -943,8 +1012,10 @@ bool MainWindow::ShowOpenVideoDialog() {
 	free(szBuffer);
 	if (ret) {
 		if (!Main::pShareProps) goto l1;
-		videoplayer->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
-		videoplayer->SetVideoDC(Main::EnableModifyVideoStream ? Main::hVideoFrameDC : 0);
+		if (auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView)) {
+			Player->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
+			Player->SetVideoDC(Main::EnableModifyVideoStream ? Main::hVideoFrameDC : 0);
+		}
 		return true;
 	}
 l1:
@@ -1042,15 +1113,20 @@ ProcDescInfo* MainWindow::GetFileDisplayInfo(DWORD ProcessID) {
 	return ret;
 }
 void MainWindow::RefushDeviceList() {
-	if (!DeviceList || !DeviceList_Refushbtn) return;
+	auto* List = GetControl<ListBox>(_DeviceList);
+	auto* RefushBtn = GetControl<Button>(_DeviceListRefushBtn);
+	if (!List || !RefushBtn) return;
 	std::vector<IpAddressMask> ipaddr;
 	if (!GetIpAddressListWithMask(ipaddr)) return;
 	DeviceInfodata.clear();
-	for (DWORD i = 0; i < DeviceList->GetCount(); ++i) {
-		if (DeviceList->GetItemAt(0)->GetName() != L"AddItemControl")
-			DeviceList->RemoveAt(0);
+	// 移除上次扫描留下的设备项，保留末尾的“添加设备”项
+	DWORD count = List->GetCount();
+	for (DWORD i = 0; i < count; ++i) {
+		auto* First = List->GetItemAt(0);
+		if (!First || First->GetName() == _ItemAddDeviceItem) continue;
+		List->RemoveAt(0);
 	}
-	DeviceList_Refushbtn->SetClass(L"Button ButtonText IconCancel");
+	RefushBtn->SetClass(L"Button ButtonText IconCancel");
 	cancelFlag->store(false, std::memory_order_release);   // 每次扫描用一份干净的取消标志
 	DeviceListScanning = true;
 	ScanSubnet(ipaddr[0].ip, ipaddr[0].netmask, EVENT(OnHostAlive, uint32_t), EVENT(OnComplete, bool), 0, cancelFlag);
@@ -1066,10 +1142,11 @@ void MainWindow::OnComplete(bool ok) {
 	PostMessageW(WM_ONFETCHDEVICE, (WPARAM)this, (LPARAM)1);
 }
 void MainWindow::FilterDevices() {
-	if (!DeviceList) return;
+	auto* List = GetControl<ListBox>(_DeviceList);
+	if (!List) return;
 	std::lock_guard<std::mutex> lock(SearchProc_mtx); // 与抓取线程读取 SearchProc 互斥
-	for (int i = 0; i < DeviceList->GetCount(); ++i) {
-		CheckBox* item = (CheckBox*)DeviceList->GetItemAt(i);
+	for (int i = 0; i < List->GetCount(); ++i) {
+		CheckBox* item = (CheckBox*)List->GetItemAt(i);
 		if (!item) continue;
 		if (SearchDevice.empty()) {
 			item->SetVisible(true);
@@ -1081,16 +1158,16 @@ void MainWindow::FilterDevices() {
 	}
 }
 
-DeviceList_Data::DeviceList_Data(DWORD index)
+ListItemToolBtn::ListItemToolBtn(DWORD index)
 	: DeleteBtn(new Button), EditBtn(new Button), Parent(nullptr), Index(0)
 	, space(new Control), Edit(nullptr){ };
-void DeviceList_Data::SetEvent(EventCallback callback) {
+void ListItemToolBtn::SetEvent(EventCallback callback) {
 	callback_ = std::move(callback);
 }
-void DeviceList_Data::SetIndex(DWORD index) {
+void ListItemToolBtn::SetIndex(DWORD index) {
 	Index = index;
 }
-bool DeviceList_Data::SetParent(CheckHBox* c) {
+bool ListItemToolBtn::SetParent(LabelBox* c) {
 	if (!c) return false;
 	if (c->Add(space) && c->Add(EditBtn) && c->Add(DeleteBtn))
 		Parent = c;
@@ -1113,11 +1190,11 @@ bool DeviceList_Data::SetParent(CheckHBox* c) {
 	SetVisible(false);
 	return true;
 }
-void DeviceList_Data::SetVisible(bool v) {
+void ListItemToolBtn::SetVisible(bool v) {
 	DeleteBtn->SetVisible(v);
 	EditBtn->SetVisible(v);
 }
-void DeviceList_Data::DoEdit() {
+void ListItemToolBtn::DoEdit() {
 	if (Edit) return;
 	Edit = new RichEdit;
 	Parent->AddAt(Edit, 0);
@@ -1131,23 +1208,23 @@ void DeviceList_Data::DoEdit() {
 	EditBtn->SetClass(L"Button IconCancel");
 	space->SetVisible(false);
 }
-bool DeviceList_Data::IsDoingEdit() {
+bool ListItemToolBtn::IsDoingEdit() {
 	return Edit;
 }
-void DeviceList_Data::FocusEdit() {
+void ListItemToolBtn::FocusEdit() {
 	Edit->SetFocus();
 }
-void DeviceList_Data::ApplyEdit() {
+void ListItemToolBtn::ApplyEdit() {
 	Parent->SetText(Edit->GetText());
 	RemoveEdit();
 }
-void DeviceList_Data::RemoveEdit() {
+void ListItemToolBtn::RemoveEdit() {
 	Edit->GetParent()->Remove(Edit);
 	space->SetVisible(true);
 	Edit = nullptr;
 	EditBtn->SetClass(L"Button IconEdit");
 }
-bool DeviceList_Data::OnEvent(EventArgs* args) {
+bool ListItemToolBtn::OnEvent(EventArgs* args) {
 	args->wParam = Index;
 	if (args->pSender == DeleteBtn)
 		args->lParam = BtnDelete;
@@ -1161,15 +1238,15 @@ bool DeviceList_Data::OnEvent(EventArgs* args) {
 	args->pSender = Parent;
 	if (callback_) return callback_(args);
 }
-DWORD DeviceList_Data::GetIndex() const {
+DWORD ListItemToolBtn::GetIndex() const {
 	return Index;
 }
-std::wstring DeviceList_Data::GetEditText() const {
+std::wstring ListItemToolBtn::GetEditText() const {
 	return Edit->GetText();
 }
-bool DeviceList_Data::operator==(Control* c) {
+bool ListItemToolBtn::operator==(Control* c) {
 	return c == DeleteBtn || c == EditBtn || c == space || c == Edit;
 }
-bool DeviceList_Data::operator!=(Control* c) {
+bool ListItemToolBtn::operator!=(Control* c) {
 	return c != DeleteBtn && c != EditBtn && c != space && c != Edit;
 }

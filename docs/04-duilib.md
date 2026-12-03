@@ -174,7 +174,7 @@ D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x
 | `ui::RichEdit` | `Control/RichEdit.h` | `SetText/GetText`、`SetTextId`、`SetReadOnly`、`SetLimitText`、`SetWordWrap`、`SetFont`、`SetTextColor`、`SetSel/GetSel`、`ReplaceSel`、`AppendText`、`SetCaretPos` | 基于 RichEdit 原生窗口；XML 支持 `caretpos="x,y"` |
 | `ui::IRenderContext`/`IRenderFactory` | `Render/IRender.h` | `GetDC`、`Resize`、`Clear`、`SupportsPartialClear`、`SetClip`、`BitBlt/StretchBlt/AlphaBlend`、`DetachBitmap`；工厂 `CreatePen/Brush/Path/Bitmap/RenderContext` | 后端无关绘制接口 |
 
-`MainWindow.h` 的 `Find<T>` 只是对 `FindControl(Name)` 包一层 `dynamic_cast`；事件挂接（`AttachClick` 等）见 §7。
+`MainWindow.h` 的 `Find<T>` 只是对 `FindControl(Name)` 包一层 `dynamic_cast`；`AddControl<T>` 用它取控件后登记进 `ControlMap Controls`（并校验类型），`GetControl<T>` 只查这张表，三者职责见 `docs/07-main.md` §7。事件挂接（`AttachClick` 等）见 §7。
 
 ## 7. 与 Main 的集成
 
@@ -200,7 +200,7 @@ Main 侧四个关键点：
 1. **窗口类**：`MainWindow : public WindowImplBase`，实现 `GetWindowClassName()`（随机 4 字符串）、`GetSkinFolder()`（`L"MainWindow"`）、`GetSkinFile()`（`L"Main.xml"`）、`InitWindow()`、`GetClassStyle()`，并按需重写 `HandleMessage`/`OnNcActivate`。
 2. **自定义控件工厂**：`MainWindow::CreateControl(pstrClass)` 直接 `return CreateCustomControl(pstrClass)`；`Main/src/Controls/CustomItemFactory.cpp` 把 `CustomCommonItem`、`CustomSwitch`、`CustomButton`、`CustomhKeyPanel`、`CustomCombo`、`CustomEdit`、`CustomTitleBar`、`VideoPlayer` 映射为实例，未登记返回 `nullptr` 交给 Duilib。
 3. **复合控件**：`template <class BoxT> class CustomBaseItem : public BoxT, public CustomItem`，自身就是 `Box`/`VBox`/`HBox`/`ListBox` 等容器，子控件、布局、销毁全部复用 `Box`；`CustomItem` 只保留 `GetItemType`、`SetEvent`、`GetFlag/SetFlag`、`GetControl` 等业务能力。
-4. **控件绑定**：`InitWindow()`/`InitElements()` 用 `Find<ListBox>(L"Tab")`、`Find<RichEdit>(L"EDIT_SEARCHBOX")`、`Find<CustomButton>(L"BtnSelectProcess")` 按 XML `name` 取控件；`PageManager` 只保存 `ListContainerElement` 指针并切换可见性，不拥有控件。动态进程/设备列表项由 `AddCustomItem<CustomCheckVBox>()` 在代码中创建。
+4. **控件绑定**：控件名一律走 `Main/src/Common/CustomDefines.h` 的宏（与 `Main.xml` 的 `name` 一一对应），代码里不写字面量。`InitWindow()` 的绑定期一次性取用走 `Find<T>()`；`InitElements()` 先用 `AddControl<T>()` 把运行期要改属性/取值的控件登记进 `ControlMap Controls`（顺带校验类型），之后一律 `GetControl<T>()` 查表；`MainWindow` 不再为单个控件保留成员。`PageManager` 只保存 `ListContainerElement` 指针并切换可见性，不拥有控件。动态进程/设备列表项由 `AddCustomItem<CustomCheckVBox>()` / `new CheckHBox` 在代码中创建。
 
 静态界面全部在 `Main/resources/themes/default/MainWindow/Main.xml`，经预生成事件打进 `Style.zip`，再以 `IDR_THEME` 嵌入 EXE。资源链为 `themes/default/MainWindow/Main.xml` + `themes/default/global.xml` + `lang/zh_CN.ini`。`Startup` 默认的 `lang\zh_CN\gdstrings.ini` 在 ZIP 中不存在，实际多语言由上面手动 `LoadStringTable` 生效。
 

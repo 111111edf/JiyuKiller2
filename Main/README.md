@@ -20,7 +20,7 @@ Main/
    │  ├─ InitProtect.cpp             静态初始化期清理同名进程
    │  └─ InitZIPRes.cpp              静态初始化期写入 g_hInstance
    ├─ Common/                        公共定义与基础工具
-   │  ├─ CustomDefines.h             页面/控件 ID、功能项名称宏
+   │  ├─ CustomDefines.h             页面 ID、控件名宏（对应 Main.xml 的 name）、功能项 dataid 宏
    │  ├─ UiHelper.h                  AsCtrl / WithSwitch / AddCustomItem 等模板工具
    │  ├─ Logger.{h,cpp}              日志
    │  ├─ Console.{h,cpp}             调试控制台
@@ -132,10 +132,13 @@ msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
 * 静态界面全部写在主题 XML 中：`resources/themes/default/MainWindow/Main.xml`
   （标题栏、选项卡、各页面的标题栏与内容容器、各功能项、高级功能的工作区/设备列表）。
 * 纵向列表容器必须用 `VListBox`（`WindowBuilder` 对 `ListBox` 传的是空 `Layout`，不会纵向排列）。
-* `MainWindow` 只做绑定：按名字取控件（`Find<T>(name)`）、挂事件、设置运行期依赖
-  （例如热键项的目标 `CustomhKey`、视频画面 `VideoPlayer`）。
+* `MainWindow` 只做绑定：控件名全部用 `Common/CustomDefines.h` 的宏（与 `Main.xml` 的 `name` 一一对应，
+  代码里不写字面量），绑定期一次性取用用 `Find<T>(name)`；运行期要改属性/取值的控件先用
+  `AddControl<T>(name)` 登记进 `ControlMap Controls`（顺带校验类型），之后统一 `GetControl<T>(name)` 查表，
+  不再为单个控件保留成员；此外还负责挂事件、设置运行期依赖（热键项的目标 `CustomhKey`、视频画面 `VideoPlayer`）。
 * 数据驱动的动态控件（进程列表项、设备列表项）仍由代码创建：进程项用 `AddCustomItem<CustomCheckVBox>`，
-  这是数据而非布局，不在 XML 中声明。
+  这是数据而非布局，不在 XML 中声明；设备列表末尾的「添加设备」项是 XML 声明的 `ITEM_ADDDEVICEITEM`
+  （宏 `_ItemAddDeviceItem`），代码按这个 `name` 判定保留。
 * 页面可见性：`Page` 只记录「标题栏 + 内容」控件指针（不拥有控件），
   由 `PageManager` 统一隐藏其它页面；`MainWindow::InitElements` 在显示默认页前先把所有页面隐藏，
   避免多个页面同时显示。

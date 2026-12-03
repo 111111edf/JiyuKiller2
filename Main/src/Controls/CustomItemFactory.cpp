@@ -12,5 +12,6 @@ ui::Control* CreateCustomControl(const std::wstring& Tag) {
 	if (Tag == DUI_CTR_CUSTOM_EDIT) return new CustomEdit;
 	if (Tag == DUI_CTR_CUSTOM_TITLEBAR) return new CustomTitleBar;
 	if (Tag == DUI_CTR_VIDEO_PLAYER) return new VideoPlayerControl;
+	if (Tag == DUI_CTR_CUSTOM_LISTITEM) return new CustomListItem;
 	return nullptr;
 }

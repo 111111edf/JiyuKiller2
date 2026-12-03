@@ -54,7 +54,7 @@
 				<!-- ==================== 基本功能页 ==================== -->
 				<CustomTitleBar name="TitleBasic" titletextid="TAB_BASICFEATURE_PAGE" backbutton="false" visible="false"/>
 				<VListBox name="ContentBasic" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">
-					<CustomButton name="BtnSelectProcess" dataid="FEATURE_SELECTPROCESS"
+					<CustomButton name="BTN_SELECTPROCESS" dataid="FEATURE_SELECTPROCESS"
 								  titletextid="FEATURE_SELECTPROCESS" contenttextid="FEATURE_SELECTPROCESS_CONTENT"
 								  buttontextid="TITLE_SELECT"/>
 					<Control height="16"/>
@@ -80,16 +80,16 @@
 					<VBox height="280" name="FilterCheckedProcesses_group" visible="false">
 						<Label class="Content" name="FilterCheckedProcesses_title" text="下列进程将不会被发送到教师端。"/>
 						<VListBox name="FilterCheckedProcesses_Filter" vscrollbar="true" vscrollunit="48">
-							<Button class="Button ButtonText Iconadd" name="AddFilterControl" width="stretch" height="26"/>
+							<Button class="Button ButtonText Iconadd" name="ITEM_ADDFILTERPROCITEM" width="stretch" height="26"/>
 						</VListBox>
 					</VBox>
 					<CustomSwitch name="SwModifyVideoStream" dataid="FEATURE_MODIFYVIDEOSTREAM"
 								  titletextid="FEATURE_MODIFYVIDEOSTREAM" contenttextid="FEATURE_MODIFYVIDEOSTREAM_CONTENT"/>
-					<CustomButton name="BtnOpenVideoFile" dataid="FEATURE_OPENMODIFYVIDEOSTREAMFILE"
+					<CustomButton name="BTN_OPENVIDEOFILE" dataid="FEATURE_OPENMODIFYVIDEOSTREAMFILE"
 								  titletextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE" contenttextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE_CONTENT"
 								  buttontextid="TITLE_OPEN" visible="false"/>
 					<!-- 修改画面预览：画面由 VideoPlayer 控件拉伸绘制 -->
-					<VBox name="ModifyVideoPriview" height="280" visible="false">
+					<VBox name="GROUP_MODIFYVIDEOPRIVIEW" height="280" visible="false">
 						<HBox name="ModifyVideoPriview_frame" height="240" margin="8,8,8,0">
 							<VideoPlayer name="VideoPlayerView" bkcolor="TextDefault"/>
 						</HBox>
@@ -108,11 +108,11 @@
 					<Control width="8"/>
 					<Button class="Button ButtonText" name="BTN_AUTOSELECT" width="80" height="26" textid="TITLE_AUTOSELECT"/>
 					<Control/>
-					<RichEdit class="Edit EditText" name="EDIT_SEARCHBOX" width="200" height="26"
+					<RichEdit class="Edit EditText" name="EDIT_SEARCHPROCESSBOX" width="200" height="26"
 							  autohscroll="true" valign="center" align="vcenter"/>
 				</CustomTitleBar>
 				<!-- 进程列表：列表项（含每项的操作按钮）由代码按进程数据动态创建 -->
-				<VListBox name="SelProcList" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false"/>
+				<VListBox name="SelectProcessList" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false"/>
 
 				<!-- ==================== 高级功能页 ==================== -->
 				<CustomTitleBar name="TitleHacker" titletextid="TAB_HACKFEATURE_PAGE" backbutton="false" visible="false"/>
@@ -174,7 +174,7 @@
 								<Button class="Button ButtonText Iconreflush" name="DEVICELIST_REFUSHBTN" width="26" height="26"/>
 							</HBox>
 							<VListBox class="Group" name="DEVICELIST" vscrollbar="true">
-								<Button class="Button ButtonText Iconadd" name="AddItemControl" width="stretch" height="26"/>
+								<Button class="Button ButtonText Iconadd" name="ITEM_ADDDEVICEITEM" width="stretch" height="26"/>
 							</VListBox>
 						</VBox>
 					</HBox>

@@ -602,6 +602,7 @@
     <ClCompile Include="src\Controls\CustomCommonItem.cpp" />
     <ClCompile Include="src\Controls\CustomEdit.cpp" />
     <ClCompile Include="src\Controls\CustomhKeyPanel.cpp" />
+    <ClCompile Include="src\Controls\CustomListItem.cpp" />
     <ClCompile Include="src\Controls\CustomSwitch.cpp" />
     <ClCompile Include="src\Controls\CustomTitleBar.cpp" />
     <ClCompile Include="src\Controls\CustomVideoPlayer.cpp" />
