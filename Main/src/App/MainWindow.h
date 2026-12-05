@@ -66,38 +66,6 @@ struct ControlInfo {
 };
 /// 运行期需要改属性/取值的控件表，Key 为控件名（Common/CustomDefines.h 的控件名宏）
 using ControlMap = std::map<std::wstring, ControlInfo>;
-class ListItemToolBtn : public UserDataBase {
-	Control*      space;
-	LabelBox*     Parent;
-	DWORD         Index;
-	Button*       DeleteBtn;
-	Button*       EditBtn;
-	RichEdit*     Edit;
-	EventCallback callback_;
-public:
-	enum {
-		BtnDelete,
-		BtnEdit,
-		Controlspace,
-		EditEdit,
-	};
-	ListItemToolBtn(DWORD index = 0);
-	~ListItemToolBtn() = default;
-	void SetEvent(EventCallback callback);
-	void SetIndex(DWORD index);
-	bool SetParent(LabelBox* c);
-	void SetVisible(bool v);
-	void DoEdit();
-	bool IsDoingEdit();
-	void FocusEdit();
-	void ApplyEdit();
-	void RemoveEdit();
-	bool OnEvent(EventArgs* args);
-	DWORD GetIndex() const;
-	std::wstring GetEditText() const;
-	bool operator==(Control* c);
-	bool operator!=(Control* c);
-};
 class MainWindow : public WindowImplBase {
 public:
 	MainWindow();
@@ -113,20 +81,20 @@ public:
 	void InitIcon();
 	bool InitElements();
 	void RefushDisplayPID();
-
 	bool HandleSettingItemClick(CtrlEventArgs& args);
 	bool HandleBasicItemClick(CtrlEventArgs& args);
 	bool HandleBasicItemClick_SelProc(CtrlEventArgs& args);
 	bool HandleBasicItemClick_SelProc(EventArgs* args);
 	bool HandleAdvanceItemClick(CtrlEventArgs& args);
 	bool HandleAdvanceItemClick_RightView(EventArgs* args);
-	bool HandleAdvanceItemClick_FilterProcList(EventArgs* args);
-
-	bool HandleAdvanceItemClick_DeviceList(EventArgs* args);
-	bool DeviceListAddItem(DWORD ip);
+	bool HandleAdvanceItemClick_DeviceList(CtrlEventArgs& args);
+	bool FilterProcListAddItem(DWORD iIndex);
+	bool FilterProcListAddNewItem();
+	bool FilterProcListRemoveItem(DWORD iIndex);
+	bool DeviceListAddItem(DWORD iIndex);
+	bool DeviceListAddNewItem();
 	bool DeviceListRemoveItem(DWORD iIndex);
-	bool DeviceListDoEditItem(DWORD iIndex);
-	bool DeviceListDoEditItem(ListItemToolBtn* iIndex);
+	bool CheckInputIPValid(std::wstring wszip);
 	bool HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args);
 	bool HandleAdvanceItemClick_RemotePower(EventArgs* args);
 	bool HandleAdvanceItemClick_RemoteMsg(EventArgs* args);

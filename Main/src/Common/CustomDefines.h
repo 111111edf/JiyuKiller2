@@ -56,7 +56,6 @@ enum PageID {
 #define _FilterCheckedProcessesGroup	L"FilterCheckedProcesses_group"
 #define _FilterCheckedProcessesTitle	L"FilterCheckedProcesses_title"
 #define _FilterCheckedProcessesList	L"FilterCheckedProcesses_Filter"
-#define _ItemAddFilterProcItem		L"ITEM_ADDFILTERPROCITEM"
 #define _SwModifyVideoStream		L"SwModifyVideoStream"
 #define _BtnOpenVideoFile			L"BTN_OPENVIDEOFILE"
 #define _ModifyVideoPriviewGroup	L"GROUP_MODIFYVIDEOPRIVIEW"

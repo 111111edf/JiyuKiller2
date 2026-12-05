@@ -22,6 +22,7 @@ public:
 	virtual void SetTextId(const std::wstring& strTextId);
 	virtual void SetUTF8TextId(const std::string& strTextId);
 	virtual bool HasHotState();
+	virtual bool HasPushedState();
 	virtual CSize EstimateText(CSize szAvailable, bool& bReEstimateSize) override;
 	virtual void SetAttribute(const std::wstring& strName, const std::wstring& strValue) override;
 	virtual void PaintText(IRenderContext* pRender) override;
@@ -326,6 +327,11 @@ template<typename InheritType>
 bool LabelTemplate<InheritType>::HasHotState()
 {
     return m_textColorMap.HasHotColor() || __super::HasHotState();
+}
+template<typename InheritType>
+bool LabelTemplate<InheritType>::HasPushedState()
+{
+    return m_textColorMap.HasPushedColor() || __super::HasPushedState();
 }
 
 template<typename InheritType>

@@ -118,6 +118,7 @@ msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
 | `CustomEdit` | `CustomEdit` | `edittext` / `edittextid`、`editwidth`、`inputtype`（`number`/`letter`/`alnum`/`all`）、`caretpos`（转给内部 `RichEdit`，`x,y`，默认 `2,2`） |
 | `CustomhKeyPanel` | `CustomhKeyPanel` | 继承 `CustomCommonItem` 的属性 |
 | `CustomTitleBar` | `CustomTitleBar` | `titletext` / `titletextid`、`backbutton` |
+| `CustomListItem` | `CustomListItem`（`CustomBaseItem<CheckHBox>`） | `text`（行文本）；运行期 API：`DoEdit`/`ApplyEdit`/`RemoveEdit`/`FocusEdit`、`SetCheckIconVisible`/`SetCheckIconStatus`、`SetEnableToolButton`、`SetEditCommitCallback`、`SetDeleteCallback` |
 | `VideoPlayer` | `VideoPlayerControl` | — |
 
 * XML 标签由 `Controls/CustomItemFactory.cpp` 登记，经 `MainWindow::CreateControl`（`WindowImplBase::CreateControl`）
@@ -126,6 +127,12 @@ msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
 * `caretpos` 是 `RichEdit` 自带的 XML 属性（`UILib/Duilib/Control/RichEdit.cpp::SetAttribute`，格式 `x,y`，
   非法值忽略；对应 API `SetCaretPos`），`CustomEdit` 只负责转发；`CustomEdit` 默认值为旧版沿用的 `2,2`。
   验证程序：`Temp/carettest`（`build.cmd` 一键编译运行）。
+* `CustomListItem` 的两种“选中”互不联动：`Selected`/`IsSelected` 是行选择状态（`ListItem` class 的
+  `selectednormalimage`），`SetCheckIconStatus`/`GetCheckIconStatus` 是内嵌复选检查框的状态。
+  两条回调都是 `CtrlEvent`（`CtrlEventArgs&`，事件来源是本组件）：
+  `SetEditCommitCallback` 在输入框失焦时调用，输入框文本放在 `Param1`（`const std::wstring*`），
+  返回 true 写回行文本并销毁输入框，返回 false 丢弃本次编辑、保留输入框（需要时可再 `FocusEdit`）；
+  `SetDeleteCallback` 决定能否删除，返回 false 取消删除，未设置回调时点击删除按钮直接删除本项。
 
 ## XML 界面
 

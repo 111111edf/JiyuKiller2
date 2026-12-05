@@ -381,6 +381,10 @@ bool StateImage::HasHotImage()
 {
 	return !m_stateImageMap[kControlStateHot].imageAttribute.simageString.empty();
 }
+bool StateImage::HasPushedImage()
+{
+	return !m_stateImageMap[kControlStatePushed].imageAttribute.simageString.empty();
+}
 
 bool StateImage::HasImage()
 {
@@ -393,6 +397,25 @@ bool StateImage::HasImage()
 bool StateImage::PaintStatusImage(IRenderContext* pRender, ControlStateType stateType, const std::wstring& sImageModify /*= L""*/)
 {
 	if (m_pControl) {
+		// 按下外观淡入淡出：鼠标按在本控件上时，普通图打底、按下图按 pushedAlpha 叠加
+		// （0 = 普通外观，255 = 完全按下外观），用于"按下后拖出/拖回控件"的过渡。
+		// 必须放在 hot 混合之前：拖出后状态已是 Normal，hot 分支会提前 return。
+		bool bFadePush = m_pControl->GetAnimationManager().GetAnimationPlayer(kAnimationPush) != nullptr;
+		if (bFadePush && m_pControl->IsMouseDowned()
+			&& (stateType == kControlStateNormal || stateType == kControlStatePushed)
+			&& !m_stateImageMap[kControlStatePushed].imageAttribute.simageString.empty()) {
+			if (!m_stateImageMap[kControlStateNormal].imageAttribute.simageString.empty()) {
+				m_pControl->DrawImage(pRender, m_stateImageMap[kControlStateNormal], sImageModify);
+			}
+			int nPushedAlpha = m_pControl->GetPushedAlpha();
+			if (nPushedAlpha > 0) {
+				int nPushedFade = m_stateImageMap[kControlStatePushed].imageAttribute.bFade;
+				nPushedFade = int(nPushedFade * (double)nPushedAlpha / 255);
+				return m_pControl->DrawImage(pRender, m_stateImageMap[kControlStatePushed], sImageModify, nPushedFade);
+			}
+			return true;
+		}
+
 		bool bFadeHot = m_pControl->GetAnimationManager().GetAnimationPlayer(kAnimationHot) != nullptr;
 		int nHotAlpha = m_pControl->GetHotAlpha();
 		if (bFadeHot) {
@@ -504,6 +527,15 @@ bool StateImageMap::HasHotImage()
 	}
 	return false;
 }
+bool StateImageMap::HasPushedImage()
+{
+	for (auto& it : m_stateImageMap) {
+		if (it.second.HasPushedImage()) {
+			return true;
+		}
+	}
+	return false;
+}
 
 bool StateImageMap::HasImageType(StateImageType stateImageType)
 {
@@ -553,6 +585,11 @@ bool StateColorMap::HasHotColor()
 	return !m_stateColorMap[kControlStateHot].empty();
 }
 
+bool StateColorMap::HasPushedColor()
+{
+	return !m_stateColorMap[kControlStatePushed].empty();
+}
+
 bool StateColorMap::HasColor()
 {
 	return !m_stateColorMap[kControlStateNormal].empty() ||
@@ -564,6 +601,23 @@ bool StateColorMap::HasColor()
 void StateColorMap::PaintStatusColor(IRenderContext* pRender, UiRect rcPaint, ControlStateType stateType)
 {
 	if (m_pControl) {
+		// 按下外观淡入淡出：普通色打底、按下色按 pushedAlpha 叠加（放在 hot 混合之前，
+		// 因为按下后拖出控件时状态已是 Normal，hot 分支会提前 return）
+		bool bFadePush = m_pControl->GetAnimationManager().GetAnimationPlayer(kAnimationPush) != nullptr;
+		if (bFadePush && m_pControl->IsMouseDowned()
+			&& (stateType == kControlStateNormal || stateType == kControlStatePushed)
+			&& !m_stateColorMap[kControlStatePushed].empty()) {
+			auto strColor = m_stateColorMap[kControlStateNormal];
+			if (!strColor.empty()) {
+				pRender->DrawColor(rcPaint, m_pControl->GetWindowColor(strColor));
+			}
+			int nPushedAlpha = m_pControl->GetPushedAlpha();
+			if (nPushedAlpha > 0) {
+				pRender->DrawColor(rcPaint, m_pControl->GetWindowColor(m_stateColorMap[kControlStatePushed]), (BYTE)nPushedAlpha);
+			}
+			return;
+		}
+
 		bool bFadeHot = m_pControl->GetAnimationManager().GetAnimationPlayer(kAnimationHot) != nullptr;
 		int nHotAlpha = m_pControl->GetHotAlpha();
 		if (bFadeHot) {

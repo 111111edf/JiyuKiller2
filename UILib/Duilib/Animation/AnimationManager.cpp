@@ -45,6 +45,27 @@ AnimationPlayer* AnimationManager::SetFadeHot(bool bFadeHot)
 	return animationArgs;
 }
 
+AnimationPlayer* AnimationManager::SetFadePush(bool bFadePush)
+{
+	AnimationPlayer* animationArgs = nullptr;
+	if (bFadePush) {
+		animationArgs = new AnimationPlayer();
+		animationArgs->SetStartValue(0);
+		animationArgs->SetEndValue(255);
+		animationArgs->SetSpeedUpRatio(0.3);
+		animationArgs->SetSpeedDownRatio(0.7);
+		animationArgs->SetTotalMillSeconds(250);
+		std::function<void(int)> playCallback = nbase::Bind(&Control::SetPushedAlpha, m_pControl, std::placeholders::_1);
+		animationArgs->SetCallback(playCallback);
+		m_animationMap[kAnimationPush].reset(animationArgs);
+	}
+	else {
+		m_animationMap.erase(kAnimationPush);
+	}
+
+	return animationArgs;
+}
+
 AnimationPlayer* AnimationManager::SetFadeAlpha(bool bFadeVisible)
 {
 	AnimationPlayer* animationArgs = nullptr;
@@ -283,6 +304,31 @@ void AnimationManager::MouseLeave()
 	if (GetAnimationPlayer(kAnimationHot)) {
 		m_animationMap[kAnimationHot]->ReverseContinue();
 	}
+}
+
+void AnimationManager::MousePushAndLeave()
+{
+	// 按下状态（m_bIsMouseDowned）下移出控件：控件状态回到普通态，
+	// 按下外观从当前值平滑回落到 0（普通外观），而不是直接跳变。
+	AnimationPlayer* player = GetAnimationPlayer(kAnimationPush);
+	if (player == nullptr) {
+		return;
+	}
+	player->SetStartValue(m_pControl->GetPushedAlpha());
+	player->SetEndValue(0);
+	player->Start();
+}
+
+void AnimationManager::MousePushAndEnter()
+{
+	// 按下状态下移回控件：按下外观从当前值平滑回到 255（完全按下外观）
+	AnimationPlayer* player = GetAnimationPlayer(kAnimationPush);
+	if (player == nullptr) {
+		return;
+	}
+	player->SetStartValue(m_pControl->GetPushedAlpha());
+	player->SetEndValue(255);
+	player->Start();
 }
 
 }

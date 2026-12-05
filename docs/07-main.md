@@ -184,7 +184,7 @@ LoadWindow
 | `AddControl<T>(Name)` | `InitElements` 登记 | 取控件并校验类型；XML 里没有该控件或类型不符时 `assert` 并返回 `false`（不登记空项） |
 | `GetControl<T>(Name)` | 运行期使用 | 查 `Controls`；未登记时 `assert` 并返回 `nullptr` |
 
-`InitElements()` 的顺序：**先登记并校验全部运行期控件** → `new PageManager(GetControl<ListBox>(_Tab))` → 三页 `GetPage(...)`+`AddChild(标题栏, 内容)` → 热键项 `SetDesthKey` → 给 `_ContentSetting`/`_ContentBasic`/`_ContentHacker` 挂 `AttachItemEvent` → 绑普通控件事件 → **先把三页全 `SetVisible(false)`**，再 `SelectPage(StrBasicPage)`、`BasicPage->SelectChildPage(0)`。这是页面可见性的唯一保证。标题栏与内容容器只由 `Page` 持有、不在 `Controls` 里。数据驱动的项仍由代码建：进程项 `AddCustomItem<CustomCheckVBox>`（含"定位进程/结束进程/选择"按钮）、设备项 `new CheckHBox` + `ListItemToolBtn`；设备列表末尾的"添加设备"项是 XML 声明的 `ITEM_ADDDEVICEITEM`，代码按这个 `name` 判定保留。
+`InitElements()` 的顺序：**先登记并校验全部运行期控件** → `new PageManager(GetControl<ListBox>(_Tab))` → 三页 `GetPage(...)`+`AddChild(标题栏, 内容)` → 热键项 `SetDesthKey` → 给 `_ContentSetting`/`_ContentBasic`/`_ContentHacker` 挂 `AttachItemEvent` → 绑普通控件事件 → **先把三页全 `SetVisible(false)`**，再 `SelectPage(StrBasicPage)`、`BasicPage->SelectChildPage(0)`。这是页面可见性的唯一保证。标题栏与内容容器只由 `Page` 持有、不在 `Controls` 里。数据驱动的项仍由代码建：进程项 `AddCustomItem<CustomCheckVBox>`（含"定位进程/结束进程/选择"按钮）、设备项 `new CustomListItem`（用 `SetFlag` 关联 `DeviceInfodata` 索引，见上）；设备列表末尾的"添加设备"项是 XML 声明的 `ITEM_ADDDEVICEITEM`，代码按这个 `name` 判定保留。
 
 **Page / PageManager**（`Pages.h`）：`Page` 只记录 `TabItem` 与 `ChildPage{TitleBar,Content}`、`Visible`、`CurrentChildPage`，**不创建不销毁控件**；`SetVisible(true)` 只显示当前子页，`Visible==false` 时 `SelectChildPage` 只记索引（`Page.cpp:10-15`）。`PageManager` 构造即 `AttachSelect`，`Select()` 遍历 `Pages` 逐个 `SetVisible(Item==SourceItem)` 并同步选项卡 `Selected`——"隐藏其它页面"集中在此。页面 ID 为 `StrSettingPage/StrBasicPage/StrAdvacePage`（`Advace` 为源码既有拼写）。
 
@@ -199,9 +199,14 @@ LoadWindow
 | `CustomEdit` | `CustomCommonItem` | `edittext`/`edittextid`、`editwidth`、`inputtype`（`number`/`letter`/`alnum`，其它→`All`）、`caretpos`（转发 `RichEdit`，默认 `2,2`） |
 | `CustomhKeyPanel` | `CustomCommonItem` | 继承上表；运行期 `SetDesthKey` 绑定 `CustomhKey` |
 | `CustomTitleBar` | `CustomBaseItem<HBox>` | `titletext`/`titletextid`、`backbutton`（`"true"`） |
+| `CustomListItem` | `CustomBaseItem<CheckHBox>` | `text`（行文本）；运行期 `DoEdit`/`ApplyEdit`/`RemoveEdit`/`FocusEdit`、`SetCheckIconVisible`/`SetCheckIconStatus`、`SetEnableToolButton`、`SetEditCommitCallback`、`SetDeleteCallback` |
 | `VideoPlayer` | `VideoPlayerControl : Control` | 无（`SetVideoDC`/`SetVideoSize`） |
 
-**创建链路**：`CreateCustomControl(Tag)`（`CustomItemFactory.cpp:6`）登记 8 个标签，`MainWindow::CreateControl` 只转发。`WindowBuilder::_Parse` 的解析顺序是：内建 `CreateControlByClass` → `GlobalManager::CreateControl`（Startup 传空回调，不生效）→ `WindowBuilder` 回调（`WindowImplBase::OnCreate` 绑定到虚函数 `CreateControl`）→ 仍未命中则 `ASSERT(FALSE)`。**新增可写进 XML 的控件只需在工厂登记一行。**
+**`CustomListItem` 的编辑与删除**：两条回调都是 `CtrlEvent`（`std::function<bool(CtrlEventArgs&)>`），事件来源是本组件（`CtrlEventArgs::EventCtrl`）。编辑提交回调 `SetEditCommitCallback`：输入框失去焦点时调用，输入框当前文本放在 `Param1`（`const std::wstring*`），返回 true 写回行文本并销毁输入框，返回 false 丢弃本次编辑、输入框保留（需要时可 `FocusEdit` 取回焦点）；回调为空时沿用“失焦即放弃编辑”。删除回调 `SetDeleteCallback`：点击删除按钮时先调用，返回 false 取消删除（例如确认框取消），回调为空时直接删除本项；回调里若已把本项从父容器移除，本组件不再重复移除。行选择状态（`Selected`/`IsSelected`，`ListItem` class 的 `selectednormalimage`）与内嵌 `CheckIcon` 的复选状态（`SetCheckIconStatus`/`GetCheckIconStatus`）是两个独立状态，不联动。
+
+**设备列表项与数据**：每个显示项是 `CustomListItem`，用 `CustomItem::SetFlag/GetFlag` 关联它在 `DeviceInfodata` 中的索引（位置与索引始终一致，“添加设备”项恒在末尾）。扫描线程在 `OnHostAlive` 里入队数据并确定索引，`WM_ONFETCHDEVICE` 的 `wParam` 带的就是这个索引（不能等 UI 线程处理时再取 `size()-1`：UI 会批量处理消息，那时 `size()` 已经变了）。`MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs&)` 同时挂在两条回调上，用原始事件类型区分：`kEventKillFocus` → `CheckInputIPValid` 校验并回写 `DeviceInfodata[索引].ipaddr`；`kEventClick` → `DeviceListRemoveItem` 删除数据与显示项并重排后面项的索引。失效/取消返回 false，项与输入框都保留。
+
+**创建链路**：`CreateCustomControl(Tag)`（`CustomItemFactory.cpp:6`）登记 9 个标签，`MainWindow::CreateControl` 只转发。`WindowBuilder::_Parse` 的解析顺序是：内建 `CreateControlByClass` → `GlobalManager::CreateControl`（Startup 传空回调，不生效）→ `WindowBuilder` 回调（`WindowImplBase::OnCreate` 绑定到虚函数 `CreateControl`）→ 仍未命中则 `ASSERT(FALSE)`。**新增可写进 XML 的控件只需在工厂登记一行。**
 
 **事件绑定**：`AttachItemEvent(Box*, CtrlEvent)` 遍历容器给每个 `CustomItem` 挂同一回调（`MainWindow.cpp:37`）；回调收 `CtrlEventArgs{EventFrom, EventCtrl, Msg}`，用 `Ctrl->GetDataID()` 分流；`AsCtrl<T>(args, TypeXxx)`（`UiHelper.h:16`）先比 `ControlType` 再 `dynamic_cast`；`WithSwitch`（`UiHelper.h:28`）取开关值；`AddCustomItem<ItemT>`（`UiHelper.h:42`）建动态项。普通控件用 `AttachClick`/`AttachTextChange`。复合项内部子控件的 `EventArgs` 经 `Dispatch` 冒泡到同一回调。
 

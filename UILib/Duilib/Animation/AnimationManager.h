@@ -17,6 +17,7 @@ public:
 	AnimationPlayer* GetAnimationPlayer(AnimationType animationType) const;
 
 	AnimationPlayer* SetFadeHot(bool bFadeHot);
+	AnimationPlayer* SetFadePush(bool bFadePush);
 	AnimationPlayer* SetFadeAlpha(bool bFadeVisible);
 	AnimationPlayer* SetFadeWidth(bool bFadeWidth);
 	AnimationPlayer* SetFadeHeight(bool bFadeHeight);
@@ -27,6 +28,8 @@ public:
 	void Disappear();
 	void MouseEnter();
 	void MouseLeave();
+	void MousePushAndLeave();
+	void MousePushAndEnter();
 
 private:
 	Control *m_pControl;
