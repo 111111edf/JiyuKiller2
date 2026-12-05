@@ -23,6 +23,11 @@ public:
 	virtual ~RenderContext_D3D11();
 
 	virtual HDC GetDC() override;
+	virtual HDC GetPresentDC() override;
+	virtual void SetHostWindow(HWND hWnd) override;
+	virtual bool PresentToWindow() override;
+	virtual bool DrawCachedContent(const UiRect& dst, IRenderContext* source,
+		const UiRect& src, BYTE alpha) override;
 	virtual bool Resize(int width, int height, bool flipBItmap = true) override;
 	virtual void SetInteractiveResize(bool bInteractive) override;
 

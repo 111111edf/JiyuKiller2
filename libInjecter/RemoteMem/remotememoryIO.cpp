@@ -448,7 +448,7 @@ BASE_EXPORT void* AllocRemoteMemory(HANDLE hProcess, const std::string& LOCAL sz
 	return AllocRemoteMemory(hProcess, szData.c_str(), szData.length() + 1);
 }
 template <typename chartype>
-ULONG_PTR ReadRemoteChunkImpl(HANDLE hProcess, const chartype* pRemote, chartype* pBuffer, SIZE_T nCharCount, DWORD* pdwLength, bool* pbHitNull) {
+ULONG_PTR ReadRemoteChunkImpl(HANDLE hProcess, const chartype* pRemote, chartype* pBuffer, SIZE_T nCharCount, ULONG_PTR* pdwLength, bool* pbHitNull) {
 	SIZE_T nBytesRead = 0;
 	if (!ReadProcessMemory(hProcess, pRemote, pBuffer,
 						   nCharCount * sizeof(chartype), &nBytesRead)

@@ -53,6 +53,22 @@ int SurfaceCapacity(int size)
 	return (size + kSurfaceGranularity - 1) / kSurfaceGranularity * kSurfaceGranularity;
 }
 
+// MSAA resolve and the larger clears cost bandwidth proportional to the target
+// area, and an 8x target is eight times the pixels of a 1x one. Scaling the
+// quality with the window keeps very large windows responsive on older GPUs
+// without touching the common small-window case.
+UINT MaxSampleCountForArea(int width, int height)
+{
+	const long long pixels = static_cast<long long>(width) * static_cast<long long>(height);
+	if (pixels <= 1920LL * 1200)
+		return 8;
+	if (pixels <= 2560LL * 1600)
+		return 4;
+	if (pixels <= 3840LL * 2160)
+		return 2;
+	return 1;
+}
+
 struct Vertex
 {
 	float x = 0.0f;
@@ -177,9 +193,33 @@ struct RenderContext_D3D11::Impl
 	ID3D11ShaderResourceView* contentSrv = nullptr;
 	ID3D11DepthStencilView* dsv = nullptr;
 
+	// Direct GPU presentation: a DXGI swap chain for the host window replaces the
+	// GPU -> DIB -> BitBlt/UpdateLayeredWindow path. Layered windows (and
+	// Windows 7, which has no composition path that accepts a swap chain with
+	// per-pixel alpha) keep the HDC present as a fallback.
+	HWND hostWindow = nullptr;
+	IDXGISwapChain* swapChain = nullptr;
+	ID3D11Texture2D* backBufferTexture = nullptr;
+		int swapWidth = 0;
+	int swapHeight = 0;
+	bool swapFlipModel = false;
+
 	bool msaaSeeded = true;
 	bool textureDirty = false;
-	bool dibMayBeModified = false;
+	// DIB -> texture upload tracking. dibDirtyFull means "region unknown" (a
+	// GetDC()/GetBits() handed the DIB out, the caller may write anywhere);
+	// otherwise dibDirtyRect bounds the GDI writes (BitBlt/AlphaBlend/alpha fix).
+	bool dibDirtyFull = false;
+	UiRect dibDirtyRect;
+	// Texture -> DIB readback tracking. frameRect is the area of the current
+	// paint that may differ from the DIB; every draw is clipped to it by the
+	// paint clip, so syncing it is enough. dibCoherent is true when the DIB
+	// matches the texture (outside frameRect too).
+	UiRect frameRect;
+	bool dibCoherent = false;
+	// Area that still has to be copied from the content texture into the MSAA
+	// target (empty = the whole target).
+	UiRect pendingSeedRect;
 	bool transparent = false;
 
 	CPoint windowOrg;
@@ -190,6 +230,10 @@ struct RenderContext_D3D11::Impl
 
 	ID3D11Buffer* vertexBuffer = nullptr;
 	UINT vertexCapacity = 0;
+	// Input layout/topology/vertex shader/rasterizer never change between draws;
+	// set them once per target lifetime instead of on every quad.
+	bool pipelineStateSet = false;
+	unsigned int pipelineStateSerial = 0;
 
 	std::unordered_map<HBITMAP, ImageEntry> imageCache;
 	unsigned long long imageTick = 0;
@@ -203,6 +247,17 @@ struct RenderContext_D3D11::Impl
 	ID3D11ShaderResourceView* shadowSrvB = nullptr;
 	int shadowCapacityWidth = 0;
 	int shadowCapacityHeight = 0;
+	// Content of shadowTextureA is valid for this key; the ring + blur passes are
+	// skipped while it matches (see DrawBoxShadowInternal).
+	bool shadowCacheValid = false;
+	int shadowCacheWidth = 0;
+	int shadowCacheHeight = 0;
+	int shadowCacheRoundX = 0;
+	int shadowCacheRoundY = 0;
+	int shadowCacheBlurRadius = 0;
+	int shadowCacheBlurSize = 0;
+	DWORD shadowCacheColor = 0;
+	bool shadowCacheExclude = false;
 
 	Impl();
 	~Impl();
@@ -217,6 +272,25 @@ struct RenderContext_D3D11::Impl
 	void SyncToDib();
 	void UploadDibToTexture();
 	void SeedMsaa();
+
+	// Direct GPU present (see the swap chain fields above).
+	bool PresentToWindow();
+	bool EnsureSwapChain();
+	bool AcquireBackBuffer();
+	void ReleaseBackBufferView();
+	void ReleaseSwapChain();
+	bool DrawCachedContent(const UiRect& dst, Impl* source, const UiRect& src, BYTE alpha);
+
+	/** True when the DIB may differ from the content texture (GDI wrote to it). */
+	bool DibMayBeModified() const { return dibDirtyFull || !dibDirtyRect.IsRectEmpty(); }
+	/** Records a GDI write of the given destination rect (union). */
+	void MarkDibModified(const UiRect& rc);
+	/** Records a GDI write of unknown extent: the next upload covers everything. */
+	void MarkDibModifiedFull();
+	/** Records that the texture changed in rc and must be copied back to the DIB. */
+	void MarkSyncPending(const UiRect& rc, bool startFrame);
+	/** Clamps rc to the logical target area; returns false when nothing remains. */
+	bool ClampToTarget(UiRect& rc) const;
 	bool BeginDraw();
 	void ApplyFrameConstants();
 	void ApplyOffscreenFrameConstants(int targetWidth, int targetHeight);
@@ -266,6 +340,7 @@ RenderContext_D3D11::Impl::Impl()
 
 RenderContext_D3D11::Impl::~Impl()
 {
+	ReleaseSwapChain();
 	ReleaseD3D();
 	ReleaseImageCache();
 
@@ -317,6 +392,7 @@ void RenderContext_D3D11::Impl::ReleaseShadowSurfaces()
 	release(shadowTextureB);
 	shadowCapacityWidth = 0;
 	shadowCapacityHeight = 0;
+	shadowCacheValid = false;
 }
 
 void RenderContext_D3D11::Impl::ReleaseD3D()
@@ -336,7 +412,13 @@ void RenderContext_D3D11::Impl::ReleaseD3D()
 	// allocated, doubling video memory use exactly when DWM needs it.
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
 	if (context)
+	{
 		context->ClearState();
+		// ClearState is device-wide: every other context's cached pipeline state
+		// (input layout, shaders, rasterizer) is unbound now. Tell them so the
+		// next draw re-applies it instead of drawing nothing.
+		D3D11Device::Instance().InvalidateDeviceState();
+	}
 
 	ReleaseShadowSurfaces();
 	release(dsv);
@@ -349,6 +431,9 @@ void RenderContext_D3D11::Impl::ReleaseD3D()
 	release(contentTexture);
 	release(vertexBuffer);
 	vertexCapacity = 0;
+	// ClearState() above unbound everything, so the next draw has to restore the
+	// input layout/shader/rasterizer state instead of relying on the cache.
+	pipelineStateSet = false;
 	d3dReady = false;
 	sampleCount = 1;
 	surfacesInteractive = false;
@@ -398,7 +483,9 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 	UINT candidateCount = 0;
 	if (!interactiveResize)
 	{
-		for (UINT samples = device.SampleCount(); samples > 1; samples /= 2)
+		// Quality is also capped by the target area (see MaxSampleCountForArea).
+		const UINT areaCap = MaxSampleCountForArea(width, height);
+		for (UINT samples = (std::min)(device.SampleCount(), areaCap); samples > 1; samples /= 2)
 			candidates[candidateCount++] = samples;
 	}
 	candidates[candidateCount++] = 1;
@@ -496,19 +583,9 @@ bool RenderContext_D3D11::Impl::CreateSurfaces(UINT samples, int capacityWidth, 
 	if (FAILED(result))
 		return false;
 
-	D3D11_TEXTURE2D_DESC stagingDescription{};
-	stagingDescription.Width = static_cast<UINT>(capacityWidth);
-	stagingDescription.Height = static_cast<UINT>(capacityHeight);
-	stagingDescription.MipLevels = 1;
-	stagingDescription.ArraySize = 1;
-	stagingDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-	stagingDescription.SampleDesc.Count = 1;
-	stagingDescription.Usage = D3D11_USAGE_STAGING;
-	stagingDescription.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-	result = d3dDevice->CreateTexture2D(&stagingDescription, nullptr, &stagingTexture);
-	if (FAILED(result))
-		return false;
-
+	// The CPU readable staging copy is created lazily in SyncToDib(): with the
+	// swap chain present path nothing reads the frame back, so allocating a
+	// window sized staging texture per context would only cost video memory.
 	d3dReady = true;
 	sampleCount = samples;
 	surfaceWidth = capacityWidth;
@@ -516,6 +593,302 @@ bool RenderContext_D3D11::Impl::CreateSurfaces(UINT samples, int capacityWidth, 
 	msaaSeeded = true;
 	textureDirty = false;
 	return true;
+}
+
+bool RenderContext_D3D11::Impl::AcquireBackBuffer()
+{
+	if (!swapChain)
+		return false;
+
+	// Flip-model chains rotate their buffers on every Present: the texture behind
+	// index 0 is only the current back buffer for the frame that follows. Holding
+	// the first one and writing into it later writes the front buffer, and Present
+	// then shows the previous frame - which is exactly the text/caret flicker.
+	if (backBufferTexture)
+	{
+		backBufferTexture->Release();
+		backBufferTexture = nullptr;
+	}
+
+	if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+		reinterpret_cast<void**>(&backBufferTexture))) || !backBufferTexture)
+	{
+		backBufferTexture = nullptr;
+		return false;
+	}
+	return true;
+}
+
+void RenderContext_D3D11::Impl::ReleaseBackBufferView()
+{
+	if (backBufferTexture)
+	{
+		backBufferTexture->Release();
+		backBufferTexture = nullptr;
+	}
+}
+
+void RenderContext_D3D11::Impl::ReleaseSwapChain()
+{
+	ReleaseBackBufferView();
+	if (swapChain)
+	{
+		swapChain->Release();
+		swapChain = nullptr;
+	}
+	swapWidth = 0;
+	swapHeight = 0;
+	swapFlipModel = false;
+}
+
+bool RenderContext_D3D11::Impl::EnsureSwapChain()
+{
+	if (!hostWindow || !::IsWindow(hostWindow))
+		return false;
+
+	// A layered window is composited with per-pixel alpha via UpdateLayeredWindow;
+	// a swap chain cannot be attached to it (Windows 7 has no composition path
+	// that accepts one either), so the HDC path stays responsible.
+	if (::GetWindowLongPtrW(hostWindow, GWL_EXSTYLE) & WS_EX_LAYERED)
+		return false;
+
+	if (swapChain)
+	{
+		if (swapWidth == width && swapHeight == height)
+			return true;
+
+		ReleaseBackBufferView();
+		if (SUCCEEDED(swapChain->ResizeBuffers(0, static_cast<UINT>(width),
+			static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0)))
+		{
+			swapWidth = width;
+			swapHeight = height;
+			if (AcquireBackBuffer())
+				return true;
+		}
+		ReleaseSwapChain();
+	}
+
+	ID3D11Device* d3dDevice = D3D11Device::Instance().Device();
+	if (!d3dDevice)
+		return false;
+
+	IDXGIDevice* dxgiDevice = nullptr;
+	if (FAILED(d3dDevice->QueryInterface(__uuidof(IDXGIDevice),
+		reinterpret_cast<void**>(&dxgiDevice))) || !dxgiDevice)
+		return false;
+
+	IDXGIAdapter* adapter = nullptr;
+	IDXGIFactory* factory = nullptr;
+	const bool factoryReady =
+		SUCCEEDED(dxgiDevice->GetAdapter(&adapter)) && adapter != nullptr &&
+		SUCCEEDED(adapter->GetParent(__uuidof(IDXGIFactory),
+			reinterpret_cast<void**>(&factory))) && factory != nullptr;
+	if (adapter)
+		adapter->Release();
+	dxgiDevice->Release();
+	if (!factoryReady)
+		return false;
+
+	IDXGISwapChain* chain = nullptr;
+	bool flipModel = false;
+
+	// DUILIB_D3D11_LEGACY_SWAP=1 forces the Windows 7 style (bitblt model) swap
+	// chain, so that path can be exercised on a newer system.
+	bool allowFlipModel = true;
+	wchar_t legacyValue[8] = {};
+	if (::GetEnvironmentVariableW(L"DUILIB_D3D11_LEGACY_SWAP", legacyValue,
+		_countof(legacyValue)) > 0 && legacyValue[0] == L'1')
+	{
+		allowFlipModel = false;
+	}
+
+	// Windows 8 and later: flip model, which presents without the GDI redirection
+	// surface (better for DWM, especially on Windows 7-era drivers this path is
+	// simply not taken).
+	IDXGIFactory2* factory2 = nullptr;
+	if (allowFlipModel && SUCCEEDED(factory->QueryInterface(__uuidof(IDXGIFactory2),
+		reinterpret_cast<void**>(&factory2))) && factory2)
+	{
+		DXGI_SWAP_CHAIN_DESC1 description1{};
+		description1.Width = static_cast<UINT>(width);
+		description1.Height = static_cast<UINT>(height);
+		description1.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+		description1.SampleDesc.Count = 1;
+		description1.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+		description1.BufferCount = 2;
+		description1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+		description1.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+		description1.Scaling = DXGI_SCALING_STRETCH;
+
+		IDXGISwapChain1* chain1 = nullptr;
+		const HRESULT result = factory2->CreateSwapChainForHwnd(d3dDevice, hostWindow,
+			&description1, nullptr, nullptr, &chain1);
+		factory2->Release();
+		if (SUCCEEDED(result) && chain1)
+		{
+			chain = chain1;
+			flipModel = true;
+		}
+	}
+
+	if (!chain)
+	{
+		// Windows 7 path: legacy bitblt swap chain, still presented by the GPU
+		// instead of a GDI BitBlt.
+		DXGI_SWAP_CHAIN_DESC description{};
+		description.BufferDesc.Width = static_cast<UINT>(width);
+		description.BufferDesc.Height = static_cast<UINT>(height);
+		description.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+		description.SampleDesc.Count = 1;
+		description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+		description.BufferCount = 2;
+		description.OutputWindow = hostWindow;
+		description.Windowed = TRUE;
+		description.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+		description.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+		if (FAILED(factory->CreateSwapChain(d3dDevice, &description, &chain)))
+			chain = nullptr;
+		flipModel = false;
+	}
+	factory->Release();
+
+	if (!chain)
+		return false;
+
+	swapChain = chain;
+	swapFlipModel = flipModel;
+	swapWidth = width;
+	swapHeight = height;
+	if (!AcquireBackBuffer())
+	{
+		ReleaseSwapChain();
+		return false;
+	}
+	return true;
+}
+
+bool RenderContext_D3D11::Impl::PresentToWindow()
+{
+	if (!hostWindow || !d3dReady || width <= 0 || height <= 0)
+		return false;
+
+	if (!EnsureSwapChain())
+		return false;
+
+	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
+	if (!context || !contentTexture)
+		return false;
+
+	// Controls that draw through GDI (the windowless RichEdit does) write into the
+	// DIB after the last D3D draw. That content has to reach the texture before it
+	// is copied to the back buffer, otherwise the presented frame misses it (the
+	// text/caret alternates between visible and gone). The MSAA target must be
+	// seeded from the uploaded content as well, or the resolve below would
+	// overwrite it with the pre-upload frame.
+	if (DibMayBeModified())
+	{
+		UploadDibToTexture();
+		if (!msaaSeeded)
+			SeedMsaa();
+	}
+
+	// Re-acquire the current back buffer every frame (flip-model chains rotate it
+	// on Present).
+	if (!AcquireBackBuffer())
+		return false;
+
+	// The back buffer has no MSAA: resolve the multisampled target into the
+	// content texture, then copy the logical area into the back buffer. The
+	// content texture is capacity sized, the back buffer is exactly the window.
+	if (sampleCount > 1 && msaaTexture)
+		context->ResolveSubresource(contentTexture, 0, msaaTexture, 0,
+			DXGI_FORMAT_B8G8R8A8_UNORM);
+
+	const D3D11_BOX box = { 0, 0, 0, static_cast<UINT>(width),
+		static_cast<UINT>(height), 1 };
+	context->CopySubresourceRegion(backBufferTexture, 0, 0, 0, 0, contentTexture, 0, &box);
+
+	const HRESULT result = swapChain->Present(0, 0);
+	if (result == DXGI_STATUS_OCCLUDED)
+		return true;
+	if (result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET)
+	{
+		// Let the next frame rebuild from scratch instead of presenting to a
+		// broken chain.
+		ReleaseSwapChain();
+		return false;
+	}
+	return SUCCEEDED(result);
+}
+
+bool RenderContext_D3D11::Impl::DrawCachedContent(const UiRect& dst, Impl* source,
+	const UiRect& src, BYTE alpha)
+{
+	if (!source || !source->d3dReady || !source->contentSrv || src.IsRectEmpty())
+		return false;
+
+	// The cached control may have drawn through GDI (CEF/RichEdit children blit
+	// into its DC) after its last D3D draw; fold that into the source texture (and
+	// reseed its MSAA target) before sampling it. SeedMsaa leaves the context on
+	// the source target, BeginDraw() below restores ours.
+	if (source->DibMayBeModified())
+	{
+		source->UploadDibToTexture();
+		if (!source->msaaSeeded)
+			source->SeedMsaa();
+	}
+
+	// The source is rendered offscreen with MSAA; resolve it so the shader reads
+	// the finished frame (the resolve is cheap and only needed while sampling).
+	if (source->sampleCount > 1 && source->msaaTexture && source->contentTexture)
+	{
+		ID3D11DeviceContext* resolveContext = D3D11Device::Instance().Context();
+		if (!resolveContext)
+			return false;
+		resolveContext->ResolveSubresource(source->contentTexture, 0, source->msaaTexture, 0,
+			DXGI_FORMAT_B8G8R8A8_UNORM);
+	}
+
+	if (!BeginDraw())
+		return false;
+
+	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
+	if (!context)
+		return false;
+
+	// Map the logical source rect into the capacity sized texture.
+	float uMax = 1.0f;
+	float vMax = 1.0f;
+	D3D11_TEXTURE2D_DESC description{};
+	if (source->contentTexture)
+	{
+		source->contentTexture->GetDesc(&description);
+		if (description.Width > 0)
+			uMax = static_cast<float>(source->width) / static_cast<float>(description.Width);
+		if (description.Height > 0)
+			vMax = static_cast<float>(source->height) / static_cast<float>(description.Height);
+	}
+	const float sourceWidth = static_cast<float>((std::max)(source->width, 1));
+	const float sourceHeight = static_cast<float>((std::max)(source->height, 1));
+	const float u0 = static_cast<float>(src.left) / sourceWidth * uMax;
+	const float v0 = static_cast<float>(src.top) / sourceHeight * vMax;
+	const float u1 = static_cast<float>(src.right) / sourceWidth * uMax;
+	const float v1 = static_cast<float>(src.bottom) / sourceHeight * vMax;
+
+	std::vector<Vertex> quad = BuildQuadVertices(dst, u0, v0, u1, v1);
+	D3D11DrawConstants draw{};
+	draw.color[0] = draw.color[1] = draw.color[2] = draw.color[3] = 1.0f;
+	draw.opacity = static_cast<float>(alpha) / 255.0f;
+
+	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
+	if (SubmitVertices(quad, pipeline.psTexture, source->contentSrv, pipeline.samplerClamp,
+		draw, pipeline.blendPremultiplied, pipeline.depthDisabled, 0))
+	{
+		textureDirty = true;
+		return true;
+	}
+	return false;
 }
 
 bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight, bool flip)
@@ -624,7 +997,13 @@ bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight, bool flip)
 
 	msaaSeeded = true;
 	textureDirty = false;
-	dibMayBeModified = false;
+	dibDirtyFull = false;
+	dibDirtyRect = UiRect();
+	pendingSeedRect = UiRect();
+	// The targets are re-created empty: the whole logical area has to be copied
+	// back to the DIB before the next present.
+	frameRect = UiRect(0, 0, width, height);
+	dibCoherent = false;
 
 	if (d3dReady)
 		ClearTargets();
@@ -689,27 +1068,110 @@ bool RenderContext_D3D11::Impl::ClearTargets(const UiRect& rcDirty)
 
 	if (dsv)
 		context->ClearDepthStencilView(dsv, D3D11_CLEAR_STENCIL, 1.0f, 0);
+
+	// The cleared area of the content target has to be copied back to the DIB
+	// before it is presented. When the DIB was coherent before this clear a new
+	// paint begins and the area replaces the previous one instead of growing.
+	if (fullClear)
+	{
+		MarkSyncPending(UiRect(0, 0, width, height), dibCoherent);
+	}
+	else
+	{
+		UiRect cleared = rcDirty;
+		if (ClampToTarget(cleared))
+			MarkSyncPending(cleared, dibCoherent);
+	}
 	return partialCleared;
+}
+
+bool RenderContext_D3D11::Impl::ClampToTarget(UiRect& rc) const
+{
+	rc.left = (std::max)(static_cast<int>(rc.left), 0);
+	rc.top = (std::max)(static_cast<int>(rc.top), 0);
+	rc.right = (std::min)(static_cast<int>(rc.right), width);
+	rc.bottom = (std::min)(static_cast<int>(rc.bottom), height);
+	return rc.right > rc.left && rc.bottom > rc.top;
+}
+
+void RenderContext_D3D11::Impl::MarkDibModifiedFull()
+{
+	dibDirtyFull = true;
+	dibDirtyRect = UiRect();
+}
+
+void RenderContext_D3D11::Impl::MarkDibModified(const UiRect& rc)
+{
+	if (dibDirtyFull)
+		return;
+	if (rc.IsRectEmpty())
+	{
+		MarkDibModifiedFull();
+		return;
+	}
+	if (dibDirtyRect.IsRectEmpty())
+		dibDirtyRect = rc;
+	else
+		dibDirtyRect.Union(rc);
+}
+
+void RenderContext_D3D11::Impl::MarkSyncPending(const UiRect& rc, bool startFrame)
+{
+	if (rc.IsRectEmpty() ||
+		(rc.left <= 0 && rc.top <= 0 && rc.right >= width && rc.bottom >= height))
+	{
+		frameRect = UiRect(0, 0, width, height);
+	}
+	else if (startFrame || frameRect.IsRectEmpty())
+	{
+		frameRect = rc;
+	}
+	else
+	{
+		frameRect.Union(rc);
+	}
+	dibCoherent = false;
 }
 
 void RenderContext_D3D11::Impl::Clear(const UiRect& rcDirty)
 {
-	if (bitmap.GetBits())
+	const bool fullClear = rcDirty.IsRectEmpty() ||
+		(rcDirty.left <= 0 && rcDirty.top <= 0 && rcDirty.right >= width && rcDirty.bottom >= height);
+	// Draws from before this clear may still sit in the texture outside the
+	// cleared area; the clear itself makes both surfaces agree inside it, so only
+	// pre-existing unsynced content has to be copied back by the next sync.
+	const bool hadUnsyncedContent = !dibCoherent;
+
+	// The DIB mirror is only touched when GDI actually wrote into it. With the
+	// swap chain present path nothing reads it back, and the next sync refreshes
+	// the painted area, so clearing the CPU mirror every frame would be a pure
+	// copy of the texture that was just cleared on the GPU.
+	if (bitmap.GetBits() && DibMayBeModified())
 	{
-		// For a partial clear the DIB outside the dirty rect must already match
-		// the GPU texture; otherwise SyncToDib below cannot restore it. A full
-		// clear overwrites every pixel of both, so syncing first is pure
-		// overhead - including the whole-DIB upload that every layered paint
-		// used to perform before repainting the same area.
-		const bool fullClear = rcDirty.IsRectEmpty() ||
-			(rcDirty.left <= 0 && rcDirty.top <= 0 && rcDirty.right >= width && rcDirty.bottom >= height);
-		if (!fullClear)
+		if (DibMayBeModified())
 		{
-			if (dibMayBeModified)
+			// GDI writes inside the area about to be cleared need no upload: the
+			// clear overwrites both surfaces. Writes outside it must reach the
+			// texture first. This is the normal layered paint pattern, where only
+			// the alpha of the dirty rect was touched before the clear.
+			bool insideClear = fullClear;
+			if (!insideClear && !dibDirtyFull && !dibDirtyRect.IsRectEmpty())
+			{
+				insideClear = dibDirtyRect.left >= rcDirty.left && dibDirtyRect.top >= rcDirty.top &&
+					dibDirtyRect.right <= rcDirty.right && dibDirtyRect.bottom <= rcDirty.bottom;
+			}
+
+			if (!insideClear)
+			{
 				UploadDibToTexture();
+			}
 			else
-				SyncToDib();
+			{
+				dibDirtyFull = false;
+				dibDirtyRect = UiRect();
+			}
 		}
+
 		bitmap.Clear(rcDirty);
 	}
 
@@ -726,14 +1188,26 @@ void RenderContext_D3D11::Impl::Clear(const UiRect& rcDirty)
 		// and the runtime really cleared a sub-rect.
 		msaaSeeded = sampleCount <= 1 || (wasSeeded && partialCleared);
 	}
-	textureDirty = false;
-	dibMayBeModified = false;
+	textureDirty = hadUnsyncedContent;
+	dibDirtyFull = false;
+	dibDirtyRect = UiRect();
 }
 
 void RenderContext_D3D11::Impl::SyncToDib()
 {
-	if (!d3dReady || !textureDirty || !stagingTexture || width <= 0 || height <= 0)
+	if (!d3dReady || width <= 0 || height <= 0)
 		return;
+
+	if (!textureDirty)
+	{
+		// Nothing changed since the last sync, so the DIB already matches the
+		// texture. Marking it coherent lets the next Clear() start a new frame
+		// rect instead of unioning it with the previous ones - otherwise a run of
+		// GDI-only frames (cached/alpha controls) grows the rect until every
+		// later sync copies the whole window again.
+		dibCoherent = true;
+		return;
+	}
 
 	BYTE* destination = bitmap.GetBits();
 	if (!destination)
@@ -743,6 +1217,49 @@ void RenderContext_D3D11::Impl::SyncToDib()
 	if (!context)
 		return;
 
+	// The staging copy is created on demand (the swap chain present path never
+	// reads the frame back). It is re-created when the window grew.
+	if (stagingTexture)
+	{
+		D3D11_TEXTURE2D_DESC stagingDescription{};
+		stagingTexture->GetDesc(&stagingDescription);
+		if (stagingDescription.Width < static_cast<UINT>(width) ||
+			stagingDescription.Height < static_cast<UINT>(height))
+		{
+			stagingTexture->Release();
+			stagingTexture = nullptr;
+		}
+	}
+	if (!stagingTexture)
+	{
+		ID3D11Device* device = D3D11Device::Instance().Device();
+		if (!device)
+			return;
+
+		D3D11_TEXTURE2D_DESC stagingDescription{};
+		stagingDescription.Width = static_cast<UINT>(width);
+		stagingDescription.Height = static_cast<UINT>(height);
+		stagingDescription.MipLevels = 1;
+		stagingDescription.ArraySize = 1;
+		stagingDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+		stagingDescription.SampleDesc.Count = 1;
+		stagingDescription.Usage = D3D11_USAGE_STAGING;
+		stagingDescription.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		if (FAILED(device->CreateTexture2D(&stagingDescription, nullptr, &stagingTexture)) ||
+			!stagingTexture)
+		{
+			stagingTexture = nullptr;
+			return;
+		}
+	}
+
+	// Only the area of the current paint may differ from the DIB; every draw is
+	// clipped to it by the paint clip. A partial repaint therefore copies only
+	// its dirty rect instead of the whole window.
+	UiRect area = frameRect;
+	if (!ClampToTarget(area))
+		area = UiRect(0, 0, width, height);
+
 	// The content texture may still be bound as a shader resource from the last
 	// draw; unbind it before resolving/copying from it.
 	ID3D11ShaderResourceView* nullView = nullptr;
@@ -751,38 +1268,35 @@ void RenderContext_D3D11::Impl::SyncToDib()
 	if (sampleCount > 1 && msaaTexture && contentTexture)
 		context->ResolveSubresource(contentTexture, 0, msaaTexture, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
 
-	// Only the logical window area is mirrored into the DIB; the GPU surfaces may
-	// be larger than the window (see kSurfaceGranularity).
-	const D3D11_BOX area = { 0, 0, 0, static_cast<UINT>(width), static_cast<UINT>(height), 1 };
-	context->CopySubresourceRegion(stagingTexture, 0, 0, 0, 0, contentTexture, 0, &area);
+	const D3D11_BOX box = { static_cast<UINT>(area.left), static_cast<UINT>(area.top), 0,
+		static_cast<UINT>(area.right), static_cast<UINT>(area.bottom), 1 };
+	context->CopySubresourceRegion(stagingTexture, 0, area.left, area.top, 0,
+		contentTexture, 0, &box);
 
 	D3D11_MAPPED_SUBRESOURCE mapped{};
 	if (SUCCEEDED(context->Map(stagingTexture, 0, D3D11_MAP_READ, 0, &mapped)))
 	{
 		const BYTE* source = static_cast<const BYTE*>(mapped.pData);
-		const int rowBytes = width * 4;
+		const int rowBytes = (area.right - area.left) * 4;
 		const int destinationPitch = bitmap.GetStride() * 4;
 		// Guard against a driver reporting a pitch smaller than one row; copying
 		// then would read past the mapped surface.
-		if (source != nullptr && mapped.RowPitch >= static_cast<UINT>(rowBytes))
+		if (source != nullptr && mapped.RowPitch >= static_cast<UINT>(area.right * 4))
 		{
-			if (flipBitmap)
+			for (int y = area.top; y < area.bottom; ++y)
 			{
-				for (int y = 0; y < height; ++y)
-					std::memcpy(destination + static_cast<size_t>(y) * destinationPitch,
-						source + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
-			}
-			else
-			{
-				for (int y = 0; y < height; ++y)
-					std::memcpy(destination + static_cast<size_t>(height - 1 - y) * destinationPitch,
-						source + static_cast<size_t>(y) * mapped.RowPitch, rowBytes);
+				const int destinationY = flipBitmap ? y : (height - 1 - y);
+				std::memcpy(destination + static_cast<size_t>(destinationY) * destinationPitch +
+					static_cast<size_t>(area.left) * 4,
+					source + static_cast<size_t>(y) * mapped.RowPitch + static_cast<size_t>(area.left) * 4,
+					rowBytes);
 			}
 		}
 		context->Unmap(stagingTexture, 0);
 	}
 
 	textureDirty = false;
+	dibCoherent = true;
 }
 
 void RenderContext_D3D11::Impl::UploadDibToTexture()
@@ -798,41 +1312,57 @@ void RenderContext_D3D11::Impl::UploadDibToTexture()
 	if (!context)
 		return;
 
+	// Only the area GDI actually wrote has to be copied back; an unknown extent
+	// (GetDC/GetBits handed the DIB out) falls back to the whole target.
+	UiRect area = dibDirtyFull ? UiRect(0, 0, width, height) : dibDirtyRect;
+	if (!ClampToTarget(area))
+		area = UiRect(0, 0, width, height);
+
 	ID3D11ShaderResourceView* nullView = nullptr;
 	context->PSSetShaderResources(0, 1, &nullView);
 	// UpdateSubresource must not target a resource that is still bound for output.
 	context->OMSetRenderTargets(0, nullptr, nullptr);
 
-	// The DIB is window sized (with a possibly larger allocation) while the
-	// content texture is rounded up to the surface capacity, so the copy is
-	// restricted to the logical area; source rows follow the DIB stride.
 	const int sourceStride = bitmap.GetStride() * 4;
-	const int sourcePitch = width * 4;
-	const D3D11_BOX area = { 0, 0, 0, static_cast<UINT>(width), static_cast<UINT>(height), 1 };
+	const int rowBytes = (area.right - area.left) * 4;
+	const int rows = area.bottom - area.top;
+	const D3D11_BOX box = { static_cast<UINT>(area.left), static_cast<UINT>(area.top), 0,
+		static_cast<UINT>(area.right), static_cast<UINT>(area.bottom), 1 };
 	if (flipBitmap)
 	{
-		context->UpdateSubresource(contentTexture, 0, &area, source,
-			static_cast<UINT>(sourceStride),
-			static_cast<UINT>(sourceStride) * static_cast<UINT>(height));
+		const BYTE* first = source + static_cast<size_t>(area.top) * sourceStride +
+			static_cast<size_t>(area.left) * 4;
+		context->UpdateSubresource(contentTexture, 0, &box, first,
+			static_cast<UINT>(sourceStride), static_cast<UINT>(sourceStride) * static_cast<UINT>(rows));
 	}
 	else
 	{
-		const UINT depthPitch = static_cast<UINT>(sourcePitch) * static_cast<UINT>(height);
-		std::vector<BYTE> flipped(static_cast<size_t>(sourcePitch) * height);
-		for (int y = 0; y < height; ++y)
-			std::memcpy(flipped.data() + static_cast<size_t>(y) * sourcePitch,
-				source + static_cast<size_t>(height - 1 - y) * sourceStride, sourcePitch);
-		context->UpdateSubresource(contentTexture, 0, &area, flipped.data(),
-			static_cast<UINT>(sourcePitch), depthPitch);
+		std::vector<BYTE> flipped(static_cast<size_t>(rowBytes) * rows);
+		for (int y = area.top; y < area.bottom; ++y)
+		{
+			const int sourceY = height - 1 - y;
+			std::memcpy(flipped.data() + static_cast<size_t>(y - area.top) * rowBytes,
+				source + static_cast<size_t>(sourceY) * sourceStride + static_cast<size_t>(area.left) * 4,
+				rowBytes);
+		}
+		context->UpdateSubresource(contentTexture, 0, &box, flipped.data(),
+			static_cast<UINT>(rowBytes), static_cast<UINT>(rowBytes) * static_cast<UINT>(rows));
 	}
 
 	textureDirty = true;
+	// The MSAA target now differs from the content texture in this box only; the
+	// reseed can be restricted to it instead of a full-screen pass.
+	pendingSeedRect = area;
 	msaaSeeded = sampleCount <= 1;
-	dibMayBeModified = false;
+	dibDirtyFull = false;
+	dibDirtyRect = UiRect();
 }
 
 void RenderContext_D3D11::Impl::SeedMsaa()
 {
+	const UiRect requestedSeed = pendingSeedRect;
+	pendingSeedRect = UiRect();
+
 	if (sampleCount <= 1 || !msaaRtv)
 	{
 		msaaSeeded = true;
@@ -843,9 +1373,23 @@ void RenderContext_D3D11::Impl::SeedMsaa()
 	if (!context || !contentSrv)
 		return;
 
+	UiRect seed = requestedSeed;
+	const bool fullSeed = !ClampToTarget(seed);
+
 	SetTarget(msaaRtv, dsv, width, height, true);
-	const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	context->ClearRenderTargetView(msaaRtv, clearColor);
+	if (fullSeed)
+	{
+		const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		context->ClearRenderTargetView(msaaRtv, clearColor);
+	}
+	else
+	{
+		// Only this box of the content texture changed (a GDI interop upload);
+		// the rest of the MSAA target is still valid, so restrict the copy pass
+		// to the box instead of clearing and re-copying the whole target.
+		D3D11_RECT scissor = { seed.left, seed.top, seed.right, seed.bottom };
+		context->RSSetScissorRects(1, &scissor);
+	}
 
 	ApplyOffscreenFrameConstants(width, height);
 
@@ -992,11 +1536,14 @@ bool RenderContext_D3D11::Impl::BeginDraw()
 	if (!d3dReady || width <= 0 || height <= 0)
 		return false;
 
-	if (dibMayBeModified)
+	if (DibMayBeModified())
 		UploadDibToTexture();
 
 	if (!msaaSeeded)
 		SeedMsaa();
+
+	// The target is about to change; the DIB is no longer fully in sync with it.
+	dibCoherent = false;
 
 	SetTarget(MainRtv(), dsv, width, height, false);
 	ApplyFrameConstants();
@@ -1075,18 +1622,28 @@ bool RenderContext_D3D11::Impl::SubmitVertices(const std::vector<Vertex>& vertic
 
 	UINT stride = sizeof(Vertex);
 	UINT offset = 0;
-	context->IASetInputLayout(pipeline.inputLayout);
+	// The cached state lives in the shared immediate context: another context's
+	// ClearState() (a combo popup closing, a cache context being destroyed)
+	// unbinds it, so re-apply whenever the device state serial changed.
+	const unsigned int stateSerial = D3D11Device::Instance().StateSerial();
+	if (!pipelineStateSet || pipelineStateSerial != stateSerial)
+	{
+		context->IASetInputLayout(pipeline.inputLayout);
+		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		context->VSSetShader(pipeline.vsMain, nullptr, 0);
+		context->RSSetState(pipeline.rasterizer);
+		pipelineStateSet = true;
+		pipelineStateSerial = stateSerial;
+	}
+	// The vertex buffer identity changes when it grows, so bind it every draw.
 	context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
-	context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-	context->VSSetShader(pipeline.vsMain, nullptr, 0);
 	context->PSSetShader(pixelShader, nullptr, 0);
 
 	ID3D11ShaderResourceView* views[1] = { srv };
 	context->PSSetShaderResources(0, 1, views);
 	context->PSSetSamplers(0, 1, &sampler);
 
-	context->RSSetState(pipeline.rasterizer);
 	context->OMSetBlendState(blend ? blend : pipeline.blendPremultiplied, nullptr, 0xFFFFFFFF);
 	context->OMSetDepthStencilState(depthStencil ? depthStencil : pipeline.depthDisabled, stencilRef);
 
@@ -1488,21 +2045,25 @@ void RenderContext_D3D11::Impl::SetClipShape(const UiRect& rc, bool round,
 		if (push)
 			::SaveDC(hdc);
 
-		HRGN region = nullptr;
 		if (shape.round)
 		{
-			region = ::CreateRoundRectRgn(device.left, device.top, device.right + 1,
+			HRGN region = ::CreateRoundRectRgn(device.left, device.top, device.right + 1,
 				device.bottom + 1, roundWidth, roundHeight);
+			if (region)
+			{
+				::ExtSelectClipRgn(hdc, region, RGN_AND);
+				::DeleteObject(region);
+			}
 		}
 		else
 		{
-			region = ::CreateRectRgnIndirect(&device);
-		}
-
-		if (region)
-		{
-			::ExtSelectClipRgn(hdc, region, RGN_AND);
-			::DeleteObject(region);
+			// A rectangle clip needs no region object. IntersectClipRect works in
+			// logical coordinates while the clip is computed in device space, so
+			// the logical rect (device + window origin) is passed; passing the
+			// device rect directly shifted the clip whenever the window origin was
+			// not zero (cache/alpha controls paint with the control position as
+			// origin), which clipped their content away.
+			::IntersectClipRect(hdc, rc.left, rc.top, rc.right, rc.bottom);
 		}
 	}
 }
@@ -1619,53 +2180,76 @@ void RenderContext_D3D11::Impl::DrawBoxShadowInternal(const UiRect& rc, const CS
 	white.color[0] = white.color[1] = white.color[2] = white.color[3] = 1.0f;
 	white.opacity = 1.0f;
 
-	D3D11PassConstants pass{};
-	pass.a[0] = 0.0f;
-	pass.a[1] = 0.0f;
-	pass.a[2] = static_cast<float>(targetWidth);
-	pass.a[3] = static_cast<float>(targetHeight);
-	if (exclude)
+	// The shadow texture only depends on the target size, the corner radius, the
+	// blur parameters and the color; the offset only moves the composite quad.
+	// Regenerating ring + two blur passes on every frame for an unchanging shadow
+	// is pure GPU work, so cache the blurred result until one of those changes.
+	const bool cacheHit = shadowCacheValid &&
+		shadowCacheWidth == targetWidth && shadowCacheHeight == targetHeight &&
+		shadowCacheRoundX == roundSize.cx && shadowCacheRoundY == roundSize.cy &&
+		shadowCacheBlurRadius == blurRadius && shadowCacheBlurSize == blurSize &&
+		shadowCacheColor == color && shadowCacheExclude == exclude;
+
+	if (!cacheHit)
 	{
-		pass.b[0] = static_cast<float>(blurSize);
-		pass.b[1] = static_cast<float>(blurSize);
-		pass.b[2] = static_cast<float>(targetWidth - blurSize);
-		pass.b[3] = static_cast<float>(targetHeight - blurSize);
-	}
-	pass.c[0] = std::max(0.0f, roundSize.cx * 0.5f);
-	pass.c[1] = std::max(0.0f, roundSize.cy * 0.5f);
-	pass.c[2] = static_cast<float>(blurRadius);
-	UnpackColor(color, pass.d);
-
-	SetTarget(shadowRtvA, nullptr, targetWidth, targetHeight, true);
-	const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	context->ClearRenderTargetView(shadowRtvA, clearColor);
-	ApplyOffscreenFrameConstants(targetWidth, targetHeight);
-	D3D11Device::Instance().SetPassConstants(pass);
-
-	std::vector<Vertex> fullscreen = BuildQuadVertices(
-		UiRect(0, 0, targetWidth, targetHeight), 0.0f, 0.0f, 1.0f, 1.0f);
-	SubmitVertices(fullscreen, pipeline.psShadowRing, nullptr, pipeline.samplerClamp, white,
-		pipeline.blendDisabled, pipeline.depthDisabled, 0);
-
-	if (blurRadius > 0)
-	{
-		pass.a[0] = static_cast<float>(blurRadius);
-		pass.a[1] = 1.0f / static_cast<float>(shadowCapacityWidth);
-		pass.a[2] = 1.0f / static_cast<float>(shadowCapacityHeight);
-		pass.a[3] = 0.0f;
-
-		SetTarget(shadowRtvB, nullptr, targetWidth, targetHeight, true);
-		context->ClearRenderTargetView(shadowRtvB, clearColor);
-		ApplyOffscreenFrameConstants(targetWidth, targetHeight);
-		D3D11Device::Instance().SetPassConstants(pass);
-		SubmitVertices(fullscreen, pipeline.psBlurH, shadowSrvA, pipeline.samplerClamp, white,
-			pipeline.blendDisabled, pipeline.depthDisabled, 0);
+		D3D11PassConstants pass{};
+		pass.a[0] = 0.0f;
+		pass.a[1] = 0.0f;
+		pass.a[2] = static_cast<float>(targetWidth);
+		pass.a[3] = static_cast<float>(targetHeight);
+		if (exclude)
+		{
+			pass.b[0] = static_cast<float>(blurSize);
+			pass.b[1] = static_cast<float>(blurSize);
+			pass.b[2] = static_cast<float>(targetWidth - blurSize);
+			pass.b[3] = static_cast<float>(targetHeight - blurSize);
+		}
+		pass.c[0] = std::max(0.0f, roundSize.cx * 0.5f);
+		pass.c[1] = std::max(0.0f, roundSize.cy * 0.5f);
+		pass.c[2] = static_cast<float>(blurRadius);
+		UnpackColor(color, pass.d);
 
 		SetTarget(shadowRtvA, nullptr, targetWidth, targetHeight, true);
+		const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		context->ClearRenderTargetView(shadowRtvA, clearColor);
 		ApplyOffscreenFrameConstants(targetWidth, targetHeight);
 		D3D11Device::Instance().SetPassConstants(pass);
-		SubmitVertices(fullscreen, pipeline.psBlurV, shadowSrvB, pipeline.samplerClamp, white,
+
+		std::vector<Vertex> fullscreen = BuildQuadVertices(
+			UiRect(0, 0, targetWidth, targetHeight), 0.0f, 0.0f, 1.0f, 1.0f);
+		SubmitVertices(fullscreen, pipeline.psShadowRing, nullptr, pipeline.samplerClamp, white,
 			pipeline.blendDisabled, pipeline.depthDisabled, 0);
+
+		if (blurRadius > 0)
+		{
+			pass.a[0] = static_cast<float>(blurRadius);
+			pass.a[1] = 1.0f / static_cast<float>(shadowCapacityWidth);
+			pass.a[2] = 1.0f / static_cast<float>(shadowCapacityHeight);
+			pass.a[3] = 0.0f;
+
+			SetTarget(shadowRtvB, nullptr, targetWidth, targetHeight, true);
+			context->ClearRenderTargetView(shadowRtvB, clearColor);
+			ApplyOffscreenFrameConstants(targetWidth, targetHeight);
+			D3D11Device::Instance().SetPassConstants(pass);
+			SubmitVertices(fullscreen, pipeline.psBlurH, shadowSrvA, pipeline.samplerClamp, white,
+				pipeline.blendDisabled, pipeline.depthDisabled, 0);
+
+			SetTarget(shadowRtvA, nullptr, targetWidth, targetHeight, true);
+			ApplyOffscreenFrameConstants(targetWidth, targetHeight);
+			D3D11Device::Instance().SetPassConstants(pass);
+			SubmitVertices(fullscreen, pipeline.psBlurV, shadowSrvB, pipeline.samplerClamp, white,
+				pipeline.blendDisabled, pipeline.depthDisabled, 0);
+		}
+
+		shadowCacheWidth = targetWidth;
+		shadowCacheHeight = targetHeight;
+		shadowCacheRoundX = roundSize.cx;
+		shadowCacheRoundY = roundSize.cy;
+		shadowCacheBlurRadius = blurRadius;
+		shadowCacheBlurSize = blurSize;
+		shadowCacheColor = color;
+		shadowCacheExclude = exclude;
+		shadowCacheValid = true;
 	}
 
 	RestoreMainTarget();
@@ -1696,8 +2280,47 @@ HDC RenderContext_D3D11::GetDC()
 
 	impl_->SyncToDib();
 	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
-	impl_->dibMayBeModified = true;
+	// The caller may draw anywhere on the DC, so the whole DIB has to be
+	// uploaded before the next D3D draw.
+	impl_->MarkDibModifiedFull();
 	return impl_->hdc;
+}
+
+HDC RenderContext_D3D11::GetPresentDC()
+{
+	if (!impl_->hdc || impl_->bitmap.GetWidth() <= 0 || impl_->bitmap.GetHeight() <= 0)
+		return NULL;
+
+	// Presenting only reads the DIB; do not mark it as GDI-modified, otherwise
+	// the next partial paint would upload the whole window again.
+	impl_->SyncToDib();
+	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
+	return impl_->hdc;
+}
+
+void RenderContext_D3D11::SetHostWindow(HWND hWnd)
+{
+	if (impl_->hostWindow == hWnd)
+		return;
+
+	// The chain belongs to the previous window; recreate it for the new one.
+	impl_->ReleaseSwapChain();
+	impl_->hostWindow = hWnd;
+}
+
+bool RenderContext_D3D11::PresentToWindow()
+{
+	return impl_->PresentToWindow();
+}
+
+bool RenderContext_D3D11::DrawCachedContent(const UiRect& dst, IRenderContext* source,
+	const UiRect& src, BYTE alpha)
+{
+	RenderContext_D3D11* d3dSource = dynamic_cast<RenderContext_D3D11*>(source);
+	if (!d3dSource)
+		return false;
+
+	return impl_->DrawCachedContent(dst, d3dSource->impl_.get(), src, alpha);
 }
 
 bool RenderContext_D3D11::Resize(int width, int height, bool flipBItmap)
@@ -1752,7 +2375,7 @@ std::unique_ptr<IRenderContext> RenderContext_D3D11::Clone()
 	{
 		clone->Resize(impl_->width, impl_->height, impl_->flipBitmap);
 		clone->SetRenderTransparent(impl_->transparent);
-		HDC source = GetDC();
+		HDC source = GetPresentDC();
 		if (source != NULL)
 			clone->BitBlt(0, 0, impl_->width, impl_->height, source);
 	}
@@ -1779,14 +2402,15 @@ HBITMAP RenderContext_D3D11::DetachBitmap()
 BYTE* RenderContext_D3D11::GetBits()
 {
 	impl_->SyncToDib();
-	impl_->dibMayBeModified = true;
+	// The caller gets raw pixel access and may write anywhere.
+	impl_->MarkDibModifiedFull();
 	return impl_->bitmap.GetBits();
 }
 
 HBITMAP RenderContext_D3D11::GetBitmap()
 {
 	impl_->SyncToDib();
-	impl_->dibMayBeModified = true;
+	impl_->MarkDibModifiedFull();
 	return impl_->bitmap.GetBitmap();
 }
 
@@ -1804,21 +2428,21 @@ void RenderContext_D3D11::ClearAlpha(const UiRect& rcDirty, int alpha)
 {
 	impl_->SyncToDib();
 	impl_->bitmap.ClearAlpha(rcDirty, alpha);
-	impl_->dibMayBeModified = true;
+	impl_->MarkDibModified(rcDirty);
 }
 
 void RenderContext_D3D11::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding, int alpha)
 {
 	impl_->SyncToDib();
 	impl_->bitmap.RestoreAlpha(rcDirty, rcShadowPadding, alpha);
-	impl_->dibMayBeModified = true;
+	impl_->MarkDibModified(rcDirty);
 }
 
 void RenderContext_D3D11::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding)
 {
 	impl_->SyncToDib();
 	impl_->bitmap.RestoreAlpha(rcDirty, rcShadowPadding);
-	impl_->dibMayBeModified = true;
+	impl_->MarkDibModified(rcDirty);
 }
 
 bool RenderContext_D3D11::IsRenderTransparent() const
@@ -1901,7 +2525,8 @@ HRESULT RenderContext_D3D11::BitBlt(int x, int y, int cx, int cy, HDC hdcSrc,
 		return E_FAIL;
 	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
 	BOOL result = ::BitBlt(impl_->hdc, x, y, cx, cy, hdcSrc, xSrc, yScr, rop);
-	impl_->dibMayBeModified = true;
+	if (result)
+		impl_->MarkDibModified(UiRect(x, y, x + cx, y + cy));
 	return result ? S_OK : HRESULT_FROM_WIN32(::GetLastError());
 }
 
@@ -1916,7 +2541,8 @@ bool RenderContext_D3D11::StretchBlt(int xDest, int yDest, int widthDest, int he
 	BOOL result = ::StretchBlt(impl_->hdc, xDest, yDest, widthDest, heightDest,
 		hdcSrc, xSrc, yScr, widthSrc, heightSrc, rop);
 	::SetStretchBltMode(impl_->hdc, oldMode);
-	impl_->dibMayBeModified = true;
+	if (result)
+		impl_->MarkDibModified(UiRect(xDest, yDest, xDest + widthDest, yDest + heightDest));
 	return result == TRUE;
 }
 
@@ -1930,7 +2556,8 @@ bool RenderContext_D3D11::AlphaBlend(int xDest, int yDest, int widthDest, int he
 	BLENDFUNCTION blend = { AC_SRC_OVER, 0, uFade, AC_SRC_ALPHA };
 	BOOL result = ::AlphaBlend(impl_->hdc, xDest, yDest, widthDest, heightDest,
 		hdcSrc, xSrc, yScr, widthSrc, heightSrc, blend);
-	impl_->dibMayBeModified = true;
+	if (result)
+		impl_->MarkDibModified(UiRect(xDest, yDest, xDest + widthDest, yDest + heightDest));
 	return result == TRUE;
 }
 

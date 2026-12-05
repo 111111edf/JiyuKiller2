@@ -88,6 +88,104 @@ Render/
 （OOM、驱动拒绝、字体缺失、尺寸越界）一律走返回值。Debug 构建的断言因此不应再被正常业务流程触发。
 
 
+### 局部重绘与 GDI 互操作的成本
+
+D3D11 后端的每帧成本主要不在 GPU 绘制，而在“纹理 ↔ DIB”的往返。这两条链路都按脏矩形收窄：
+
+| 链路 | 触发 | 范围 |
+| --- | --- | --- |
+| 纹理 → DIB（`SyncToDib`） | `GetDC`/`GetPresentDC`/`GetBits`/`GetBitmap`/`BitBlt`/`AlphaBlend`/`DetachBitmap` | 当前 paint 的矩形（`Clear(rc)` 记录，`Resize` 时整窗）。绘制都被裁剪在该矩形内，所以同步它是充分的 |
+| DIB → 纹理（`UploadDibToTexture`） | 下一次 D3D 绘制前的 `BeginDraw` | GDI 写入的矩形（`BitBlt`/`StretchBlt`/`AlphaBlend` 的目标矩形）；`GetDC`/`GetBits` 交出 DIB 后区域未知，回退整窗 |
+| MSAA reseed（`SeedMsaa`） | 上传之后 | 上传的矩形（用 scissor 限制拷贝），不再整屏重拷 |
+
+`IRenderContext::GetPresentDC()` 是“只读 DIB 用于呈现”的入口（`UpdateLayeredWindow`/`BitBlt` 的源），
+它与 `GetDC()` 的区别是不把 DIB 标记为被 GDI 修改。`Window::Paint` 和控件的缓存合成都改用它，
+否则每一帧呈现都会让下一帧误以为整窗被 GDI 改过，从而整窗上传。GDI+ 后端使用基类默认实现（`GetDC()`）。
+
+矩形裁剪不再创建 GDI 区域对象：`SetClipShape` 的直角分支改用 `IntersectClipRect`，圆角分支仍用
+`CreateRoundRectRgn`。每个控件的 `AutoClip`、每次文本绘制都会走这条路径。
+
+实测（1280x800，`Temp/d3d11_resize_probe` stage 19，改前 → 改后）：
+
+| 场景 | 改前 | 改后 |
+| --- | --- | --- |
+| 全量重绘 | 1.62 ms | 1.30 ms |
+| 局部重绘 120x40 | **2.10 ms** | **0.10~0.34 ms** |
+| 局部 clear + 呈现（只剩读回） | 1.03 ms | 0.06~0.14 ms |
+| GDI BitBlt 100x50 + 一次绘制 | 2.31 ms | 1.13~1.32 ms |
+| 80 次裁剪 + 绘制 | 2.73 ms | 2.02~2.45 ms |
+
+“局部重绘比全量还慢”的现象因此消失；全量重绘的成本仍是整窗读回 + 呈现，属于 HDC 呈现契约的固有开销。
+
+### 质量与缓存的取舍
+
+- **MSAA 按面积分级**（`MaxSampleCountForArea`）：≤1920x1200 用 8x，≤2560x1600 用 4x，≤3840x2160 用 2x，
+  更大的窗口用 1x。MSAA 的 resolve 和更大的 clear 与目标面积成正比，4K 下 8x 是 1x 的 8 倍像素；分级后
+  大窗口不再为小窗口的画质买单，小窗口行为不变。拖动期间仍强制 1x（见“交互式缩放降级”）。
+- **盒阴影缓存**（`DrawBoxShadowInternal`）：阴影纹理只取决于目标尺寸、圆角、模糊半径/尺寸和颜色，与
+  偏移无关。参数不变时跳过 ring + 两次高斯模糊，只画合成四边形；参数变化或重建 shadow surface 才重新生成。
+  实测单次阴影绘制的提交耗时 0.068 ms → 0.001 ms（`stage 21`），整帧收益取决于阴影数量与 GPU 吞吐。
+- **文本布局缓存**（`D3D11TextEngine::Layout`）：键为（文本、HFONT、样式、maxWidth、省略号、单行限制），
+  命中时直接复用行/字符坐标，跳过 GDI 度量、逐段 `substr` 和临时 vector。缓存上限 512 条，按最近使用淘汰；
+  字体句柄被复用或 `Invalidate()` 时清空。实测 40 次 `DrawText` 2.5~2.8 ms → 1.76 ms（Release，1280x800）。
+- **绘制提交去重**：input layout/拓扑/顶点着色器/光栅化状态在同一个目标生命周期内只设置一次
+  （`pipelineStateSet`，`ReleaseD3D` 的 `ClearState` 后重置）；draw 常量缓冲内容不变时跳过上传
+  （`D3D11Device::SetDrawConstants`），只保留一次 `PSSetConstantBuffers`。每次绘制仍有一次顶点缓冲
+  `Map`，彻底批处理属于绘制路径的结构调整，尚未做。
+- **共享设备状态**：`ID3D11DeviceContext::ClearState()` 是**设备级**的，任何上下文销毁（下拉框弹层关闭、
+  缓存上下文释放、尺寸重建）都会把所有上下文缓存的 input layout/VS/拓扑/光栅化状态一起解绑。设备维护一个
+  `StateSerial()`，`ReleaseD3D` 里 `ClearState` 后自增，各上下文的 `SubmitVertices` 发现序号变化就重新设置
+  这四项状态。没有这一层时，关闭一个下拉框弹层后主窗口的绘制会静默失效（只剩清空后的黑屏），直到下一次
+  尺寸重建把缓存重置——这正是“选择下拉项后窗口变黑、刷新后恢复”的根因，`stage 25` 覆盖该场景。
+- **矩形裁剪的坐标系**：`IntersectClipRect` 使用**逻辑坐标**，而裁剪形状按**设备坐标**计算
+  （`device = rc - windowOrg`）。因此 HDC 裁剪必须传回 `rc`；直接传 `device` 会在窗口原点非零时
+  （缓存/alpha 控件以控件位置为原点）把裁剪平移到屏幕外，导致控件内容被整块裁掉。`stage 22`
+  专门验证这一点。
+- 动画帧的实测成本（1280x800，`stage 23`）：移动的 200x100 控件小面积重绘 0.12 ms/帧；
+  40 个文本标签整帧 2.44 ms，文本每帧都变（布局缓存全部未命中）2.94 ms。也就是说动画本身在
+  后端侧不重，出现高 CPU 时应看控件树绘制量和缓存控件的重绘，而不是这里的读回/呈现。
+
+### 直接 GPU 呈现（DXGI swap chain）
+
+非分层窗口不再经过 `GPU -> DIB -> BitBlt`：`Window::Paint` 渲染完直接调用
+`IRenderContext::PresentToWindow()`，D3D11 后端把内容纹理（MSAA 先 resolve）拷进 swap chain 的后缓冲并
+`Present(0,0)`。这去掉了每帧的整窗读回（约 1 ms/帧）和 GDI `BitBlt`，也是 Win7 DWM 崩溃的正解：DWM 不再
+维护一个被高频更新的分层/重定向表面，而是走和游戏相同的 D3D 呈现路径。
+
+| 接口 | 作用 |
+| --- | --- |
+| `SetHostWindow(HWND)` | `Window::Init` 把渲染上下文绑定到接收绘制的窗口 |
+| `PresentToWindow()` | 直接 GPU 呈现；返回 false 时窗口回退到 HDC 呈现（`UpdateLayeredWindow`/`BitBlt`） |
+| `DrawCachedContent(dst, source, src, alpha)` | 缓存/alpha 控件用纹理四边形合成，不再经 `GetDC`+GDI `AlphaBlend` |
+
+细节：
+
+- **Win8+** 用 `IDXGIFactory2::CreateSwapChainForHwnd` + `FLIP_SEQUENTIAL`（无 GDI 重定向表面）；flip 模型的
+  后缓冲在每次 `Present` 后轮换，所以每帧都要重新 `GetBuffer(0)` 取当前后缓冲，缓存第一次拿到的纹理会写进
+  “前缓冲”，呈现出来的永远是上一帧（表现为文本/光标交替消失，`stage 26` 用 `PrintWindow` 抓真实呈现内容验证）；
+- **呈现前必须提交 GDI 内容**：无窗口 `RichEdit` 的文本/光标、CEF/wke 的位图都是画进 DIB 的，如果发生在最后
+  一笔 D3D 绘制之后，直接拷纹理会漏掉这部分内容；`PresentToWindow` 在拷贝前先 `UploadDibToTexture`（必要时
+  再 `SeedMsaa`），否则就是“文本和光标一起闪”；
+- **Win7** 自动走 `IDXGIFactory::CreateSwapChain` + `DISCARD`（bitblt 模型），同样是 GPU 呈现；设置环境变量
+  `DUILIB_D3D11_LEGACY_SWAP=1` 可在新系统上强制这条路径做验证；
+- 尺寸变化在下一次 `PresentToWindow` 里 `ResizeBuffers`；MSAA 目标不在 swap chain 上（flip 模型不支持），
+  所以先 resolve 到内容纹理再拷贝逻辑区域；
+- **分层窗口**（`WS_EX_LAYERED`）仍用 `UpdateLayeredWindow`：Win7 没有任何接受带 alpha 的 swap chain 的合成
+  路径。Win8+ 可用 DirectComposition + 预乘 alpha 的合成 swap chain 彻底去掉这条 GDI 路径（尚未实现）；
+- 暂停/最小化时 `Present` 返回 `DXGI_STATUS_OCCLUDED` 视为成功；设备丢失会释放 swap chain，下一帧重建；
+- 回读用的 staging 纹理改为**按需创建**（换链呈现路径不再每帧读回），只有 `GetBits`/`GetBitmap`/
+  `DetachBitmap` 或 GDI 互操作时才分配；DIB 镜像也不再每帧清零（没有 GDI 写入时它不会被读取）。
+- GDI 仅剩这些无法避免的互操作：CEF/wke/RichEdit 等外部控件经 `GetDC`/`BitBlt` 把离屏内容写进 DIB，然后在
+  下一次 D3D 绘制前上传到纹理；应用调用 `GetBits`/`GetBitmap` 时读回。文本度量用 GDI 字体接口（字形
+  光栅化走 DirectWrite）。
+
+实测（1280x800，`Temp/d3d11_resize_probe` stage 19）：
+
+| 场景 | DIB + BitBlt 呈现 | swap chain 呈现 |
+| --- | --- | --- |
+| 全量重绘 + 呈现 | 1.41 ms | **0.18 ms** |
+| 局部重绘 120x40 + 呈现 | 0.09~0.25 ms（含读回） | **0.14 ms** |
+
 ### 局部刷新
 
 - `Window::Paint` 从 `GetUpdateRect` 取得本次脏矩形，只清空/重绘该区域；首次布局、窗口尺寸变化或后端不支持局部清理时才扩成整窗。
