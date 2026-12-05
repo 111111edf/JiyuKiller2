@@ -206,6 +206,8 @@ LoadWindow
 
 **`CustomListItem` 的行布局**：自身是 HBox，`Title` 的固定宽度设为 `DUI_LENGTH_STRETCH`（`CustomListItem.cpp:17`），剩余宽度由 HBox 分配；`CheckIcon`/`EditButton`/`DeleteButton` 是 26px 固定宽，它们的显隐变化会自动触发重排。`SetMinWidth` 只是下限钳制（且拒绝负值），不能用它做拉伸，详见 `docs/04-duilib.md` §5.3。
 
+**`CustomListItem` 的行内输入框**：`DoEdit()` 里 `new RichEdit` 并插到 `Title` 的位置。`RichEdit` 的原生窗口是在控件挂进窗口时按 `m_lTwhStyle` 创建的（`RichEdit::DoInit`，`Control/RichEdit.cpp`），所以单行样式 `SetWinStyle(ES_LEFT | ES_AUTOHSCROLL)` **必须在 `AddAt` 之前**调用，否则会按默认的 `ES_MULTILINE` 创建成多行输入框（`SetWinStyle` 只改 `m_lTwhStyle`，不会改动已建好的原生窗口）。
+
 **设备列表项与数据**：每个显示项是 `CustomListItem`，用 `CustomItem::SetFlag/GetFlag` 关联它在 `DeviceInfodata` 中的索引（位置与索引始终一致，“添加设备”项恒在末尾）。扫描线程在 `OnHostAlive` 里入队数据并确定索引，`WM_ONFETCHDEVICE` 的 `wParam` 带的就是这个索引（不能等 UI 线程处理时再取 `size()-1`：UI 会批量处理消息，那时 `size()` 已经变了）。`MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs&)` 同时挂在两条回调上，用原始事件类型区分：`kEventKillFocus` → `CheckInputIPValid` 校验并回写 `DeviceInfodata[索引].ipaddr`；`kEventClick` → `DeviceListRemoveItem` 删除数据与显示项并重排后面项的索引。失效/取消返回 false，项与输入框都保留。
 
 **创建链路**：`CreateCustomControl(Tag)`（`CustomItemFactory.cpp:6`）登记 9 个标签，`MainWindow::CreateControl` 只转发。`WindowBuilder::_Parse` 的解析顺序是：内建 `CreateControlByClass` → `GlobalManager::CreateControl`（Startup 传空回调，不生效）→ `WindowBuilder` 回调（`WindowImplBase::OnCreate` 绑定到虚函数 `CreateControl`）→ 仍未命中则 `ASSERT(FALSE)`。**新增可写进 XML 的控件只需在工厂登记一行。**

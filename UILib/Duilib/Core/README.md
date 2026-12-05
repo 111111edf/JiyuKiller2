@@ -101,10 +101,23 @@ pControl->SetBorderColor(L"#80281E60");
   `DEFAULT_GUI_FONT`；`RichEdit` 依次尝试自身字体 id、当前字体 id 和空 id。
 - 主题 XML 中的字体 id 写错只会退化为默认字体绘制；不崩溃，也不在调试版弹断言。
 
+## 窗口呈现路径
+
+- `Window::Paint` 渲染完成后优先调用 `IRenderContext::PresentToWindow()`（D3D11 后端 = DXGI swap chain 直接呈现）；返回 false 才回退到 HDC 呈现（分层窗口走 `UpdateLayeredWindow`，其它情况走 `BitBlt`）。
+- 分层窗口与非分层窗口因此走两条不同的呈现路径：前者保留 DIB 读回（Win7 没有带 alpha 的合成 swap chain），后者完全由 GPU 呈现，不再读回。
+- `Window::Init` 通过 `IRenderContext::SetHostWindow(m_hWnd)` 把上下文绑定到窗口，swap chain 由后端按需创建/重建（尺寸变化时 `ResizeBuffers`）。
+
 ## 分层窗口的重绘与缩放不变量
 
 - 分层窗口（`WS_EX_LAYERED`）在尺寸变化时不会从系统拿到更新区域、也不会收到 `WM_PAINT`：实测 `SetWindowPos` 只发 `WM_SIZE`，其 `GetUpdateRect` 为空。因此 `Window` 在 `WM_SIZE` / `WM_EXITSIZEMOVE` 主动 `Invalidate` 整个客户区，并对分层窗口只保留一个待处理的 `WM_PAINT`（拖动时不会堆积重复消息）。
 - 每次 `Paint` 都保证根控件与客户区一致：若根控件的 rect 与 `rcClient` 不同（重绘由 hover、动画、tooltip 或 `ReloadSkin` 重建控件树触发时都可能发生），先 `SetPos(rcClient)` 再绘制。否则会出现“渲染目标已经按新尺寸重建、控件树还停在旧尺寸”，表现为内容缩在左上角、其余区域被清成黑色，而 RichEdit 等子窗口位置错乱。
 - 拖动边框期间（`WM_ENTERSIZEMOVE` → `WM_EXITSIZEMOVE`）`WM_SIZE` 合并到 16ms 定时器，约 60Hz 重排 + 重绘，并且通过 `IRenderContext::SetInteractiveResize` 让 D3D11 后端临时关闭 MSAA，松手后恢复。
 - 排查开关：设置环境变量 `DUILIB_PAINT_TRACE=1` 后，每次绘制会向工作目录的 `duilib_paint_trace.log` 追加一行，记录 client/ctx 尺寸、`Resize` 结果、脏矩形、根控件 rect、present 的位置/尺寸/是否整窗/是否成功，用于区分“客户区尺寸过期”“布局过期”“present 被跳过”。
+
+## 控件的缓存渲染上下文
+
+- `Control::Paint` 的两条缓存路径（`IsUseCache()` 与 `IsAlpha()`）共用 `GetRenderContext()` 创建的离屏上下文，缓存内容由 `m_bCacheDirty` 控制：只有尺寸变化（`Resize` 返回 true）、属性/内容变化（`Invalidate` → `SetCacheDirty(true)`）才重绘缓存。
+- 上下文跨帧保留，不每帧销毁：销毁会连带释放 DIB、GPU 渲染目标，并在 `ReleaseD3D` 里做一次 `ClearState`+`Flush`（打断 GPU 流水线），使缓存收益归零。控件销毁（窗口析构/换肤重建）时随控件一起释放；不按可见性释放，避免显隐动画把上下文创建/销毁变成每帧开销。
+- 合成缓存时使用 `GetPresentDC()`（只读）而不是 `GetDC()`；后者会把缓存 DIB 标记为被 GDI 修改，导致下一次绘制整窗回传纹理。
+
 

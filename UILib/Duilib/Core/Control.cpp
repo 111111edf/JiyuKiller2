@@ -1517,10 +1517,24 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 				SetCacheDirty(false);
 			}
 
-			pRender->AlphaBlend(rcUnion.left, rcUnion.top, rcUnion.right - rcUnion.left, rcUnion.bottom - rcUnion.top, pCacheRender->GetDC(),
-				rcUnion.left - m_rcItem.left, rcUnion.top - m_rcItem.top, rcUnion.right - rcUnion.left, rcUnion.bottom - rcUnion.top, m_nAlpha);
+			// Composite the cache on the GPU when the backend supports it: the cache
+			// is a texture, so no DIB readback and no GDI AlphaBlend is involved.
+			// The HDC blend stays as the fallback (GDI+ backend).
+			const int blendWidth = rcUnion.right - rcUnion.left;
+			const int blendHeight = rcUnion.bottom - rcUnion.top;
+			const UiRect blendDst(rcUnion.left, rcUnion.top, rcUnion.right, rcUnion.bottom);
+			const UiRect blendSrc(rcUnion.left - m_rcItem.left, rcUnion.top - m_rcItem.top,
+				rcUnion.left - m_rcItem.left + blendWidth, rcUnion.top - m_rcItem.top + blendHeight);
+			const BYTE blendAlpha = static_cast<BYTE>((std::max)(0, (std::min)(255, m_nAlpha)));
+			if (!pRender->DrawCachedContent(blendDst, pCacheRender, blendSrc, blendAlpha)) {
+				pRender->AlphaBlend(rcUnion.left, rcUnion.top, blendWidth, blendHeight, pCacheRender->GetPresentDC(),
+					blendSrc.left, blendSrc.top, blendWidth, blendHeight, m_nAlpha);
+			}
 
-			m_renderContext.reset();
+			// Keep the cached context alive across frames, like the IsUseCache()
+			// branch below. Resetting it here destroyed the DIB, the GPU targets and
+			// a ClearState/Flush pair on every paint, which made the m_bCacheDirty
+			// cache useless. It is released when the control is hidden.
 		}
 	}
 	else if (IsUseCache()) {
@@ -1548,8 +1562,16 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 				SetCacheDirty(false);
 			}
 
-			pRender->AlphaBlend(rcUnion.left, rcUnion.top, rcUnion.right - rcUnion.left, rcUnion.bottom - rcUnion.top, pCacheRender->GetDC(),
-				rcUnion.left - m_rcItem.left, rcUnion.top - m_rcItem.top, rcUnion.right - rcUnion.left, rcUnion.bottom - rcUnion.top, m_nAlpha);
+			const int blendWidth = rcUnion.right - rcUnion.left;
+			const int blendHeight = rcUnion.bottom - rcUnion.top;
+			const UiRect blendDst(rcUnion.left, rcUnion.top, rcUnion.right, rcUnion.bottom);
+			const UiRect blendSrc(rcUnion.left - m_rcItem.left, rcUnion.top - m_rcItem.top,
+				rcUnion.left - m_rcItem.left + blendWidth, rcUnion.top - m_rcItem.top + blendHeight);
+			const BYTE blendAlpha = static_cast<BYTE>((std::max)(0, (std::min)(255, m_nAlpha)));
+			if (!pRender->DrawCachedContent(blendDst, pCacheRender, blendSrc, blendAlpha)) {
+				pRender->AlphaBlend(rcUnion.left, rcUnion.top, blendWidth, blendHeight, pCacheRender->GetPresentDC(),
+					blendSrc.left, blendSrc.top, blendWidth, blendHeight, m_nAlpha);
+			}
 			PaintChild(pRender, rcPaint);
 		}
 	}

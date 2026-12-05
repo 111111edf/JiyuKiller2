@@ -177,6 +177,44 @@ class UILIB_API IRenderContext : public nbase::SupportWeakCallback
 {
 public:
 	virtual HDC GetDC() = 0;
+
+	/**
+	 * Returns the HDC that presents the current content (UpdateLayeredWindow /
+	 * BitBlt source). Unlike GetDC() this must not mark the DIB as modified by
+	 * GDI drawing: presenting only reads it, and marking it would force the next
+	 * paint to upload the whole DIB back to the GPU. Backends whose GetDC() has
+	 * no such side effect use the default implementation.
+	 */
+	virtual HDC GetPresentDC() { return GetDC(); }
+
+	/**
+	 * Attaches the context to the window that receives the paint. Backends with a
+	 * direct GPU present path (DXGI swap chain) create their swap chain for it;
+	 * HDC-only backends ignore it.
+	 */
+	virtual void SetHostWindow(HWND hWnd) { (void)hWnd; }
+
+	/**
+	 * Presents the rendered frame directly to the host window through the GPU.
+	 * Returns false when the backend has no such path (or it is not usable right
+	 * now, e.g. a layered window on Windows 7); the window then presents through
+	 * the HDC (UpdateLayeredWindow / BitBlt).
+	 */
+	virtual bool PresentToWindow() { return false; }
+
+	/**
+	 * Composites another render context's content into dst (alpha/cache controls)
+	 * without GDI. source must use the same backend. Returns false when the
+	 * backend cannot do it; the caller then falls back to
+	 * GetPresentDC() + AlphaBlend.
+	 */
+	virtual bool DrawCachedContent(const UiRect& dst, IRenderContext* source,
+		const UiRect& src, BYTE alpha)
+	{
+		(void)dst; (void)source; (void)src; (void)alpha;
+		return false;
+	}
+
 	virtual bool Resize(int width, int height, bool flipBItmap = true) = 0;
 	virtual void Clear(const UiRect& rcDirty = UiRect()) = 0;
 	virtual bool SupportsPartialClear() const = 0;

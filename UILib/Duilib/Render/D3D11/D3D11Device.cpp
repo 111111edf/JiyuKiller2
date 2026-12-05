@@ -434,6 +434,8 @@ void D3D11Device::ReleasePipeline()
 	SafeRelease(p.stencilCoverNonZero);
 	SafeRelease(p.samplerClamp);
 	SafeRelease(p.samplerWrap);
+	// The constant buffer is gone; the next upload must not be skipped.
+	drawConstantsValid_ = false;
 }
 
 void D3D11Device::SetFrameConstants(const D3D11FrameConstants& constants)
@@ -451,17 +453,38 @@ void D3D11Device::SetFrameConstants(const D3D11FrameConstants& constants)
 	context_->PSSetConstantBuffers(0, 1, &pipeline_.cbFrame);
 }
 
+void D3D11Device::InvalidateDeviceState()
+{
+	++stateSerial_;
+}
+
 void D3D11Device::SetDrawConstants(const D3D11DrawConstants& constants)
 {
 	if (!context_ || !pipeline_.cbDraw)
 		return;
 
-	D3D11_MAPPED_SUBRESOURCE mapped{};
-	if (FAILED(context_->Map(pipeline_.cbDraw, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-		return;
+	// Skip the upload when the buffer already holds exactly these values. The
+	// comparison is against the actual buffer content, so a draw from another
+	// context in between (which changes it) still forces an upload.
+	const bool same = drawConstantsValid_ &&
+		constants.opacity == lastDrawConstants_.opacity &&
+		constants.color[0] == lastDrawConstants_.color[0] &&
+		constants.color[1] == lastDrawConstants_.color[1] &&
+		constants.color[2] == lastDrawConstants_.color[2] &&
+		constants.color[3] == lastDrawConstants_.color[3];
+	if (!same)
+	{
+		D3D11_MAPPED_SUBRESOURCE mapped{};
+		if (FAILED(context_->Map(pipeline_.cbDraw, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+			return;
 
-	std::memcpy(mapped.pData, &constants, sizeof(constants));
-	context_->Unmap(pipeline_.cbDraw, 0);
+		std::memcpy(mapped.pData, &constants, sizeof(constants));
+		context_->Unmap(pipeline_.cbDraw, 0);
+		lastDrawConstants_ = constants;
+		drawConstantsValid_ = true;
+	}
+
+	// Always (re)bind: ClearState or another context may have unbound slot 1.
 	context_->PSSetConstantBuffers(1, 1, &pipeline_.cbDraw);
 }
 

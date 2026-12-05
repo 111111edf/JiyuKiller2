@@ -89,6 +89,38 @@ private:
 	struct FontEntry;
 	struct AtlasPage;
 
+	/** Cache key: everything Layout() depends on. */
+	struct LayoutCacheKey
+	{
+		std::wstring text;
+		HFONT font = NULL;
+		UINT style = 0;
+		int maxWidth = 0;
+		bool ellipsis = false;
+		bool lineLimit = false;
+
+		bool operator==(const LayoutCacheKey& other) const
+		{
+			return font == other.font && style == other.style && maxWidth == other.maxWidth &&
+				ellipsis == other.ellipsis && lineLimit == other.lineLimit && text == other.text;
+		}
+	};
+
+	struct LayoutCacheKeyHash
+	{
+		size_t operator()(const LayoutCacheKey& key) const;
+	};
+
+	struct LayoutCacheEntry
+	{
+		D3D11TextLayout layout;
+		uint64_t lastUsed = 0;
+	};
+
+	bool LayoutUncached(const std::wstring& text, HFONT font, UINT style, int maxWidth,
+		bool ellipsis, bool lineLimit, D3D11TextLayout& layout);
+	void ClearLayoutCache();
+
 	FontEntry* GetFontEntry(HFONT font);
 	void DestroyFontEntry(FontEntry* entry);
 	void CheckResourceGeneration();
@@ -115,6 +147,12 @@ private:
 	std::unordered_map<HFONT, FontEntry*> fonts_;
 	std::vector<AtlasPage*> pages_;
 	unsigned int generation_ = 0;
+
+	// Line layouts are pure functions of the key; a static UI re-lays out the
+	// same text on every frame, so caching them removes the GDI measurement and
+	// the per-line substring/vector churn from the paint path.
+	std::unordered_map<LayoutCacheKey, LayoutCacheEntry, LayoutCacheKeyHash> layoutCache_;
+	uint64_t layoutTick_ = 0;
 };
 
 } // namespace ui

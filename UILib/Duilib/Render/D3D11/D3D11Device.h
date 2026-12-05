@@ -126,6 +126,14 @@ public:
 	/** For diagnostics: last initialization error. */
 	const std::wstring& GetLastError() const { return lastError_; }
 
+	/**
+	 * Bumped whenever the shared immediate context state is reset (ClearState in
+	 * a context's ReleaseD3D). Contexts cache pipeline state across draws; the
+	 * cache is device-wide, so it must be re-applied when this changes.
+	 */
+	unsigned int StateSerial() const { return stateSerial_; }
+	void InvalidateDeviceState();
+
 private:
 	D3D11Device() = default;
 	~D3D11Device();
@@ -150,6 +158,13 @@ private:
 	D3D11Pipeline pipeline_;
 	std::unique_ptr<D3D11TextEngine> textEngine_;
 	std::wstring lastError_;
+
+	// The draw constant buffer only has to be uploaded when its content actually
+	// changes; consecutive quads of the same control (and glyph batches) usually
+	// share the same color/opacity.
+	D3D11DrawConstants lastDrawConstants_{};
+	bool drawConstantsValid_ = false;
+	unsigned int stateSerial_ = 0;
 };
 
 } // namespace ui
