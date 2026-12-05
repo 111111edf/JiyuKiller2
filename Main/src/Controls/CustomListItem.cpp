@@ -14,6 +14,7 @@ CustomListItem::CustomListItem()
 	Add(Title);
 	Add(EditButton);
 	Add(DeleteButton);
+	Title->SetFixedWidth(DUI_LENGTH_STRETCH); // 行内占满剩余宽度；SetMinWidth 只是下限钳制，不负责拉伸
 	Title->SetClass(L"Content");
 	Title->AttachMouseEnter(EVENT(OnMouseEvent, EventArgs*));
 	Title->AttachMouseLeave(EVENT(OnMouseEvent, EventArgs*));
@@ -46,6 +47,7 @@ bool CustomListItem::DoEdit() {
 	Edit->AttachKillFocus(EVENT(OnEditEvent, EventArgs*));
 	Edit->AttachMouseEnter(EVENT(OnEditEvent, EventArgs*));
 	Edit->AttachMouseLeave(EVENT(OnEditEvent, EventArgs*));
+	Edit->SetWinStyle(ES_LEFT | ES_AUTOHSCROLL);
 	Edit->SetFocus();
 	EditButton->SetClass(L"Button IconCancel");
 	return true;
@@ -60,7 +62,7 @@ void CustomListItem::RemoveEdit() {
 	Edit = nullptr;
 	EditButton->SetClass(L"Button IconEdit");
 	Title->SetVisible(true);
-	CheckIcon->SetVisible(true);
+	CheckIcon->SetVisible(EnableCheckIcon);
 }
 void CustomListItem::FocusEdit() {
 	if (!Edit) return;
@@ -71,6 +73,7 @@ bool CustomListItem::IsDoingEdit() {
 }
 void CustomListItem::SetCheckIconVisible(bool Val) {
 	CheckIcon->SetVisible(Val);
+	EnableCheckIcon = CheckIcon->IsVisible();
 }
 bool CustomListItem::GetCheckIconVisible() const {
 	return CheckIcon->IsVisible();
@@ -95,11 +98,6 @@ void CustomListItem::SetTitleTextId(const std::wstring& strText) {
 }
 std::wstring CustomListItem::GetTitleText() const {
 	return Title->GetText();
-}
-void CustomListItem::SetFixedWidth(int cx, bool bArrange, bool bNeedDpiScale) {
-	__super::SetFixedWidth(cx, bArrange, bNeedDpiScale);
-	if (cx < 0) return;
-	Title->SetFixedWidth(cx - 26 * (2 + (CheckIcon->IsVisible() ? 1 : 0)), bArrange, bNeedDpiScale);
 }
 void CustomListItem::SetEditCommitCallback(CtrlEvent Val) {
 	EditCommitCallback_ = std::move(Val);
@@ -151,8 +149,7 @@ bool CustomListItem::OnEditEvent(EventArgs* Msg) {
 		// 有提交回调时由回调决定：true 应用并退出编辑；false 丢弃本次编辑（不写回行文本），输入框保留
 		if (EditCommitCallback_) {
 			std::wstring Text = Edit->GetText();
-			CtrlEventArgs Args(ItemType, this, Msg);
-			Args.Param1 = &Text;   // 入参：输入框当前文本（const std::wstring*）
+			CtrlEventArgs Args(ItemType, this, Msg, &Text); // 入参：输入框当前文本（const std::wstring*）
 			if (EditCommitCallback_(Args))
 				ApplyEdit();
 			return true;

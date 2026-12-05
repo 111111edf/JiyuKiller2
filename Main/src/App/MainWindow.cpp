@@ -292,7 +292,6 @@ std::wstring MainWindow::GetSkinFolder() {
 std::wstring MainWindow::GetSkinFile() {
 	return L"Main.xml";
 }
-
 bool MainWindow::InitElements() {
 	/* 登记运行期需要改属性/取值的控件（名字见 Common/CustomDefines.h），登记时顺带校验控件类型 */
 	if (!AddControl<ListBox>(_Tab) ||
@@ -446,6 +445,58 @@ bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 		return true;
 	}
 	return false;
+}
+bool MainWindow::FilterProcListAddItem(DWORD iIndex) {
+	auto* List = GetControl<ListBox>(_FilterCheckedProcessesList);
+	if (!List) return false;
+	std::wstring text;
+	{
+		std::lock_guard<std::mutex> lock(FiltedProcInfoData_mtx);
+		if (iIndex >= Main::GetFiltedProcessCount()) return false; // 上一次扫描残留的消息
+		text = Main::GetFiltedProcess(iIndex);
+	}
+	CustomListItem* item = new CustomListItem;
+	// 插到末尾的“添加设备”项之前；列表为空时直接追加
+	std::size_t InsertAt = List->GetCount() > 0 ? (std::size_t)List->GetCount() - 1 : 0;
+	if (!List->AddAt(item, InsertAt)) {
+		delete item;
+		return false;
+	}
+	item->SetTitleText(text);
+	item->SetCheckIconVisible(false);
+	item->SetFixedHeight(26);
+	item->SetFlag(iIndex); // 显示项关联 FiltedProcInfoData 的索引
+	item->AttachSelect(EVENT(HandleBasicItemClick_FilterProcList, EventArgs*));
+	item->AttachUnSelect(EVENT(HandleBasicItemClick_FilterProcList, EventArgs*));
+	item->SetEditCommitCallback(EVENT(HandleBasicItemClick_FilterProcList, CtrlEventArgs&));
+	item->SetDeleteCallback(EVENT(HandleBasicItemClick_FilterProcList, CtrlEventArgs&));
+	return true;
+}
+bool MainWindow::FilterProcListAddNewItem() {
+	std::size_t Index;
+	{
+		std::lock_guard<std::mutex> lock(FiltedProcInfoData_mtx);
+		Index = Main::PushFiltedProcess(L"输入进程");
+	}
+	return FilterProcListAddItem((DWORD)Index);
+}
+bool MainWindow::FilterProcListRemoveItem(DWORD iIndex) {
+	auto* List = GetControl<ListBox>(_FilterCheckedProcessesList);
+	if (!List) return false;
+	// 末尾是“添加设备”项，它不对应 FiltedProcInfoData，越界直接失败（避免数据删了、显示项还在）
+	if ((int)iIndex < 0 || (int)iIndex >= List->GetCount() - 1) return false;
+	{
+		std::lock_guard<std::mutex> lock(FiltedProcInfoData_mtx);
+		if (iIndex >= Main::GetFiltedProcessCount()) return false;
+		Main::RemoveFiltedProcess(iIndex);
+	}
+	if (!List->RemoveAt(iIndex)) return false;
+	// 删除后，后面的显示项位置与 FiltedProcInfoData 索引都整体 -1，重新关联（末尾的“添加设备”项不是列表项，跳过）
+	for (DWORD i = iIndex; i < (DWORD)List->GetCount(); ++i) {
+		if (auto* Item = dynamic_cast<CustomListItem*>(List->GetItemAt(i)))
+			Item->SetFlag(i);
+	}
+	return true;
 }
 bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 	Control* Ctrl = args.GetControl();
@@ -613,6 +664,18 @@ bool MainWindow::HandleBasicItemClick_FilterProcList(CtrlEventArgs& args) {
 		return FilterProcListRemoveItem((DWORD)Item->GetFlag());
 	return false;
 }
+bool MainWindow::HandleBasicItemClick_FilterProcList(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	auto* List = GetControl<ListBox>(_FilterCheckedProcessesList);
+	Control* Ctrl = args->pSender;
+	const int Count = List->GetCount();
+	for (int i = 0; i < Count; ++i) {
+		auto* Item = dynamic_cast<CustomListItem*>(List->GetItemAt(i));
+		if (!Item) continue;
+		Item->Selected(Item == Ctrl);
+	}
+	return true;
+}
 bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
@@ -772,57 +835,6 @@ bool MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs& args) {
 	}
 	return false;
 }
-bool MainWindow::FilterProcListAddItem(DWORD iIndex) {
-	auto* List = GetControl<ListBox>(_FilterCheckedProcessesList);
-	if (!List) return false;
-	std::wstring text;
-	{
-		std::lock_guard<std::mutex> lock(FiltedProcInfoData_mtx);
-		if (iIndex >= Main::GetFiltedProcessCount()) return false; // 上一次扫描残留的消息
-		text = Main::GetFiltedProcess(iIndex);
-	}
-	CustomListItem* item = new CustomListItem;
-	// 插到末尾的“添加设备”项之前；列表为空时直接追加
-	std::size_t InsertAt = List->GetCount() > 0 ? (std::size_t)List->GetCount() - 1 : 0;
-	if (!List->AddAt(item, InsertAt)) {
-		delete item;
-		return false;
-	}
-	item->SetFixedHeight(26);
-	item->SetFixedWidth(List->GetWidth());
-	item->SetTitleText(text);
-	item->SetCheckIconVisible(true);
-	item->SetFlag(iIndex); // 显示项关联 FiltedProcInfoData 的索引
-	item->SetEditCommitCallback(EVENT(HandleBasicItemClick_FilterProcList, CtrlEventArgs&));
-	item->SetDeleteCallback(EVENT(HandleBasicItemClick_FilterProcList, CtrlEventArgs&));
-	return true;
-}
-bool MainWindow::FilterProcListAddNewItem() {
-	std::size_t Index;
-	{
-		std::lock_guard<std::mutex> lock(FiltedProcInfoData_mtx);
-		Index = Main::PushFiltedProcess(L"输入进程");
-	}
-	return FilterProcListAddItem((DWORD)Index);
-}
-bool MainWindow::FilterProcListRemoveItem(DWORD iIndex) {
-	auto* List = GetControl<ListBox>(_FilterCheckedProcessesList);
-	if (!List) return false;
-	// 末尾是“添加设备”项，它不对应 FiltedProcInfoData，越界直接失败（避免数据删了、显示项还在）
-	if ((int)iIndex < 0 || (int)iIndex >= List->GetCount() - 1) return false;
-	{
-		std::lock_guard<std::mutex> lock(FiltedProcInfoData_mtx);
-		if (iIndex >= Main::GetFiltedProcessCount()) return false;
-		Main::RemoveFiltedProcess(iIndex);
-	}
-	if (!List->RemoveAt(iIndex)) return false;
-	// 删除后，后面的显示项位置与 FiltedProcInfoData 索引都整体 -1，重新关联（末尾的“添加设备”项不是列表项，跳过）
-	for (DWORD i = iIndex; i < (DWORD)List->GetCount(); ++i) {
-		if (auto* Item = dynamic_cast<CustomListItem*>(List->GetItemAt(i)))
-			Item->SetFlag(i);
-	}
-	return true;
-}
 bool MainWindow::DeviceListAddItem(DWORD iIndex) {
 	auto* List = GetControl<ListBox>(_DeviceList);
 	if (!List) return false;
@@ -841,10 +853,9 @@ bool MainWindow::DeviceListAddItem(DWORD iIndex) {
 		delete item;
 		return false;
 	}
-	item->SetFixedHeight(26);
-	item->SetFixedWidth(List->GetWidth());
-	item->SetTitleText(text);
 	item->SetCheckIconVisible(true);
+	item->SetFixedHeight(26);
+	item->SetTitleText(text);
 	item->SetFlag(iIndex);                                             // 显示项关联 DeviceInfodata 的索引
 	item->SetEditCommitCallback(EVENT(HandleAdvanceItemClick_DeviceList, CtrlEventArgs&));
 	item->SetDeleteCallback(EVENT(HandleAdvanceItemClick_DeviceList, CtrlEventArgs&));
