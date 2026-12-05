@@ -1178,6 +1178,7 @@ RichEdit::RichEdit() :
 	m_bNoCaretReadonly(false),
 	m_bIsCaretVisiable(false),
 	m_bIsComposition(false),
+	m_bFilteringText(false),
 	m_iCaretPosX(0),
 	m_iCaretPosY(0),
 	m_iCaretWidth(0),
@@ -1186,6 +1187,7 @@ RichEdit::RichEdit() :
 	m_iLimitText(0),
 	m_lTwhStyle(ES_MULTILINE),
 	m_textVerAlignType(kVerAlignTop),
+	m_TextInputType(All),
 	m_sCurrentColor(),
 	m_sTextColor(),
 	m_sDisabledTextColor(),
@@ -1956,62 +1958,44 @@ void RichEdit::OnTxNotify(DWORD iNotify, void *pv)
 
 bool RichEdit::OnTxTextChanged()
 {
+	// SetText/ReplaceSel 会同步再次触发 EN_CHANGE：过滤流程只在这里通知一次
+	if (m_bFilteringText) return true;
+
+	// 输入类型过滤：一次遍历同时完成判定与过滤，避免重复的字符分类和二次回写
+	std::wstring text;
+	std::wstring filtered;
+	const bool bNeedFilter = (m_TextInputType != All);
+	if (bNeedFilter) {
+		text = GetText();
+		filtered.reserve(text.size());
+		for (wchar_t c : text) {
+			const bool bIsDigit = (c >= L'0' && c <= L'9');
+			const bool bIsLetter = (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z');
+			const bool bBlocked = ((m_TextInputType & NoNumber) && bIsDigit)
+				|| ((m_TextInputType & NoLetter) && bIsLetter)
+				|| ((m_TextInputType & NoOtherChar) && !bIsDigit && !bIsLetter);
+			if (!bBlocked) filtered += c;
+		}
+	}
+
+	const bool bCorrected = bNeedFilter && filtered.size() != text.size();
+	if (bCorrected) {
+		// RAII 保护：SetText 再次触发 EN_CHANGE 时只替换文本，不再通知
+		struct Guard {
+			bool& f;
+			Guard(bool& b) : f(b) { f = true; }
+			~Guard() { f = false; }
+		} guard(m_bFilteringText);
+
+		SetText(filtered); // SetText 内部会 RaiseUIAValueEvent(旧值, 新值)
+	}
+
 	if (m_pWindow != NULL) {
 		m_pWindow->SendNotify(this, kEventTextChange);
 	}
-
-	RaiseUIAValueEvent(GetText(), GetText());
-	// ---- 2. 输入类型过滤（支持叠加） ----
-		// 重入保护：SetText 会再次回调 OnTxTextChanged，用成员标志挡住
-	if (!m_bFilteringText && m_TextInputType != All) {
-		std::wstring strText = GetText();
-
-		// 先做一次"是否含非法字符"的快速探测，避免无谓构造/回写
-		bool bHasIllegal = false;
-		for (wchar_t c : strText) {
-			const bool bIsDigit = (c >= L'0' && c <= L'9');
-			const bool bIsLetter = (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z');
-
-			if (((m_TextInputType & NoNumber) && bIsDigit) ||
-				((m_TextInputType & NoLetter) && bIsLetter) ||
-				((m_TextInputType & NoOtherChar) && !bIsDigit && !bIsLetter)) {
-				bHasIllegal = true;
-				break;
-			}
-		}
-
-		if (bHasIllegal) {
-			std::wstring strFiltered;
-			strFiltered.reserve(strText.size());
-
-			for (wchar_t c : strText) {
-				const bool bIsDigit = (c >= L'0' && c <= L'9');
-				const bool bIsLetter = (c >= L'a' && c <= L'z') ||
-					(c >= L'A' && c <= L'Z');
-
-				bool bBlocked = false;
-				if ((m_TextInputType & NoNumber) && bIsDigit)                bBlocked = true;
-				if ((m_TextInputType & NoLetter) && bIsLetter)               bBlocked = true;
-				if ((m_TextInputType & NoOtherChar) && !bIsDigit && !bIsLetter) bBlocked = true;
-
-				if (!bBlocked) strFiltered += c;
-			}
-
-			// RAII 风格保护，SetText 抛异常也不会卡住标志
-			struct Guard {
-				bool& f;
-				Guard(bool& b) : f(b) { f = true; }
-				~Guard() { f = false; }
-			} guard(m_bFilteringText);
-
-			SetText(strFiltered.c_str());
-
-			// 内容被修正过，重新通知一次实际值
-			if (m_pWindow != NULL) {
-				m_pWindow->SendNotify(this, kEventTextChange);
-			}
-			RaiseUIAValueEvent(strFiltered, strFiltered);
-		}
+	// 过滤路径的 UIA 值变化已由 SetText 发出，这里只补普通输入的通知
+	if (!bCorrected) {
+		RaiseUIAValueEvent(GetText(), GetText());
 	}
 	return true;
 }

@@ -188,7 +188,7 @@ LoadWindow
 
 **Page / PageManager**（`Pages.h`）：`Page` 只记录 `TabItem` 与 `ChildPage{TitleBar,Content}`、`Visible`、`CurrentChildPage`，**不创建不销毁控件**；`SetVisible(true)` 只显示当前子页，`Visible==false` 时 `SelectChildPage` 只记索引（`Page.cpp:10-15`）。`PageManager` 构造即 `AttachSelect`，`Select()` 遍历 `Pages` 逐个 `SetVisible(Item==SourceItem)` 并同步选项卡 `Selected`——"隐藏其它页面"集中在此。页面 ID 为 `StrSettingPage/StrBasicPage/StrAdvacePage`（`Advace` 为源码既有拼写）。
 
-**复合控件**：`template <class BoxT> class CustomBaseItem : public BoxT, public CustomItem`（`CustomItems.h:132`）。自身就是 duilib 容器，布局/绘制/子控件增删全由 duilib 负责，不再自建子控件列表；构造时用 `if constexpr`+SFINAE traits（`HasAttachSelect/HasAttachUnSelect/HasAttachClick`）自动挂 `OnItemEvent`，因此可点/可选容器与普通容器共用同一套代码。`CustomItem` 只保留 `GetItemType()`、`SetEvent/Dispatch`、`GetFlag/SetFlag`、`GetControl()`。别名：`CustomBox/CustomVBox/CustomHBox/CustomListBox/CustomButtonVBox/CustomCheckVBox/CustomCheckListBox` 等。
+**复合控件**：`template <class BoxT> class CustomBaseItem : public BoxT, public CustomItem`（`CustomItems.h:132`）。自身就是 duilib 容器，布局/绘制/子控件增删全由 duilib 负责，不再自建子控件列表；构造时用 `if constexpr`+SFINAE traits（`HasAttachSelect/HasAttachUnSelect/HasAttachClick`）自动挂 `OnItemEvent`，因此可点/可选容器与普通容器共用同一套代码。`CustomItem` 只保留 `GetItemType()`、`SetEvent/Dispatch`、`GetFlag/SetFlag`、`GetControl()`。`OnItemEvent` 在没有 `SetEvent` 订阅者时返回 true（不消费事件），否则会把直接 `AttachSelect`/`AttachUnSelect` 到该控件的其它回调截断（`CEventSource` 遇到 false 停止派发）。别名：`CustomBox/CustomVBox/CustomHBox/CustomListBox/CustomButtonVBox/CustomCheckVBox/CustomCheckListBox` 等。
 
 | 标签 | 类 | 专有属性 |
 | --- | --- | --- |
@@ -203,6 +203,8 @@ LoadWindow
 | `VideoPlayer` | `VideoPlayerControl : Control` | 无（`SetVideoDC`/`SetVideoSize`） |
 
 **`CustomListItem` 的编辑与删除**：两条回调都是 `CtrlEvent`（`std::function<bool(CtrlEventArgs&)>`），事件来源是本组件（`CtrlEventArgs::EventCtrl`）。编辑提交回调 `SetEditCommitCallback`：输入框失去焦点时调用，输入框当前文本放在 `Param1`（`const std::wstring*`），返回 true 写回行文本并销毁输入框，返回 false 丢弃本次编辑、输入框保留（需要时可 `FocusEdit` 取回焦点）；回调为空时沿用“失焦即放弃编辑”。删除回调 `SetDeleteCallback`：点击删除按钮时先调用，返回 false 取消删除（例如确认框取消），回调为空时直接删除本项；回调里若已把本项从父容器移除，本组件不再重复移除。行选择状态（`Selected`/`IsSelected`，`ListItem` class 的 `selectednormalimage`）与内嵌 `CheckIcon` 的复选状态（`SetCheckIconStatus`/`GetCheckIconStatus`）是两个独立状态，不联动。
+
+**`CustomListItem` 的行布局**：自身是 HBox，`Title` 的固定宽度设为 `DUI_LENGTH_STRETCH`（`CustomListItem.cpp:17`），剩余宽度由 HBox 分配；`CheckIcon`/`EditButton`/`DeleteButton` 是 26px 固定宽，它们的显隐变化会自动触发重排。`SetMinWidth` 只是下限钳制（且拒绝负值），不能用它做拉伸，详见 `docs/04-duilib.md` §5.3。
 
 **设备列表项与数据**：每个显示项是 `CustomListItem`，用 `CustomItem::SetFlag/GetFlag` 关联它在 `DeviceInfodata` 中的索引（位置与索引始终一致，“添加设备”项恒在末尾）。扫描线程在 `OnHostAlive` 里入队数据并确定索引，`WM_ONFETCHDEVICE` 的 `wParam` 带的就是这个索引（不能等 UI 线程处理时再取 `size()-1`：UI 会批量处理消息，那时 `size()` 已经变了）。`MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs&)` 同时挂在两条回调上，用原始事件类型区分：`kEventKillFocus` → `CheckInputIPValid` 校验并回写 `DeviceInfodata[索引].ipaddr`；`kEventClick` → `DeviceListRemoveItem` 删除数据与显示项并重排后面项的索引。失效/取消返回 false，项与输入框都保留。
 

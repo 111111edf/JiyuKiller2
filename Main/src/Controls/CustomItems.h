@@ -44,16 +44,21 @@ class CustomItem;
 struct CtrlEventArgs {
 	CtrlEventArgs(ControlType EventFrom = ControlType::TypeNone,
 				  CustomItem* EventCtrl = nullptr,
-				  EventArgs* Msg = nullptr)
+				  EventArgs* Msg = nullptr,
+				  void* param1 = nullptr,
+				  void* param2 = nullptr,
+				  DWORD eventtype = NULL)
 				: EventFrom(EventFrom)
 				, EventCtrl(EventCtrl)
 				, Msg(Msg)
-				, Param1(nullptr)
-				, Param2(nullptr)
+				, Param1(param1)
+				, Param2(param2)
+				, Eventtype(eventtype)
 				{ };
 	ControlType		EventFrom; // 事件来源的复合项类型
 	CustomItem*		EventCtrl; // 事件来源的复合项
 	EventArgs*		Msg;       // duilib 原始控件事件
+	DWORD			Eventtype; // 类型（ 0 为默认）
 	void*			Param1;	   // 参数1
 	void*			Param2;	   // 参数2
 	/// <summary>
@@ -154,11 +159,13 @@ public:
 	const Control* GetControl() const override { return this; }
 
 	/// <summary>
-	/// duilib 控件事件入口
+	/// duilib 控件事件入口。
+	/// 没有通过 SetEvent 订阅时返回 true（不消费事件）：事件分发器（CEventSource）
+	/// 遇到回调返回 false 会停止后续回调，直接 Attach 到本控件的同类型事件就永远收不到。
 	/// </summary>
 	/// <param name="Args">duilib 控件事件</param>
-	/// <returns>true：已处理，false：未处理</returns>
-	bool OnItemEvent(EventArgs* Args) { return Dispatch(Args); }
+	/// <returns>true：继续传递；false：已消费</returns>
+	bool OnItemEvent(EventArgs* Args) { return CallBack ? Dispatch(Args) : true; }
 };
 
 typedef LabelTemplate<VBox>  LabelVBox;
@@ -616,8 +623,6 @@ public:
 	/// </summary>
 	/// <returns>文本</returns>
 	std::wstring GetTitleText() const;
-
-	virtual void SetFixedWidth(int cx, bool bArrange = true, bool bNeedDpiScale = true) override;
 protected:
 	/// <summary>
 	/// 【内部】置工具按钮显示状态
@@ -645,6 +650,7 @@ protected:
 	virtual bool MouseEnter(EventArgs& msg) override;
 	virtual bool MouseLeave(EventArgs& msg) override;
 	bool EnableToolButton;
+	bool EnableCheckIcon;
 	RichEdit* Edit;
 	Label* Title;
 	CheckBox* CheckIcon;
