@@ -21,6 +21,7 @@ public:
     virtual void PaintStatusImage(IRenderContext* pRender) override;
     virtual void PaintText(IRenderContext* pRender) override;
     virtual bool HasHotState();
+    virtual bool HasPushedState();
 
     /**
      * @brief 选择状态下，没有设置背景色或背景图时，是否用非选择状态的对应属性来绘制
@@ -225,6 +226,11 @@ template<typename InheritType>
 bool CheckBoxTemplate<InheritType>::HasHotState()
 {
     return m_selectedColorMap.HasHotColor() || m_selectedTextColorMap.HasHotColor() || __super::HasHotState();
+}
+
+template<typename InheritType>
+inline bool CheckBoxTemplate<InheritType>::HasPushedState() {
+    return m_selectedColorMap.HasPushedColor() || m_selectedTextColorMap.HasPushedColor() || __super::HasPushedState();
 }
 
 template<typename InheritType>

@@ -24,6 +24,7 @@ Control::Control() :
 	m_bNeedButtonUpWhenKillFocus(false),
 	m_bAllowTabstop(true),
   m_bIsLoading(false),
+	m_bIsMouseDowned(false),
 	m_szEstimateSize(),
 	m_renderOffset(),
 	m_cxyBorderRound(),
@@ -36,6 +37,7 @@ Control::Control() :
 	m_nTooltipWidth(300),
 	m_nAlpha(255),
 	m_nHotAlpha(0),
+	m_nPushedAlpha(0),
   m_fCurrrentAngele(0),
 	m_sToolTipText(),
 	m_sToolTipTextId(),
@@ -78,6 +80,7 @@ Control::Control(const Control& r) :
 	m_bReceivePointerMsg(r.m_bReceivePointerMsg),
 	m_bNeedButtonUpWhenKillFocus(r.m_bNeedButtonUpWhenKillFocus),
 	m_bAllowTabstop(r.m_bAllowTabstop),
+	m_bIsMouseDowned(r.m_bIsMouseDowned),
 	m_szEstimateSize(r.m_szEstimateSize),
 	m_renderOffset(r.m_renderOffset),
 	m_cxyBorderRound(r.m_cxyBorderRound),
@@ -91,6 +94,7 @@ Control::Control(const Control& r) :
 	m_nTooltipWidth(r.m_nTooltipWidth),
 	m_nAlpha(r.m_nAlpha),
 	m_nHotAlpha(r.m_nHotAlpha),
+	m_nPushedAlpha(r.m_nPushedAlpha),
 	m_sToolTipText(r.m_sToolTipText),
 	m_sToolTipTextId(r.m_sToolTipTextId),
 	m_sUserData(r.m_sUserData),
@@ -169,6 +173,9 @@ void Control::SetStateColor(ControlStateType stateType, const std::wstring& strC
 	if (stateType == kControlStateHot) {
 		m_animationManager.SetFadeHot(true);
 	}
+	else if (stateType == kControlStatePushed) {
+		m_animationManager.SetFadePush(true);
+	}
 	m_colorMap[stateType] = strColor;
 	Invalidate();
 }
@@ -242,6 +249,9 @@ void Control::SetStateImage(ControlStateType stateType, const std::wstring& strI
 	if (stateType == kControlStateHot) {
 		m_animationManager.SetFadeHot(true);
 	}
+	else if (stateType == kControlStatePushed) {
+		m_animationManager.SetFadePush(true);
+	}
 	m_imageMap.SetImage(kStateImageBk, stateType, strImage);
 	if (GetFixedWidth() == DUI_LENGTH_AUTO || GetFixedHeight() == DUI_LENGTH_AUTO) {
 		ArrangeAncestor();
@@ -260,6 +270,9 @@ void Control::SetForeStateImage(ControlStateType stateType, const std::wstring& 
 {
 	if (stateType == kControlStateHot) {
 		m_animationManager.SetFadeHot(true);
+	}
+	else if (stateType == kControlStatePushed) {
+		m_animationManager.SetFadePush(true);
 	}
 	m_imageMap.SetImage(kStateImageFore, stateType, strImage);
 	Invalidate();
@@ -989,12 +1002,23 @@ bool Control::HasHotState()
 	return m_colorMap.HasHotColor() || m_imageMap.HasHotImage();
 }
 
+bool Control::HasPushedState()
+{
+	// 判断控件是否有按下状态（按下颜色或按下图片）
+	return m_colorMap.HasPushedColor() || m_imageMap.HasPushedImage();
+}
+
 bool Control::MouseEnter(EventArgs& msg)
 {
 	if( IsEnabled() ) {
-		if ( m_uButtonState == kControlStateNormal) {
-			m_uButtonState = kControlStateHot;
-			if (HasHotState()) {
+		if (m_uButtonState == kControlStateNormal) {
+			m_uButtonState = m_bIsMouseDowned ? kControlStatePushed : kControlStateHot;
+			if (HasPushedState() && m_bIsMouseDowned) {
+				m_animationManager.MousePushAndEnter();
+				Invalidate();
+			}
+			else if (HasHotState() && !m_bIsMouseDowned) {
+				// 控件没有按下外观（或没按下）时走这里；按下期间走 MousePushAndEnter/Leave
 				m_animationManager.MouseEnter();
 				Invalidate();
 			}
@@ -1010,10 +1034,15 @@ bool Control::MouseEnter(EventArgs& msg)
 
 bool Control::MouseLeave(EventArgs& msg)
 {
-	if( IsEnabled() ) {
-		if (m_uButtonState == kControlStateHot) {
+	if (IsEnabled()) {
+		if (m_uButtonState == kControlStateHot || m_uButtonState == kControlStatePushed) {
 			m_uButtonState = kControlStateNormal;
-			if (HasHotState()) {
+			if (HasPushedState() && m_bIsMouseDowned) {
+				m_animationManager.MousePushAndLeave();
+				Invalidate();
+			}
+			else if (HasHotState() && !m_bIsMouseDowned) {
+				// 控件没有按下外观（或没按下）时走这里；按下期间走 MousePushAndEnter/Leave
 				m_animationManager.MouseLeave();
 				Invalidate();
 			}
@@ -1027,11 +1056,36 @@ bool Control::MouseLeave(EventArgs& msg)
 	return true;
 }
 
+void Control::CancelMouseDown()
+{
+	if (!m_bIsMouseDowned) return;
+	m_bIsMouseDowned = false;
+	SetMouseFocused(false);
+	if (m_uButtonState == kControlStatePushed) m_uButtonState = kControlStateNormal;
+	auto* pushPlayer = m_animationManager.GetAnimationPlayer(kAnimationPush);
+	if (pushPlayer) pushPlayer->Stop();
+	SetPushedAlpha(0);
+	auto* hotPlayer = m_animationManager.GetAnimationPlayer(kAnimationHot);
+	if (hotPlayer) hotPlayer->Stop();
+	m_nHotAlpha = 0;
+	Invalidate();
+}
+
 bool Control::ButtonDown(EventArgs& msg)
 {
 	bool ret = false;
 	if( IsEnabled() ) {
 		m_uButtonState = kControlStatePushed;
+		m_bIsMouseDowned = true;
+		// 按下期间不显示悬停外观：停掉 hot 淡化并把值归零，
+		// 否则按下后拖出控件时 hot 会残留在 m_nHotAlpha 上
+		auto* hotPlayer = m_animationManager.GetAnimationPlayer(kAnimationHot);
+		if (hotPlayer) hotPlayer->Stop();
+		m_nHotAlpha = 0;
+		// 按下外观立即生效（拖出/拖回过渡途中再次按下时从 255 重新开始）
+		auto* pushPlayer = m_animationManager.GetAnimationPlayer(kAnimationPush);
+		if (pushPlayer) pushPlayer->Stop();
+		SetPushedAlpha(255);
 		SetMouseFocused(true);
 		Invalidate();
 		ret = true;
@@ -1044,11 +1098,15 @@ bool Control::ButtonUp(EventArgs& msg)
 {
 	bool ret = false;
 	if( IsMouseFocused() ) {
+		m_bIsMouseDowned = false;
 		SetMouseFocused(false);
 		auto player = m_animationManager.GetAnimationPlayer(kAnimationHot);
 		if (player)
 			player->Stop();
-
+		// 松开鼠标：撤销按下外观，回到由状态决定的普通/悬停外观
+		auto pushPlayer = m_animationManager.GetAnimationPlayer(kAnimationPush);
+		if (pushPlayer) pushPlayer->Stop();
+		SetPushedAlpha(0);
 		Invalidate();
 		if( IsPointInWithScrollOffset(msg.ptMouse) ) {
 			if (msg.Type == kEventPointUp) {
@@ -1707,6 +1765,14 @@ void Control::SetHotAlpha(int nHotAlpha)
 {
 	ASSERT(nHotAlpha >= 0 && nHotAlpha <= 255);
 	m_nHotAlpha = nHotAlpha;
+	Invalidate();
+}
+
+void Control::SetPushedAlpha(int nPushedAlpha)
+{
+	ASSERT(nPushedAlpha >= 0 && nPushedAlpha <= 255);
+	if (m_nPushedAlpha == nPushedAlpha) return;
+	m_nPushedAlpha = nPushedAlpha;
 	Invalidate();
 }
 

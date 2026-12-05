@@ -50,6 +50,7 @@ enum AnimationType
 	kAnimationHeight,
 	kAnimationWidth,
 	kAnimationHot,
+	kAnimationPush,
 	kAnimationInoutXFromLeft,
 	kAnimationInoutXFromRight,
 	kAnimationInoutYFromTop,

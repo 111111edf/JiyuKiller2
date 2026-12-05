@@ -109,6 +109,7 @@ public:
 	Image& operator[](ControlStateType stateType) {	return m_stateImageMap[stateType]; }
 
 	bool HasHotImage();
+	bool HasPushedImage();
 	bool HasImage();
 	bool PaintStatusImage(IRenderContext* pRender, ControlStateType stateType, const std::wstring& sImageModify = L"");
 	Image* GetEstimateImage();
@@ -130,6 +131,7 @@ public:
 	std::wstring GetImagePath(StateImageType stateImageType, ControlStateType stateType);
 
 	bool HasHotImage();
+	bool HasPushedImage();
 	bool HasImageType(StateImageType stateImageType);
 	bool PaintStatusImage(IRenderContext* pRender, StateImageType stateImageType, ControlStateType stateType, const std::wstring& sImageModify = L"");
 	Image* GetEstimateImage(StateImageType stateImageType);
@@ -149,6 +151,7 @@ public:
 	std::wstring& operator[](ControlStateType stateType) { return m_stateColorMap[stateType]; }
 
 	bool HasHotColor();
+	bool HasPushedColor();
 	bool HasColor();
 	void PaintStatusColor(IRenderContext* pRender, UiRect rcPaint, ControlStateType stateType);
 
