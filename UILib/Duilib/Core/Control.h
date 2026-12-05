@@ -539,6 +539,19 @@ public:
 	virtual void SetMouseFocused(bool bMouseFocused) { m_bMouseFocused = bMouseFocused; }
 
 	/**
+	 * @brief 判断鼠标左键是否按在本控件上（按下外观期间为 true）
+	 * @return 返回 true 表示鼠标左键按在本控件上
+	 */
+	bool IsMouseDowned() const { return m_bIsMouseDowned; }
+
+	/**
+	 * @brief 取消鼠标按下状态：回到普通状态并撤销按下外观。
+	 *        用于收不到 ButtonUp 的场合（如窗口失焦），避免控件一直停留在按下外观。
+	 * @return 无
+	 */
+	void CancelMouseDown();
+
+	/**
 	 * @brief 判断控件当前是否是激活状态
 	 * @return 返回控件状态，true 控件当前是激活状态，可见并可用，false 控件当前非激活状态，可能不可见或被禁用
 	 */
@@ -652,10 +665,16 @@ public:
     virtual void HandleMessageTemplate(EventArgs& msg);
 
 	/**
-	 * @brief 判断控件是否有 HOT 状态
-	 * @return 返回 true 有 HOT 状态， 否则为 false
+	 * @brief 判断控件是否有热点状态
+	 * @return 返回 true 有热点状态， 否则为 false
 	 */
 	virtual bool HasHotState();
+
+	/**
+	 * @brief 判断控件是否有按下状态
+	 * @return 返回 true 有按下状态， 否则为 false
+	 */
+	virtual bool HasPushedState();
 
 	/**
 	 * @brief 设置控件是否响应触控消息
@@ -823,6 +842,19 @@ public:
 	 * @return 返回控件焦点状态的透明度
 	 */
 	int GetHotAlpha() const { return m_nHotAlpha; }
+
+	/**
+	 * @brief 设置按下状态透明度
+	 * @param[in] nPushedAlpha 0 ~ 255 的透明度值，0 为普通外观，255 为完全按下外观
+	 * @return 无
+	 */
+	void SetPushedAlpha(int nPushedAlpha);
+
+	/**
+	 * @brief 获取按下状态透明度
+	 * @return 返回控件按下状态的透明度
+	 */
+	int GetPushedAlpha() const { return m_nPushedAlpha; }
 
 	/**
 	 * @brief 获取控件绘制偏移量
@@ -1072,25 +1104,27 @@ protected:
 	bool m_bFocused;
 	bool m_bMouseFocused;
 	bool m_bSetPos;		// 防止SetPos循环调用
-	bool m_bNoFocus;	//控件不需要焦点
+	bool m_bNoFocus;	// 控件不需要焦点
 	bool m_bClip;
 	bool m_bGifPlay;
 	bool m_bReceivePointerMsg;
 	bool m_bNeedButtonUpWhenKillFocus;
 	bool m_bAllowTabstop;
-  bool m_bIsLoading;
+	bool m_bIsLoading;
+	bool m_bIsMouseDowned;
 	int m_nBorderSize;
 	int m_nTooltipWidth;
 	int m_nAlpha;
 	int m_nHotAlpha;
-  int m_fCurrrentAngele;
+	int m_nPushedAlpha;
+	int m_fCurrrentAngele;
 	CSize m_szEstimateSize;
 	CPoint m_renderOffset;
 	CSize m_cxyBorderRound;
 	UiRect m_rcMargin;
 	UiRect m_rcPaint;
 	UiRect m_rcBorderSize;
-	CursorType m_cursorType;	//影响控件的鼠标形状
+	CursorType m_cursorType;	// 影响控件的鼠标形状
 	ControlStateType m_uButtonState;
 	std::wstring m_sToolTipText;
 	std::wstring m_sToolTipTextId;

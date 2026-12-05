@@ -3,87 +3,181 @@ CustomListItem::CustomListItem()
 	: EditButton(new Button)
 	, DeleteButton(new Button)
 	, Edit(nullptr)
-	, Space(new Control)
+	, Title(new Label)
+	, CheckIcon(new CheckBox)
+	, EnableToolButton(true)
 {
 	ItemType = ControlType::TypeCustomListItem;
-	SetClass(L"ListItem TextDefault");
-	Add(Space);
+	SetClass(L"ListItem");
+	SetMargin(UiRect(0, 0, 0, 0));
+	Add(CheckIcon);
+	Add(Title);
 	Add(EditButton);
 	Add(DeleteButton);
-	Space->SetMinWidth(DUI_LENGTH_STRETCH);
-	Space->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
-	Space->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
-	EditButton->SetClass(L"Button IconClear");
+	Title->SetClass(L"Content");
+	Title->AttachMouseEnter(EVENT(OnMouseEvent, EventArgs*));
+	Title->AttachMouseLeave(EVENT(OnMouseEvent, EventArgs*));
+	EditButton->SetClass(L"Button IconEdit");
 	EditButton->SetFixedWidth(26);
 	EditButton->SetFixedHeight(26);
 	EditButton->AttachClick(EVENT(OnButtonEvent, EventArgs*));
-	EditButton->AttachMouseEnter(EVENT(OnButtonEvent, EventArgs*));
-	EditButton->AttachMouseLeave(EVENT(OnButtonEvent, EventArgs*));
+	EditButton->AttachMouseEnter(EVENT(OnMouseEvent, EventArgs*));
+	EditButton->AttachMouseLeave(EVENT(OnMouseEvent, EventArgs*));
 	DeleteButton->SetClass(L"Button IconClear");
 	DeleteButton->SetFixedWidth(26);
 	DeleteButton->SetFixedHeight(26);
 	DeleteButton->AttachClick(EVENT(OnButtonEvent, EventArgs*));
-	DeleteButton->AttachMouseEnter(EVENT(OnButtonEvent, EventArgs*));
-	DeleteButton->AttachMouseLeave(EVENT(OnButtonEvent, EventArgs*));
+	DeleteButton->AttachMouseEnter(EVENT(OnMouseEvent, EventArgs*));
+	DeleteButton->AttachMouseLeave(EVENT(OnMouseEvent, EventArgs*));
+	CheckIcon->SetFixedWidth(26);
+	CheckIcon->SetFixedHeight(26);
+	CheckIcon->SetClass(L"CheckBox");
+	SetToolButtonVisible(false);
 }
 bool CustomListItem::DoEdit() {
 	if (Edit) return true;
+	Title->SetVisible(false);
+	CheckIcon->SetVisible(false);
 	Edit = new RichEdit;
-	AddAt(Edit, 0);
+	AddAt(Edit, 1);
 	Edit->SetBkColor(0xFFFFFFFF);
-	Edit->SetText(this->GetText());
+	Edit->SetText(this->GetTitleText());
 	Edit->SetVerAlignType(kVerAlignCenter);
 	Edit->AttachKillFocus(EVENT(OnEditEvent, EventArgs*));
 	Edit->AttachMouseEnter(EVENT(OnEditEvent, EventArgs*));
 	Edit->AttachMouseLeave(EVENT(OnEditEvent, EventArgs*));
 	Edit->SetFocus();
 	EditButton->SetClass(L"Button IconCancel");
+	return true;
 }
 void CustomListItem::ApplyEdit() {
-	SetText(Edit->GetText());
+	if (!Edit) return;
+	SetTitleText(Edit->GetText());
 	RemoveEdit();
 }
 void CustomListItem::RemoveEdit() {
 	Remove(Edit);
 	Edit = nullptr;
 	EditButton->SetClass(L"Button IconEdit");
+	Title->SetVisible(true);
+	CheckIcon->SetVisible(true);
 }
 void CustomListItem::FocusEdit() {
+	if (!Edit) return;
 	Edit->SetFocus();
 }
 bool CustomListItem::IsDoingEdit() {
 	return Edit;
 }
+void CustomListItem::SetCheckIconVisible(bool Val) {
+	CheckIcon->SetVisible(Val);
+}
+bool CustomListItem::GetCheckIconVisible() const {
+	return CheckIcon->IsVisible();
+}
+void CustomListItem::SetCheckIconStatus(bool Val) {
+	CheckIcon->Selected(Val);
+}
+bool CustomListItem::GetCheckIconStatus() const {
+	return CheckIcon->IsSelected();
+}
+void CustomListItem::SetEnableToolButton(bool Val) {
+	EnableToolButton = Val;
+}
+bool CustomListItem::GetEnableToolButton() const {
+	return EnableToolButton;
+}
+void CustomListItem::SetTitleText(const std::wstring& strText) {
+	Title->SetText(strText);
+}
+void CustomListItem::SetTitleTextId(const std::wstring& strText) {
+	Title->SetTextId(strText);
+}
+std::wstring CustomListItem::GetTitleText() const {
+	return Title->GetText();
+}
+void CustomListItem::SetFixedWidth(int cx, bool bArrange, bool bNeedDpiScale) {
+	__super::SetFixedWidth(cx, bArrange, bNeedDpiScale);
+	if (cx < 0) return;
+	Title->SetFixedWidth(cx - 26 * (2 + (CheckIcon->IsVisible() ? 1 : 0)), bArrange, bNeedDpiScale);
+}
+void CustomListItem::SetEditCommitCallback(CtrlEvent Val) {
+	EditCommitCallback_ = std::move(Val);
+}
+void CustomListItem::SetDeleteCallback(CtrlEvent Val) {
+	DeleteCallback_ = std::move(Val);
+}
 void CustomListItem::SetToolButtonVisible(bool Val) {
 	EditButton->SetVisible(Val);
 	DeleteButton->SetVisible(Val);
 }
+bool CustomListItem::OnMouseEvent(EventArgs* Msg) {
+	bool ret = Dispatch(Msg);
+	if (Msg->Type == kEventMouseEnter)
+		return MouseEnter(*Msg);
+	if (Msg->Type == kEventMouseLeave)
+		return MouseLeave(*Msg);
+	return ret;
+}
 bool CustomListItem::OnButtonEvent(EventArgs* Msg) {
-	Dispatch(Msg);
+	bool ret = Dispatch(Msg);
 	if (Msg->pSender == EditButton) {
+		if (IsDoingEdit()) {
+			RemoveEdit();
+			return ret;
+		}
 		return DoEdit();
 	}
 	else if (Msg->pSender == DeleteButton) {
-		if (m_pParent) {
-			m_pParent->Remove(this);
-			return true;
+		// 先由外部回调决定能否删除（例如确认框取消）；未设置回调时按默认行为删除。
+		// 回调里若已把本项从父容器移除，这里不再重复移除。
+		if (DeleteCallback_) {
+			CtrlEventArgs Args(ItemType, this, Msg);
+			if (!DeleteCallback_(Args))
+				return true;
 		}
+		RemoveEdit();
+		if (m_pParent) m_pParent->Remove(this);
+		return true;
 	}
-	return false;
+	return ret;
 }
 bool CustomListItem::OnEditEvent(EventArgs* Msg) {
 	bool ret = Dispatch(Msg);
+	if (!Edit) return ret;
 	if (Msg->Type == kEventKillFocus) {
+		Control* c = Msg->pSender->GetWindow()->FindControl(Msg->ptMouse);
+		if (c == Title || c == EditButton || c == DeleteButton || c == Edit || c == this) return ret;
+		// 有提交回调时由回调决定：true 应用并退出编辑；false 丢弃本次编辑（不写回行文本），输入框保留
+		if (EditCommitCallback_) {
+			std::wstring Text = Edit->GetText();
+			CtrlEventArgs Args(ItemType, this, Msg);
+			Args.Param1 = &Text;   // 入参：输入框当前文本（const std::wstring*）
+			if (EditCommitCallback_(Args))
+				ApplyEdit();
+			return true;
+		}
 		if (ret) RemoveEdit();
+	}
+	else if (Msg->Type == kEventMouseEnter) {
+		if (EnableToolButton) SetToolButtonVisible(true);
+	}
+	else if (Msg->Type == kEventMouseLeave) {
+		Control* c = Msg->pSender->GetWindow()->FindControl(Msg->ptMouse);
+		if (c == Title || c == EditButton || c == DeleteButton || c == Edit || c == this) return ret;
+		if (EnableToolButton) SetToolButtonVisible(false);
 	}
 	return ret;
 }
 bool CustomListItem::MouseEnter(EventArgs& msg) {
-
-	return false;
+	bool ret = Control::MouseEnter(msg);
+	if (EnableToolButton) SetToolButtonVisible(true);
+	return ret;
 }
 bool CustomListItem::MouseLeave(EventArgs& msg) {
+	bool ret = Control::MouseLeave(msg);
 	Control* c = msg.pSender->GetWindow()->FindControl(msg.ptMouse);
-	if (!c) return false;
-	return c == Space || c == EditButton || c == DeleteButton || c == Edit || c == this;
+	if (c == Title || c == EditButton || c == DeleteButton || c == Edit || c == this) return ret;
+	if (EnableToolButton) SetToolButtonVisible(false);
+	return ret;
 }

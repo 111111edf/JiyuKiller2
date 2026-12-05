@@ -272,7 +272,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 				break;
 			}
 			if (lParam != (LPARAM)this) break;
-			return DeviceListAddItem(wParam);
+			return DeviceListAddItem((DWORD)wParam);   // wParam 是 DeviceInfodata 的索引
 		}
 	}
 	return WindowImplBase::HandleMessage(uMsg, wParam, lParam);
@@ -302,6 +302,7 @@ bool MainWindow::InitElements() {
 		!AddControl<Label>(_FilterCheckedProcessesTitle) ||
 		!AddControl<VBox>(_FilterCheckedProcessesGroup) ||
 		!AddControl<ListBox>(_FilterCheckedProcessesList) ||
+		!AddControl<Button>(_ItemAddFilterProcItem) ||
 		!AddControl<CustomButton>(_BtnSelectProcess) ||
 		!AddControl<CustomButton>(_BtnOpenVideoFile) ||
 		!AddControl<CustomhKeyPanel>(_hKeyHidePanel) ||
@@ -369,7 +370,9 @@ bool MainWindow::InitElements() {
 	if (auto* PowerTimeEdit = GetControl<RichEdit>(_RemotePowerTimeEdit))
 		PowerTimeEdit->AttachKillFocus(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
 	if (auto* AddDeviceItem = GetControl<Button>(_ItemAddDeviceItem))
-		AddDeviceItem->AttachClick(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+		AddDeviceItem->AttachClick([this](EventArgs*) { return DeviceListAddNewItem(); });
+	if (auto* AddFilterProcItem = GetControl<Button>(_ItemAddFilterProcItem))
+		AddFilterProcItem->AttachClick([this](EventArgs*) { return FilterProcListAddNewItem(); });
 	if (auto* FriendlyCheck = GetControl<CheckBox>(_RemotePowerFriendly)) {
 		FriendlyCheck->AttachSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
 		FriendlyCheck->AttachUnSelect(EVENT(HandleAdvanceItemClick_RemotePower, EventArgs*));
@@ -729,118 +732,149 @@ bool MainWindow::HandleAdvanceItemClick_RightView(EventArgs* args) {
 	}
 	return false;
 }
-bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
-	if (!args || !args->pSender) return false;
-	std::wstring Tag = args->pSender->GetName();
-	if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(args->pSender->GetUserDataBase())) {
-		if (args->Type == kEventMouseEnter)
-			itemdata->SetVisible(true);
-		else if (args->Type == kEventMouseLeave) {
-			if (*itemdata != FindControl(args->ptMouse))
-				itemdata->SetVisible(false);
+bool MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs& args) {
+	// 本回调同时挂在列表项的“编辑提交”和“删除”两条回调上，用原始事件类型区分：
+	//   kEventKillFocus = 输入框失去焦点 → 校验 IP 并回写数据，返回 true 应用、false 丢弃（输入框保留）
+	//   kEventClick     = 删除按钮被单击   → 删除数据与该显示项，返回 true 允许删除、false 取消
+	auto* Item = AsCtrl<CustomListItem>(args, TypeCustomListItem);
+	if (!Item || !args.Msg) return false;
+	if (args.Msg->Type == kEventKillFocus) {
+		if (!args.Param1) return false;
+		const std::wstring& Text = *static_cast<const std::wstring*>(args.Param1);
+		if (!CheckInputIPValid(Text)) {
+			Item->FocusEdit();   // 不合法：丢弃本次编辑，输入框保留并取回焦点，便于继续修改
+			return false;
 		}
-		else if (args->Type == kEventClick) {
-			if (args->lParam == ListItemToolBtn::BtnDelete)
-				return DeviceListRemoveItem(itemdata->GetIndex());
-			else if (args->lParam == ListItemToolBtn::BtnEdit)
-				return DeviceListDoEditItem(itemdata);
-		}
-		else if (args->Type == kEventKillFocus) {
-			if (args->lParam == ListItemToolBtn::EditEdit)
-				itemdata->ApplyEdit();
-		}
+		DWORD Index = (DWORD)Item->GetFlag();
+		std::string szip;
+		win32::UnicodeToMBCS(Text, szip);
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		if (Index >= DeviceInfodata.size()) return false;
+		DeviceInfodata[Index].ipaddr = InetStringToNumber(szip);
 		return true;
 	}
-	else if (Tag == _ItemAddDeviceItem) {
-		DeviceListAddItem(NULL);
-	}
-	return true;
-}
-bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
-	if (!args || !args->pSender) return false;
-	std::wstring Tag = args->pSender->GetName();
-	if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(args->pSender->GetUserDataBase())) {
-		if (args->Type == kEventMouseEnter)
-			itemdata->SetVisible(true);
-		else if (args->Type == kEventMouseLeave) {
-			if (*itemdata != FindControl(args->ptMouse))
-				itemdata->SetVisible(false);
-		}
-		else if (args->Type == kEventClick) {
-			if (args->lParam == ListItemToolBtn::BtnDelete)
-				return DeviceListRemoveItem(itemdata->GetIndex());
-			else if (args->lParam == ListItemToolBtn::BtnEdit)
-				return DeviceListDoEditItem(itemdata);
-		}
-		else if (args->Type == kEventKillFocus) {
-			if (args->lParam == ListItemToolBtn::EditEdit) {
-				std::string szip;
-				win32::UnicodeToMBCS(itemdata->GetEditText(), szip);
-				if (!IsIPv4Valid(szip)) {
-					MessageBoxW(Main::hWnd, L"IP地址格式不正确。", L"参数错误", MB_OK | MB_ICONERROR);
-					itemdata->FocusEdit();
-					return true;
-				}
-				DWORD dwip = InetStringToNumber(szip);
-				DeviceInfodata[itemdata->GetIndex()].ipaddr = dwip;
-				itemdata->ApplyEdit();
-			}
-		}
-		return true;
-	}
-	else if (Tag == _ItemAddDeviceItem) {
-		DeviceListAddItem(NULL);
-	}
-	return true;
-}
-bool MainWindow::DeviceListAddItem(DWORD ip) {
-	auto* List = GetControl<ListBox>(_DeviceList);
-	if (!List) return false;
-	std::wstring text;
-	win32::MBCSToUnicode(InetNumberToString(ip), text);
-	CheckHBox* item = new CheckHBox;
-	List->AddAt(item, List->GetCount() - 1);
-	item->SetTextStyle(DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-	item->SetClass(L"CheckBox Content");
-	item->SetFixedHeight(26);
-	item->SetText(text);
-	ListItemToolBtn* itemdata = new ListItemToolBtn;
-	itemdata->SetParent((LabelBox*)item);
-	itemdata->SetIndex(DeviceInfodata.size() - 1);
-	itemdata->SetEvent(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
-	item->SetUserDataBase(itemdata);
-	item->AttachMouseEnter(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
-	item->AttachMouseLeave(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
-	return true;
-}
-bool MainWindow::DeviceListRemoveItem(DWORD iIndex) {
-	if (iIndex >= DeviceInfodata.size()) return false;
-	DeviceInfodata.erase(DeviceInfodata.begin() + iIndex);
-	auto* List = GetControl<ListBox>(_DeviceList);
-	if (!List) return false;
-	for (DWORD i = iIndex; i < List->GetCount(); ++i) {
-		if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(List->GetItemAt(i)->GetUserDataBase()))
-			itemdata->SetIndex(itemdata->GetIndex() - 1);
-	}
-	return List->RemoveAt(iIndex);
-}
-bool MainWindow::DeviceListDoEditItem(DWORD iIndex) {
-	if (iIndex >= DeviceInfodata.size()) return false;
-	auto* List = GetControl<ListBox>(_DeviceList);
-	if (!List) return false;
-	for (DWORD i = iIndex; i < List->GetCount(); ++i) {
-		if (ListItemToolBtn* itemdata = dynamic_cast<ListItemToolBtn*>(List->GetItemAt(i)->GetUserDataBase())) {
-			return DeviceListDoEditItem(itemdata);
-		}
+	if (args.Msg->Type == kEventClick) {
+		return DeviceListRemoveItem((DWORD)Item->GetFlag());
 	}
 	return false;
 }
-bool MainWindow::DeviceListDoEditItem(ListItemToolBtn* itemdata) {
-	if (!itemdata) return false;
-	if (itemdata->IsDoingEdit())
-		itemdata->RemoveEdit();
-	else
-		itemdata->DoEdit();
+// todo: 实现进程过滤列表的逻辑
+bool MainWindow::FilterProcListAddItem(DWORD iIndex) {
+	auto* List = GetControl<ListBox>(_FilterCheckedProcessesList);
+	if (!List) return false;
+	DWORD ipaddr = 0;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		if (iIndex >= DeviceInfodata.size()) return false; // 上一次扫描残留的消息
+		ipaddr = DeviceInfodata[iIndex].ipaddr;
+	}
+	std::wstring text;
+	win32::MBCSToUnicode(InetNumberToString(ipaddr), text);
+	CustomListItem* item = new CustomListItem;
+	// 插到末尾的“添加设备”项之前；列表为空时直接追加
+	std::size_t InsertAt = List->GetCount() > 0 ? (std::size_t)List->GetCount() - 1 : 0;
+	if (!List->AddAt(item, InsertAt)) {
+		delete item;
+		return false;
+	}
+	item->SetFixedHeight(26);
+	item->SetFixedWidth(List->GetWidth());
+	item->SetTitleText(text);
+	item->SetCheckIconVisible(true);
+	item->SetFlag(iIndex);                                             // 显示项关联 DeviceInfodata 的索引
+	item->SetEditCommitCallback(EVENT(HandleAdvanceItemClick_FilterProcList, CtrlEventArgs&));
+	item->SetDeleteCallback(EVENT(HandleAdvanceItemClick_FilterProcList, CtrlEventArgs&));
+	return true;
+}
+bool MainWindow::FilterProcListAddNewItem() {
+	std::size_t Index;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		DeviceInfodata.push_back({ 0, L"" });   // 手动添加：先补一条空数据，IP 由编辑提交时写入
+		Index = DeviceInfodata.size() - 1;
+	}
+	return FilterProcListAddItem((DWORD)Index);
+}
+bool MainWindow::FilterProcListRemoveItem(DWORD iIndex) {
+	auto* List = GetControl<ListBox>(_FilterProcList);
+	if (!List) return false;
+	// 末尾是“添加设备”项，它不对应 DeviceInfodata，越界直接失败（避免数据删了、显示项还在）
+	if ((int)iIndex < 0 || (int)iIndex >= List->GetCount() - 1) return false;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		if (iIndex >= DeviceInfodata.size()) return false;
+		DeviceInfodata.erase(DeviceInfodata.begin() + iIndex);
+	}
+	if (!List->RemoveAt(iIndex)) return false;
+	// 删除后，后面的显示项位置与 DeviceInfodata 索引都整体 -1，重新关联（末尾的“添加设备”项不是列表项，跳过）
+	for (DWORD i = iIndex; i < (DWORD)List->GetCount(); ++i) {
+		if (auto* Item = dynamic_cast<CustomListItem*>(List->GetItemAt(i)))
+			Item->SetFlag(i);
+	}
+	return true;
+}
+
+bool MainWindow::DeviceListAddItem(DWORD iIndex) {
+	auto* List = GetControl<ListBox>(_DeviceList);
+	if (!List) return false;
+	DWORD ipaddr = 0;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		if (iIndex >= DeviceInfodata.size()) return false; // 上一次扫描残留的消息
+		ipaddr = DeviceInfodata[iIndex].ipaddr;
+	}
+	std::wstring text;
+	win32::MBCSToUnicode(InetNumberToString(ipaddr), text);
+	CustomListItem* item = new CustomListItem;
+	// 插到末尾的“添加设备”项之前；列表为空时直接追加
+	std::size_t InsertAt = List->GetCount() > 0 ? (std::size_t)List->GetCount() - 1 : 0;
+	if (!List->AddAt(item, InsertAt)) {
+		delete item;
+		return false;
+	}
+	item->SetFixedHeight(26);
+	item->SetFixedWidth(List->GetWidth());
+	item->SetTitleText(text);
+	item->SetCheckIconVisible(true);
+	item->SetFlag(iIndex);                                             // 显示项关联 DeviceInfodata 的索引
+	item->SetEditCommitCallback(EVENT(HandleAdvanceItemClick_DeviceList, CtrlEventArgs&));
+	item->SetDeleteCallback(EVENT(HandleAdvanceItemClick_DeviceList, CtrlEventArgs&));
+	return true;
+}
+bool MainWindow::DeviceListAddNewItem() {
+	std::size_t Index;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		DeviceInfodata.push_back({ 0, L"" });   // 手动添加：先补一条空数据，IP 由编辑提交时写入
+		Index = DeviceInfodata.size() - 1;
+	}
+	return DeviceListAddItem((DWORD)Index);
+}
+bool MainWindow::DeviceListRemoveItem(DWORD iIndex) {
+	auto* List = GetControl<ListBox>(_DeviceList);
+	if (!List) return false;
+	// 末尾是“添加设备”项，它不对应 DeviceInfodata，越界直接失败（避免数据删了、显示项还在）
+	if ((int)iIndex < 0 || (int)iIndex >= List->GetCount() - 1) return false;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		if (iIndex >= DeviceInfodata.size()) return false;
+		DeviceInfodata.erase(DeviceInfodata.begin() + iIndex);
+	}
+	if (!List->RemoveAt(iIndex)) return false;
+	// 删除后，后面的显示项位置与 DeviceInfodata 索引都整体 -1，重新关联（末尾的“添加设备”项不是列表项，跳过）
+	for (DWORD i = iIndex; i < (DWORD)List->GetCount(); ++i) {
+		if (auto* Item = dynamic_cast<CustomListItem*>(List->GetItemAt(i)))
+			Item->SetFlag(i);
+	}
+	return true;
+}
+bool MainWindow::CheckInputIPValid(std::wstring wszip) {
+	std::string szip;
+	win32::UnicodeToMBCS(wszip, szip);
+	if (!IsIPv4Valid(szip)) {
+		MessageBoxW(Main::hWnd, L"IP地址格式不正确。", L"参数错误", MB_OK | MB_ICONERROR);
+		return false;
+	}
 	return true;
 }
 bool MainWindow::HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args) {
@@ -926,9 +960,9 @@ bool MainWindow::HandleAdvanceItemClick_RemotePack(EventArgs* args) {
 		if (List->GetCount() != DeviceInfodata.size() + 1)
 			return true;
 		for (DWORD i = 0; i < (DWORD)List->GetCount() - 1; ++i) {
-			CheckHBox* item = (CheckHBox*)List->GetItemAt(i);
+			CustomListItem* item = dynamic_cast<CustomListItem*>(List->GetItemAt(i));
 			if (!item) continue;
-			if (!item->IsSelected()) continue;
+			if (!item->GetCheckIconStatus()) continue;
 			{
 				std::lock_guard<std::mutex> filterLock(DeviceInfodata_mtx);
 				DWORD ip = DeviceInfodata[i].ipaddr;
@@ -1118,7 +1152,10 @@ void MainWindow::RefushDeviceList() {
 	if (!List || !RefushBtn) return;
 	std::vector<IpAddressMask> ipaddr;
 	if (!GetIpAddressListWithMask(ipaddr)) return;
-	DeviceInfodata.clear();
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);   // 与扫描线程的 push_back 互斥
+		DeviceInfodata.clear();
+	}
 	// 移除上次扫描留下的设备项，保留末尾的“添加设备”项
 	DWORD count = List->GetCount();
 	for (DWORD i = 0; i < count; ++i) {
@@ -1132,11 +1169,16 @@ void MainWindow::RefushDeviceList() {
 	ScanSubnet(ipaddr[0].ip, ipaddr[0].netmask, EVENT(OnHostAlive, uint32_t), EVENT(OnComplete, bool), 0, cancelFlag);
 }
 void MainWindow::OnHostAlive(uint32_t ip) {
-	std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
 	std::wstring hostname;
 	win32::MBCSToUnicode(GetHostname(ip), hostname);
-	DeviceInfodata.push_back({ ip , hostname });
-	PostMessageW(WM_ONFETCHDEVICE, (WPARAM)ip, (LPARAM)this);
+	std::size_t Index;
+	{
+		std::lock_guard<std::mutex> lock(DeviceInfodata_mtx);
+		DeviceInfodata.push_back({ ip , hostname });
+		Index = DeviceInfodata.size() - 1;
+	}
+	// 索引在入队时确定：UI 线程可能批量处理消息，那时 size()-1 已经不是本条消息的索引
+	PostMessageW(WM_ONFETCHDEVICE, (WPARAM)Index, (LPARAM)this);
 }
 void MainWindow::OnComplete(bool ok) {
 	PostMessageW(WM_ONFETCHDEVICE, (WPARAM)this, (LPARAM)1);
@@ -1146,8 +1188,8 @@ void MainWindow::FilterDevices() {
 	if (!List) return;
 	std::lock_guard<std::mutex> lock(SearchProc_mtx); // 与抓取线程读取 SearchProc 互斥
 	for (int i = 0; i < List->GetCount(); ++i) {
-		CheckBox* item = (CheckBox*)List->GetItemAt(i);
-		if (!item) continue;
+		auto* item = dynamic_cast<CustomListItem*>(List->GetItemAt(i));
+		if (!item) continue;   // 末尾的“添加设备”按钮不是列表项
 		if (SearchDevice.empty()) {
 			item->SetVisible(true);
 			continue;
@@ -1156,97 +1198,4 @@ void MainWindow::FilterDevices() {
 		LowerString(text);
 		item->SetVisible(text.find(SearchDevice) != std::wstring::npos);
 	}
-}
-
-ListItemToolBtn::ListItemToolBtn(DWORD index)
-	: DeleteBtn(new Button), EditBtn(new Button), Parent(nullptr), Index(0)
-	, space(new Control), Edit(nullptr){ };
-void ListItemToolBtn::SetEvent(EventCallback callback) {
-	callback_ = std::move(callback);
-}
-void ListItemToolBtn::SetIndex(DWORD index) {
-	Index = index;
-}
-bool ListItemToolBtn::SetParent(LabelBox* c) {
-	if (!c) return false;
-	if (c->Add(space) && c->Add(EditBtn) && c->Add(DeleteBtn))
-		Parent = c;
-	else return false;
-	space->SetMinWidth(DUI_LENGTH_STRETCH);
-	DeleteBtn->SetClass(L"Button IconClear");
-	DeleteBtn->SetFixedWidth(26);
-	DeleteBtn->SetFixedHeight(26);
-	DeleteBtn->AttachClick(EVENT(OnEvent, EventArgs*));
-	DeleteBtn->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
-	DeleteBtn->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
-	EditBtn->SetClass(L"Button IconEdit");
-	EditBtn->SetFixedWidth(26);
-	EditBtn->SetFixedHeight(26);
-	EditBtn->AttachClick(EVENT(OnEvent, EventArgs*));
-	EditBtn->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
-	EditBtn->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
-	space->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
-	space->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
-	SetVisible(false);
-	return true;
-}
-void ListItemToolBtn::SetVisible(bool v) {
-	DeleteBtn->SetVisible(v);
-	EditBtn->SetVisible(v);
-}
-void ListItemToolBtn::DoEdit() {
-	if (Edit) return;
-	Edit = new RichEdit;
-	Parent->AddAt(Edit, 0);
-	Edit->SetBkColor(0xFFFFFFFF);
-	Edit->SetText(Parent->GetText());
-	Edit->SetVerAlignType(kVerAlignCenter);
-	Edit->AttachKillFocus(EVENT(OnEvent, EventArgs*));
-	Edit->AttachMouseEnter(EVENT(OnEvent, EventArgs*));
-	Edit->AttachMouseLeave(EVENT(OnEvent, EventArgs*));
-	Edit->SetFocus();
-	EditBtn->SetClass(L"Button IconCancel");
-	space->SetVisible(false);
-}
-bool ListItemToolBtn::IsDoingEdit() {
-	return Edit;
-}
-void ListItemToolBtn::FocusEdit() {
-	Edit->SetFocus();
-}
-void ListItemToolBtn::ApplyEdit() {
-	Parent->SetText(Edit->GetText());
-	RemoveEdit();
-}
-void ListItemToolBtn::RemoveEdit() {
-	Edit->GetParent()->Remove(Edit);
-	space->SetVisible(true);
-	Edit = nullptr;
-	EditBtn->SetClass(L"Button IconEdit");
-}
-bool ListItemToolBtn::OnEvent(EventArgs* args) {
-	args->wParam = Index;
-	if (args->pSender == DeleteBtn)
-		args->lParam = BtnDelete;
-	else if (args->pSender == EditBtn)
-		args->lParam = BtnEdit;
-	else if (args->pSender == space)
-		args->lParam = Controlspace;
-	else if (args->pSender == Edit)
-		args->lParam = EditEdit;
-	else return true;
-	args->pSender = Parent;
-	if (callback_) return callback_(args);
-}
-DWORD ListItemToolBtn::GetIndex() const {
-	return Index;
-}
-std::wstring ListItemToolBtn::GetEditText() const {
-	return Edit->GetText();
-}
-bool ListItemToolBtn::operator==(Control* c) {
-	return c == DeleteBtn || c == EditBtn || c == space || c == Edit;
-}
-bool ListItemToolBtn::operator!=(Control* c) {
-	return c != DeleteBtn && c != EditBtn && c != space && c != Edit;
 }

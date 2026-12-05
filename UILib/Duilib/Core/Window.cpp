@@ -1547,10 +1547,16 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 
 		POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		m_ptLastMousePos = pt;
-		if (pControl == NULL || !pControl->IsNeedButtonUpWhenKillFocus()) break;
+		if (pControl == NULL) break;
 		ReleaseCapture();
 
-		pControl->HandleMessageTemplate(kEventMouseButtonUp, wParam, lParam, 0, pt);
+		if (pControl->IsNeedButtonUpWhenKillFocus()) {
+			pControl->HandleMessageTemplate(kEventMouseButtonUp, wParam, lParam, 0, pt);
+		}
+		else {
+			// 普通控件收不到 ButtonUp：至少把"按下"状态取消，避免失焦后一直保持按下外观
+			pControl->CancelMouseDown();
+		}
 		m_pEventClick = NULL;
 		m_pEventPointer = NULL;
 	}
@@ -1841,6 +1847,24 @@ void Window::SetArrange(bool bArrange)
 
 void Window::AddDelayedCleanup(Control* pControl)
 {
+	if (pControl == NULL) {
+		return;
+	}
+	// 该控件及其子控件即将被销毁，不能再留在本窗口的悬停/点击/焦点指针上，
+	// 否则销毁后这些指针会悬空（下一次鼠标移动/按键会访问已释放的对象）。
+	auto IsRemoving = [pControl](Control* pCtrl) {
+		for (Control* p = pCtrl; p != NULL; p = p->GetParent()) {
+			if (p == pControl) return true;
+		}
+		return false;
+	};
+	if (IsRemoving(m_pEventHover)) m_pEventHover = NULL;
+	if (IsRemoving(m_pNewHover)) m_pNewHover = NULL;
+	if (IsRemoving(m_pEventClick)) m_pEventClick = NULL;
+	if (IsRemoving(m_pEventPointer)) m_pEventPointer = NULL;
+	if (IsRemoving(m_pEventKey)) m_pEventKey = NULL;
+	if (IsRemoving(m_pFocus)) m_pFocus = NULL;
+
 	pControl->SetWindow(this, NULL, false);
 	m_aDelayedCleanup.push_back(pControl);
 	::PostMessage(m_hWnd, WM_APP + 1, 0, 0L);

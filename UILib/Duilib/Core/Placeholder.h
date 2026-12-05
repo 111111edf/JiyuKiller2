@@ -117,7 +117,7 @@ public:
 	 * @brief 获取固定宽度，对应 xml 中 width 属性
 	 * @return 返回控件宽度
 	 */
-	int GetFixedWidth() const;
+	virtual int GetFixedWidth() const;
 
 	/**
 	 * @brief 设置控件固定宽度
@@ -126,13 +126,13 @@ public:
 	 * @param[in] bNeedDpiScale 兼容 DPI 缩放，默认为 true
 	 * @return 无
 	 */
-	void SetFixedWidth(int cx, bool bArrange = true, bool bNeedDpiScale = true);
+	virtual void SetFixedWidth(int cx, bool bArrange = true, bool bNeedDpiScale = true);
 
 	/**
 	 * @brief 获取固定高度
 	 * @return 返回固定高度
 	 */
-	int GetFixedHeight() const;
+	virtual int GetFixedHeight() const;
 
 	/**
 	 * @brief 设置固定高度
@@ -140,71 +140,71 @@ public:
 	 * @param[in] bNeedDpiScale 兼容 DPI 缩放，默认为 true
 	 * @return 无
 	 */
-	void SetFixedHeight(int cy, bool bNeedDpiScale = true);
+	virtual void SetFixedHeight(int cy, bool bNeedDpiScale = true);
 
 	/**
 	 * @brief 获取最小宽度
 	 * @return 返回最小宽度
 	 */
-	int GetMinWidth() const;
+	virtual int GetMinWidth() const;
 
 	/**
 	 * @brief 设置最小宽度
 	 * @param[in] cx 要设置的最小宽度
 	 * @return 无
 	 */
-	void SetMinWidth(int cx);
+	virtual void SetMinWidth(int cx);
 
 	/**
 	 * @brief 获取最大宽度
 	 * @return 返回最大宽度
 	 */
-	int GetMaxWidth() const;
+	virtual int GetMaxWidth() const;
 
 	/**
 	 * @brief 设置最大宽度
 	 * @param[in] cx 要设置的最大宽度
 	 * @return 无
 	 */
-	void SetMaxWidth(int cx);
+	virtual void SetMaxWidth(int cx);
 
 	/**
 	 * @brief 获取最小高度
 	 * @return 返回最小高度
 	 */
-	int GetMinHeight() const;
+	virtual int GetMinHeight() const;
 
 	/**
 	 * @brief 设置最小高度
 	 * @param[in] cy 要设置的最小高度
 	 * @return 无
 	 */
-	void SetMinHeight(int cy);
+	virtual void SetMinHeight(int cy);
 
 	/**
 	 * @brief 获取最大高度
 	 * @return 返回最大高度
 	 */
-	int GetMaxHeight() const;
+	virtual int GetMaxHeight() const;
 
 	/**
 	 * @brief 设置最大高度
 	 * @param[in] cy 要设置的最大高度
 	 * @return 无
 	 */
-	void SetMaxHeight(int cy);
+	virtual void SetMaxHeight(int cy);
 
 	/**
 	 * @brief 获取实际宽度
 	 * @return 返回实际宽度
 	 */
-	int GetWidth() const;
+	virtual int GetWidth() const;
 
 	/**
 	 * @brief 获取实际高度
 	 * @return 返回实际高度
 	 */
-	int GetHeight() const;
+	virtual int GetHeight() const;
 
 	/**
 	 * @brief 获取水平对齐方式

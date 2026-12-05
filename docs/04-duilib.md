@@ -115,7 +115,7 @@ Main.exe / Main.cpl
 
 ### 5.3 控件树与布局
 
-`PlaceHolder` 保存名称、窗口、父容器、`m_rcItem`、固定/最小/最大尺寸、`margin`、对齐、`float`；`Control` 增加绘制、状态、事件、动画；`Box` 是容器，默认 `Layout` 且 `m_bAutoDestroy=true`，销毁容器会销毁子控件。
+`PlaceHolder` 保存名称、窗口、父容器、`m_rcItem`、固定/最小/最大尺寸、`margin`、对齐、`float`；`Control` 增加绘制、状态、事件、动画；`Box` 是容器，默认 `Layout` 且 `m_bAutoDestroy=true`，销毁容器会销毁子控件。`Box::Remove/RemoveAt/RemoveAll` 在窗口存在且 `m_bDelayedDestroy`（默认 true）时走 `Window::AddDelayedCleanup`：先 `SetWindow(NULL)` 摘掉窗口与父指针，再由 `WM_APP+1` 统一 `delete`。`AddDelayedCleanup` 同时把本窗口的悬停/新悬停/按下/指针/按键/焦点指针中落在被删子树里的引用清空，避免延迟销毁后这些指针悬空（下一帧鼠标移动会访问已释放控件）。
 
 - `HBox`/`VBox` 用 `HLayout`/`VLayout`，`TileBox` 用 `TileLayout`，`TabBox`/`ChildBox` 用普通 `Layout` 并重写 `Add`/`Init`/`SetPos` 等行为。`DUI_LENGTH_STRETCH=-1`（`width="stretch"`）占满剩余空间，`DUI_LENGTH_AUTO=-2`（`width="auto"`）按内容估算，`DUI_NOSET_VALUE=-1` 表示不设置。
 - `padding` 是容器内边距，`childmargin` 是子控件额外间距，子控件 `margin` 参与 `EstimateSize()`/`Arrange()`；`float="true"` 由 `Layout::SetFloatPos()` 按 `margin`/`halign`/`valign` 定位。
@@ -157,6 +157,11 @@ D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x
 - 控件挂接：`AttachAllEvents`、`AttachMouseEnter/Leave/Hover`、`AttachButtonDown/Up`、`AttachSetFocus/KillFocus`、`AttachDoubleClick`、`AttachResize`、`AttachVisibleChange`；`ButtonTemplate::AttachClick` 挂 `kEventClick`，`ListBox::AttachSelect` 挂 `kEventSelect`，`RichEdit::AttachTextChange` 挂 `kEventTextChange`，`Window::AttachWindowClose` 挂 `kEventWindowClose`；`DetachEvent(EventType)` 取消。
 - 派发顺序：`Window` 把原生消息转成 `kEventMouse*`/`kEventKey*`/`kEventTouch*`/`kEventPoint*` 后调用控件 `HandleMessageTemplate()`；控件先执行 `OnEvent[type]`、`OnEvent[kEventAll]`，再执行 `OnXmlEvent[...]`，最后 `HandleMessage()` 做状态切换/冒泡。`Box` 额外支持 `OnBubbledEvent`/`OnXmlBubbledEvent`，冒泡事件只能由 `Box` 及派生容器接收。
 - `Window::SendNotify(Control*, EventType, ...)` 发给指定控件；`Window::SendNotify(EventType, ...)` 只触发窗口级 `OnEvent`。业务代码通常用 `Attach*` 而非手动 `SendNotify`。
+- 悬停/按下外观：`Control::MouseEnter/MouseLeave` 先算状态再驱动动画。状态为 Normal 时按 `m_bIsMouseDowned` 进入 Hot 或 Pushed；控件有按下色/按下图（`HasPushedState()`，`Label/CheckBox` 有重写）且鼠标仍按着时走 `MousePushAndEnter/MousePushAndLeave`，否则走 `MouseEnter/MouseLeave`。两套淡化都由 `AnimationPlayer` 写 `Control::SetHotAlpha` / `Control::SetPushedAlpha`：
+  - hot 淡化：`SetStateColor/SetStateImage/SetForeStateImage(kControlStateHot)` 自动 `SetFadeHot(true)`；绘制端只在 Normal/Hot 状态按 `m_nHotAlpha` 混合 hot 图/色。
+  - 按下淡化：对应状态写入时自动 `SetFadePush(true)`（`kAnimationPush`）；`ButtonDown` 直接 `SetPushedAlpha(255)` 保证按下立即生效，`ButtonUp`/`CancelMouseDown` 归零。`m_bIsMouseDowned` 期间绘制端（`Image.cpp` 的 `StateImage`/`StateColorMap`，含 `selected*` 子表）按 `m_nPushedAlpha` 在 normal ↔ pushed 之间混合，所以"按住后拖出控件"会平滑回到普通外观、拖回再恢复按下外观。
+  - `ButtonDown` 同时把 `m_nHotAlpha` 归零并停掉 hot 动画（按下期间不使用 hot 混合），避免拖出后残留悬停外观。
+  - 窗口失焦（`WM_KILLFOCUS`）时对正在按下的控件调用 `Control::CancelMouseDown()`（回到普通态并撤销按下外观）；`IsNeedButtonUpWhenKillFocus()` 的控件仍走补发 `ButtonUp` 的旧路径。
 
 ## 6. 关键类与接口
 
@@ -198,9 +203,9 @@ pFrame->ShowWindow();
 Main 侧四个关键点：
 
 1. **窗口类**：`MainWindow : public WindowImplBase`，实现 `GetWindowClassName()`（随机 4 字符串）、`GetSkinFolder()`（`L"MainWindow"`）、`GetSkinFile()`（`L"Main.xml"`）、`InitWindow()`、`GetClassStyle()`，并按需重写 `HandleMessage`/`OnNcActivate`。
-2. **自定义控件工厂**：`MainWindow::CreateControl(pstrClass)` 直接 `return CreateCustomControl(pstrClass)`；`Main/src/Controls/CustomItemFactory.cpp` 把 `CustomCommonItem`、`CustomSwitch`、`CustomButton`、`CustomhKeyPanel`、`CustomCombo`、`CustomEdit`、`CustomTitleBar`、`VideoPlayer` 映射为实例，未登记返回 `nullptr` 交给 Duilib。
+2. **自定义控件工厂**：`MainWindow::CreateControl(pstrClass)` 直接 `return CreateCustomControl(pstrClass)`；`Main/src/Controls/CustomItemFactory.cpp` 把 `CustomCommonItem`、`CustomSwitch`、`CustomButton`、`CustomhKeyPanel`、`CustomCombo`、`CustomEdit`、`CustomTitleBar`、`CustomListItem`、`VideoPlayer` 映射为实例，未登记返回 `nullptr` 交给 Duilib。
 3. **复合控件**：`template <class BoxT> class CustomBaseItem : public BoxT, public CustomItem`，自身就是 `Box`/`VBox`/`HBox`/`ListBox` 等容器，子控件、布局、销毁全部复用 `Box`；`CustomItem` 只保留 `GetItemType`、`SetEvent`、`GetFlag/SetFlag`、`GetControl` 等业务能力。
-4. **控件绑定**：控件名一律走 `Main/src/Common/CustomDefines.h` 的宏（与 `Main.xml` 的 `name` 一一对应），代码里不写字面量。`InitWindow()` 的绑定期一次性取用走 `Find<T>()`；`InitElements()` 先用 `AddControl<T>()` 把运行期要改属性/取值的控件登记进 `ControlMap Controls`（顺带校验类型），之后一律 `GetControl<T>()` 查表；`MainWindow` 不再为单个控件保留成员。`PageManager` 只保存 `ListContainerElement` 指针并切换可见性，不拥有控件。动态进程/设备列表项由 `AddCustomItem<CustomCheckVBox>()` / `new CheckHBox` 在代码中创建。
+4. **控件绑定**：控件名一律走 `Main/src/Common/CustomDefines.h` 的宏（与 `Main.xml` 的 `name` 一一对应），代码里不写字面量。`InitWindow()` 的绑定期一次性取用走 `Find<T>()`；`InitElements()` 先用 `AddControl<T>()` 把运行期要改属性/取值的控件登记进 `ControlMap Controls`（顺带校验类型），之后一律 `GetControl<T>()` 查表；`MainWindow` 不再为单个控件保留成员。`PageManager` 只保存 `ListContainerElement` 指针并切换可见性，不拥有控件。动态进程/设备列表项由 `AddCustomItem<CustomCheckVBox>()` / `new CustomListItem` 在代码中创建。
 
 静态界面全部在 `Main/resources/themes/default/MainWindow/Main.xml`，经预生成事件打进 `Style.zip`，再以 `IDR_THEME` 嵌入 EXE。资源链为 `themes/default/MainWindow/Main.xml` + `themes/default/global.xml` + `lang/zh_CN.ini`。`Startup` 默认的 `lang\zh_CN\gdstrings.ini` 在 ZIP 中不存在，实际多语言由上面手动 `LoadStringTable` 生效。
 

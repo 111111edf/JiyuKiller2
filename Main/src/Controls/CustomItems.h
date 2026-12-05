@@ -48,11 +48,14 @@ struct CtrlEventArgs {
 				: EventFrom(EventFrom)
 				, EventCtrl(EventCtrl)
 				, Msg(Msg)
+				, Param1(nullptr)
+				, Param2(nullptr)
 				{ };
-	ControlType           EventFrom; // 事件来源的复合项类型
-	CustomItem*           EventCtrl; // 事件来源的复合项
-	EventArgs*            Msg;       // duilib 原始控件事件
-
+	ControlType		EventFrom; // 事件来源的复合项类型
+	CustomItem*		EventCtrl; // 事件来源的复合项
+	EventArgs*		Msg;       // duilib 原始控件事件
+	void*			Param1;	   // 参数1
+	void*			Param2;	   // 参数2
 	/// <summary>
 	/// 取事件来源控件（读取 name、dataid 等 duilib 控件属性）
 	/// </summary>
@@ -440,44 +443,37 @@ class CustomEdit : public CustomCommonItem {
 public:
 	CustomEdit();
 	~CustomEdit() override = default;
-
 	/// <summary>
 	/// 置输入框文本
 	/// </summary>
 	/// <param name="Val">欲设置的文本</param>
 	void SetEditContentText(const std::wstring& Val);
-
 	/// <summary>
 	/// 置输入框文本本地化ID
 	/// </summary>
 	/// <param name="Val">欲设置的文本本地化ID</param>
 	void SetEditContentTextId(const std::wstring& Val);
-
 	/// <summary>
 	/// 取输入框文本
 	/// </summary>
 	/// <returns>输入框文本</returns>
 	std::wstring GetEditContentText() const;
-
 	/// <summary>
 	/// 置输入方式
 	/// </summary>
 	/// <param name="Val">欲设置的输入方式</param>
 	void SetInputType(EditBoxInputType Val);
-
 	/// <summary>
 	/// 设置输入框宽度
 	/// </summary>
 	/// <param name="Val">宽度</param>
 	void SetEditBoxWidth(DWORD Val);
-
 	/// <summary>
 	/// 设置光标绘制位置（RichEdit 自绘光标，单位像素；默认 2,2）
 	/// </summary>
 	/// <param name="X">横坐标</param>
 	/// <param name="Y">纵坐标</param>
 	void SetCaretPos(int X, int Y);
-
 	/// <summary>
 	/// 置 XML 属性
 	/// </summary>
@@ -494,19 +490,16 @@ class CustomTitleBar : public CustomBaseItem<HBox> {
 public:
 	CustomTitleBar();
 	~CustomTitleBar() override = default;
-
 	/// <summary>
 	/// 置返回按钮可见状态
 	/// </summary>
 	/// <param name="Val">true：可见，false：不可见</param>
 	void SetBackButtonVisible(bool Val);
-
 	/// <summary>
 	/// 取返回按钮可见状态
 	/// </summary>
 	/// <returns>true：可见，false：不可见</returns>
 	bool GetBackButtonVisible();
-
 	/// <summary>
 	/// 置标题文本
 	/// </summary>
@@ -518,13 +511,11 @@ public:
 	/// </summary>
 	/// <param name="Val">欲设置的标题本地化ID</param>
 	void SetTitleTextId(const std::wstring& Val);
-
 	/// <summary>
 	/// 取标题文本
 	/// </summary>
 	/// <returns>标题文本</returns>
 	std::wstring GetTitle() const;
-
 	/// <summary>
 	/// 置 XML 属性
 	/// </summary>
@@ -536,24 +527,129 @@ protected:
 	Label*    Title;
 };
 
-/// 单行列表项
+/// 单行列表项（悬停该控件时在最右边显示删除、编辑按钮，单击删除按钮后删除自身，单击编辑按钮可以编辑内容）
+/// 行本身是可选中的（Selected/IsSelected 是行选择状态），内嵌 CheckIcon 是独立的复选检查框
+/// （SetCheckIconStatus/GetCheckIconStatus），两者互不联动，由使用方按需分别设置。
 class CustomListItem : public CustomBaseItem<CheckHBox> {
 public:
 	CustomListItem();
 	~CustomListItem() override = default;
+	/// <summary>
+	/// 进入编辑
+	/// </summary>
+	/// <returns>true：成功，false：未成功</returns>
 	bool DoEdit();
+	/// <summary>
+	/// 应用编辑
+	/// </summary>
 	void ApplyEdit();
+	/// <summary>
+	/// 退出编辑
+	/// </summary>
 	void RemoveEdit();
+	/// <summary>
+	/// 置输入框焦点
+	/// </summary>
 	void FocusEdit();
+	/// <summary>
+	/// 是否在编辑状态
+	/// </summary>
+	/// <returns>true：是，false：不是</returns>
 	bool IsDoingEdit();
+	/// <summary>
+	/// 置编辑提交回调（CtrlEvent）：输入框失去焦点时调用。
+	/// 事件来源是本组件（CtrlEventArgs::EventCtrl），输入框当前文本放在 Param1（const std::wstring*）；
+	/// 返回 true 应用（写回行文本并销毁输入框），返回 false 丢弃本次编辑
+	/// （不写回行文本，输入框保留、内容不变，可继续编辑，需要时调用 FocusEdit 取回焦点）
+	/// </summary>
+	/// <param name="Val">回调，传空则恢复默认行为（失去焦点即放弃编辑）</param>
+	void SetEditCommitCallback(CtrlEvent Val);
+	/// <summary>
+	/// 置删除回调（CtrlEvent）：点击删除按钮时先调用，决定是否允许删除。
+	/// 事件来源是本组件（CtrlEventArgs::EventCtrl）；返回 true 允许删除（默认行为），返回 false 取消删除。
+	/// 回调里如果已把本项从父容器移除，本组件不再重复移除。
+	/// </summary>
+	/// <param name="Val">回调，传空则点击删除按钮直接删除</param>
+	void SetDeleteCallback(CtrlEvent Val);
+	/// <summary>
+	/// 置复选框显示状态
+	/// </summary>
+	/// <param name="Val">true：显示，false：隐藏</param>
+	void SetCheckIconVisible(bool Val);
+	/// <summary>
+	/// 取复选框显示状态
+	/// </summary>
+	/// <returns>true：显示，false：隐藏</returns>
+	bool GetCheckIconVisible() const;
+	/// <summary>
+	/// 置复选框选中状态
+	/// </summary>
+	/// <param name="Val">true：选中，false：未选中</param>
+	void SetCheckIconStatus(bool Val);
+	/// <summary>
+	/// 取复选框选中状态
+	/// </summary>
+	/// <returns>true：选中，false：未选中</returns>
+	bool GetCheckIconStatus() const;
+	/// <summary>
+	/// 置启用单项工具按钮
+	/// </summary>
+	/// <param name="Val">true：启用，false：不启用</param>
+	void SetEnableToolButton(bool Val);
+	/// <summary>
+	/// 取启用单项工具按钮
+	/// </summary>
+	/// <returns>true：启用，false：不启用</returns>
+	bool GetEnableToolButton() const;
+	/// <summary>
+	/// 置文本
+	/// </summary>
+	/// <param name="strText">文本</param>
+	void SetTitleText(const std::wstring& strText);
+	/// <summary>
+	/// 置文本本地化ID
+	/// </summary>
+	/// <param name="strText">文本本地化ID</param>
+	void SetTitleTextId(const std::wstring& strText);
+	/// <summary>
+	/// 取文本
+	/// </summary>
+	/// <returns>文本</returns>
+	std::wstring GetTitleText() const;
+
+	virtual void SetFixedWidth(int cx, bool bArrange = true, bool bNeedDpiScale = true) override;
 protected:
+	/// <summary>
+	/// 【内部】置工具按钮显示状态
+	/// </summary>
+	/// <param name="Val">true：显示，false：隐藏</param>
 	void SetToolButtonVisible(bool Val);
+	/// <summary>
+	/// 【内部】鼠标移入移出事件
+	/// </summary>
+	/// <param name="Msg">控件消息</param>
+	/// <returns>true：已处理，false：未处理</returns>
+	bool OnMouseEvent(EventArgs* Msg);
+	/// <summary>
+	/// 【内部】按钮被单击事件
+	/// </summary>
+	/// <param name="Msg">控件消息</param>
+	/// <returns>true：已处理，false：未处理</returns>
 	bool OnButtonEvent(EventArgs* Msg);
+	/// <summary>
+	/// 【内部】输入框事件
+	/// </summary>
+	/// <param name="Msg">控件消息</param>
+	/// <returns>true：已处理，false：未处理</returns>
 	bool OnEditEvent(EventArgs* Msg);
 	virtual bool MouseEnter(EventArgs& msg) override;
 	virtual bool MouseLeave(EventArgs& msg) override;
+	bool EnableToolButton;
 	RichEdit* Edit;
-	Control* Space;
+	Label* Title;
+	CheckBox* CheckIcon;
 	Button* EditButton;
 	Button* DeleteButton;
+	CtrlEvent EditCommitCallback_;
+	CtrlEvent DeleteCallback_;
 };
