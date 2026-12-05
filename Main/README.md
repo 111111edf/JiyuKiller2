@@ -133,6 +133,8 @@ msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
   `SetEditCommitCallback` 在输入框失焦时调用，输入框文本放在 `Param1`（`const std::wstring*`），
   返回 true 写回行文本并销毁输入框，返回 false 丢弃本次编辑、保留输入框（需要时可再 `FocusEdit`）；
   `SetDeleteCallback` 决定能否删除，返回 false 取消删除，未设置回调时点击删除按钮直接删除本项。
+  行内编辑用的是新建的单行 `RichEdit`：`SetWinStyle(ES_LEFT | ES_AUTOHSCROLL)` 必须在 `AddAt` 之前调用——
+  `RichEdit` 的原生窗口在挂进窗口时才按 `m_lTwhStyle` 创建，晚设置会按默认 `ES_MULTILINE` 变成多行输入框。
 
 ## XML 界面
 

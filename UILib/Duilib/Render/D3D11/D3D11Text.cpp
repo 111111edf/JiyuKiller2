@@ -252,6 +252,10 @@ void D3D11TextEngine::Shutdown()
 
 void D3D11TextEngine::Invalidate()
 {
+	// Layouts depend on the GDI metrics of the fonts that are about to be
+	// destroyed.
+	ClearLayoutCache();
+
 	for (auto& item : fonts_)
 		DestroyFontEntry(item.second);
 	fonts_.clear();
@@ -301,9 +305,11 @@ D3D11TextEngine::FontEntry* D3D11TextEngine::GetFontEntry(HFONT font)
 		FontEntry* entry = existing->second;
 		if (std::memcmp(&entry->logFont, &logFont, sizeof(LOGFONTW)) == 0)
 			return entry;
-		// The handle was reused for a different logical font; rebuild it.
+		// The handle was reused for a different logical font; rebuild it and drop
+		// the layouts measured with the old one.
 		DestroyFontEntry(entry);
 		fonts_.erase(existing);
+		ClearLayoutCache();
 	}
 
 	FontEntry* entry = new FontEntry();
@@ -434,7 +440,85 @@ bool D3D11TextEngine::MeasureString(const std::wstring& text, FontEntry& font,
 	return true;
 }
 
+namespace
+{
+constexpr size_t kMaxLayoutCacheEntries = 512;
+}
+
+size_t D3D11TextEngine::LayoutCacheKeyHash::operator()(const LayoutCacheKey& key) const
+{
+	// FNV-1a over the text plus the scalar fields.
+	size_t hash = static_cast<size_t>(1469598103934665603ull);
+	auto mix = [&hash](size_t value) {
+		hash ^= value;
+		hash *= static_cast<size_t>(1099511628211ull);
+	};
+	for (wchar_t ch : key.text)
+		mix(static_cast<size_t>(ch));
+	mix(reinterpret_cast<size_t>(key.font));
+	mix(static_cast<size_t>(key.style));
+	mix(static_cast<size_t>(key.maxWidth));
+	mix(static_cast<size_t>(key.ellipsis ? 1 : 2));
+	mix(static_cast<size_t>(key.lineLimit ? 3 : 4));
+	return hash;
+}
+
+void D3D11TextEngine::ClearLayoutCache()
+{
+	layoutCache_.clear();
+}
+
 bool D3D11TextEngine::Layout(const std::wstring& text, HFONT font, UINT style, int maxWidth,
+	bool ellipsis, bool lineLimit, D3D11TextLayout& layout)
+{
+	LayoutCacheKey key;
+	key.text = text;
+	key.font = font;
+	key.style = style;
+	key.maxWidth = maxWidth;
+	key.ellipsis = ellipsis;
+	key.lineLimit = lineLimit;
+
+	auto found = layoutCache_.find(key);
+	if (found != layoutCache_.end())
+	{
+		found->second.lastUsed = ++layoutTick_;
+		layout = found->second.layout;
+		return true;
+	}
+
+	if (!LayoutUncached(text, font, style, maxWidth, ellipsis, lineLimit, layout))
+		return false;
+
+	if (layoutCache_.size() >= kMaxLayoutCacheEntries)
+	{
+		// Evict the oldest quarter in one pass instead of scanning the whole map
+		// on every miss: an animation that re-lays out changing text would
+		// otherwise pay O(n) per frame on top of the layout itself.
+		const size_t evictCount = kMaxLayoutCacheEntries / 4;
+		std::vector<uint64_t> ticks;
+		ticks.reserve(layoutCache_.size());
+		for (const auto& item : layoutCache_)
+			ticks.push_back(item.second.lastUsed);
+		std::nth_element(ticks.begin(), ticks.begin() + evictCount, ticks.end());
+		const uint64_t threshold = ticks[evictCount];
+		for (auto it = layoutCache_.begin(); it != layoutCache_.end();)
+		{
+			if (it->second.lastUsed <= threshold)
+				it = layoutCache_.erase(it);
+			else
+				++it;
+		}
+	}
+
+	LayoutCacheEntry entry;
+	entry.layout = layout;
+	entry.lastUsed = ++layoutTick_;
+	layoutCache_.emplace(std::move(key), std::move(entry));
+	return true;
+}
+
+bool D3D11TextEngine::LayoutUncached(const std::wstring& text, HFONT font, UINT style, int maxWidth,
 	bool ellipsis, bool lineLimit, D3D11TextLayout& layout)
 {
 	layout = D3D11TextLayout();

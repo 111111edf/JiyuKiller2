@@ -40,6 +40,9 @@ bool CustomListItem::DoEdit() {
 	Title->SetVisible(false);
 	CheckIcon->SetVisible(false);
 	Edit = new RichEdit;
+	// 单行输入框：RichEdit 的原生窗口在挂到窗口（AddAt）时按 m_lTwhStyle 创建（RichEdit::DoInit），
+	// 所以样式必须在 AddAt 之前设置，否则会按默认的 ES_MULTILINE 创建成多行输入框
+	Edit->SetWinStyle(ES_LEFT | ES_AUTOHSCROLL);
 	AddAt(Edit, 1);
 	Edit->SetBkColor(0xFFFFFFFF);
 	Edit->SetText(this->GetTitleText());
@@ -47,7 +50,6 @@ bool CustomListItem::DoEdit() {
 	Edit->AttachKillFocus(EVENT(OnEditEvent, EventArgs*));
 	Edit->AttachMouseEnter(EVENT(OnEditEvent, EventArgs*));
 	Edit->AttachMouseLeave(EVENT(OnEditEvent, EventArgs*));
-	Edit->SetWinStyle(ES_LEFT | ES_AUTOHSCROLL);
 	Edit->SetFocus();
 	EditButton->SetClass(L"Button IconCancel");
 	return true;

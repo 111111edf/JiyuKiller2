@@ -484,6 +484,8 @@ void Window::Init(HWND hWnd)
 	// Remember the window context we came from
 	m_hDcPaint = ::GetDC(hWnd);
 	m_renderContext = GlobalManager::CreateRenderContext();
+	if (m_renderContext)
+		m_renderContext->SetHostWindow(hWnd);
 	RegisterTouchWindowWrapper(hWnd, 0);
 }
 
@@ -2165,7 +2167,7 @@ void Window::Paint()
 		RECT rcDirty = { rcPaint.left, rcPaint.top, rcPaint.right, rcPaint.bottom };
 		const bool fullPaint = rcDirty.left <= 0 && rcDirty.top <= 0 &&
 			rcDirty.right >= szWindow.cx && rcDirty.bottom >= szWindow.cy;
-		HDC hdcSrc = m_renderContext->GetDC();
+		HDC hdcSrc = m_renderContext->GetPresentDC();
 		// UpdateLayeredWindow requires psize to be NULL when hdcSrc is NULL. The
 		// render context only returns NULL when it has no surface to present (its
 		// resize failed, e.g. out of memory while allocating the DIB), so skip
@@ -2201,10 +2203,19 @@ void Window::Paint()
 		}
 	}
 	else {
-		::BitBlt(ps.hdc, rcPaint.left, rcPaint.top, rcPaint.GetWidth(),
-					 rcPaint.GetHeight(), m_renderContext->GetDC(), rcPaint.left, rcPaint.top, SRCCOPY);
-		//::AlphaBlend(ps.hdc, rcPaint.left, rcPaint.top, rcPaint.GetWidth(),
-		//			 rcPaint.GetHeight(), m_renderContext->GetDC(), rcPaint.left, rcPaint.top, rcPaint.GetWidth(), rcPaint.GetHeight(), { AC_SRC_OVER , 0, 255, AC_SRC_ALPHA });
+		// Direct GPU present: the backend copies the frame into its swap chain and
+		// calls Present(), so no GPU -> CPU readback and no GDI BitBlt happens for
+		// a normal (non-layered) window. The BitBlt remains the fallback when the
+		// backend or the runtime cannot provide a swap chain.
+		const bool presented = m_renderContext->PresentToWindow();
+		if (!presented) {
+			::BitBlt(ps.hdc, rcPaint.left, rcPaint.top, rcPaint.GetWidth(),
+						 rcPaint.GetHeight(), m_renderContext->GetPresentDC(), rcPaint.left, rcPaint.top, SRCCOPY);
+		}
+		if (Trace().enabled()) {
+			Trace().Write(L"  present gpu=%d dirty=%d,%d,%d,%d",
+				presented ? 1 : 0, rcPaint.left, rcPaint.top, rcPaint.right, rcPaint.bottom);
+		}
 	}
 
 	::EndPaint(m_hWnd, &ps);
