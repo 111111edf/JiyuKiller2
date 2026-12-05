@@ -77,9 +77,9 @@
 					<CustomCombo name="cbFilterCheckedProcesses" dataid="FEATURE_FILTERCHECKEDPROCESSES"
 								 titletextid="FEATURE_FILTERCHECKEDPROCESSES" contenttextid="FEATURE_FILTERCHECKEDPROCESSES_CONTENT"
 								 itemsid="FEATURE_FILTERCHECKEDPROCESSES_CONTENT_COMBO" cursel="0"/>
-					<VBox height="280" name="FilterCheckedProcesses_group" visible="false">
-						<Label class="Content" name="FilterCheckedProcesses_title" text="下列进程将不会被发送到教师端。"/>
-						<VListBox name="FilterCheckedProcesses_Filter" vscrollbar="true" vscrollunit="48">
+					<VBox minheight="120" name="FilterCheckedProcesses_group" visible="false" width="stretch">
+						<Label class="Content" name="FilterCheckedProcesses_title" text="下列进程将不会被发送到教师端。" width="stretch"/>
+						<VListBox name="FilterCheckedProcesses_Filter" vscrollbar="true" vscrollunit="48" width="stretch">
 							<Button class="Button ButtonText Iconadd" name="ITEM_ADDFILTERPROCITEM" width="stretch" height="26"/>
 						</VListBox>
 					</VBox>

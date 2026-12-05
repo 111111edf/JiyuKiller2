@@ -118,6 +118,7 @@ Main.exe / Main.cpl
 `PlaceHolder` 保存名称、窗口、父容器、`m_rcItem`、固定/最小/最大尺寸、`margin`、对齐、`float`；`Control` 增加绘制、状态、事件、动画；`Box` 是容器，默认 `Layout` 且 `m_bAutoDestroy=true`，销毁容器会销毁子控件。`Box::Remove/RemoveAt/RemoveAll` 在窗口存在且 `m_bDelayedDestroy`（默认 true）时走 `Window::AddDelayedCleanup`：先 `SetWindow(NULL)` 摘掉窗口与父指针，再由 `WM_APP+1` 统一 `delete`。`AddDelayedCleanup` 同时把本窗口的悬停/新悬停/按下/指针/按键/焦点指针中落在被删子树里的引用清空，避免延迟销毁后这些指针悬空（下一帧鼠标移动会访问已释放控件）。
 
 - `HBox`/`VBox` 用 `HLayout`/`VLayout`，`TileBox` 用 `TileLayout`，`TabBox`/`ChildBox` 用普通 `Layout` 并重写 `Add`/`Init`/`SetPos` 等行为。`DUI_LENGTH_STRETCH=-1`（`width="stretch"`）占满剩余空间，`DUI_LENGTH_AUTO=-2`（`width="auto"`）按内容估算，`DUI_NOSET_VALUE=-1` 表示不设置。
+- `minwidth`/`maxwidth` 只是对估算结果的上下钳制（`if (sz.cx < minwidth) sz.cx = minwidth`），**不是拉伸手段**：`SetMinWidth(DUI_LENGTH_STRETCH)` 里的 -1 永远小于实际宽度，不会产生任何效果；要让控件占满剩余空间，必须把固定宽/高设为 `stretch`（`SetFixedWidth(DUI_LENGTH_STRETCH)` 或 XML `width="stretch"`）。`HBox` 会把剩余宽度均分给所有 `stretch` 子控件，`VBox` 则均分高度。
 - `padding` 是容器内边距，`childmargin` 是子控件额外间距，子控件 `margin` 参与 `EstimateSize()`/`Arrange()`；`float="true"` 由 `Layout::SetFloatPos()` 按 `margin`/`halign`/`valign` 定位。
 - `ListBox` 在 `Box` 上增加选中、键盘导航、滚动，`ListContainerElement` 是列表项。XML 中 `ListBox` 被创建为 `new ListBox(new Layout)`，**不会纵向排列**；纵向列表必须写 `VListBox`（`VLayout`），横向写 `HListBox`，网格写 `TileListBox`。
 - `ScrollableBox` 提供 `SetScrollPos`、`LineUp/LineDown`、`PageUp/PageDown`、`HomeUp/EndDown`、`SmoothScrollTo/By`、`EnsureVisible`；滚轮/触摸/笔输入统一转成平滑动画。
@@ -155,7 +156,9 @@ D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x
 事件类型是 `EventType` 枚举（`Core/Define.h`），事件参数 `EventArgs` 含 `Type`、`pSender`、`ptMouse`、`dwTimestamp`、`chKey`、`wParam`、`lParam`、`pressure`。
 
 - 控件挂接：`AttachAllEvents`、`AttachMouseEnter/Leave/Hover`、`AttachButtonDown/Up`、`AttachSetFocus/KillFocus`、`AttachDoubleClick`、`AttachResize`、`AttachVisibleChange`；`ButtonTemplate::AttachClick` 挂 `kEventClick`，`ListBox::AttachSelect` 挂 `kEventSelect`，`RichEdit::AttachTextChange` 挂 `kEventTextChange`，`Window::AttachWindowClose` 挂 `kEventWindowClose`；`DetachEvent(EventType)` 取消。
+- `RichEdit` 的文本变化：原生 `EN_CHANGE` → `OnTxNotify` → `OnTxTextChanged`。后者先按 `SetInputType`（`All`/`NoNumber`/`NoLetter`/`NoOtherChar`，可叠加）做一次遍历过滤（过滤字符与合法字符在同一遍里判定），过滤时用 `m_bFilteringText` 挡住 `SetText` 引起的重入，最后只发一次 `kEventTextChange`；过滤路径的 UIA 值变化由 `SetText` 内部的 `RaiseUIAValueEvent(旧值,新值)` 发出，不再重复。
 - 派发顺序：`Window` 把原生消息转成 `kEventMouse*`/`kEventKey*`/`kEventTouch*`/`kEventPoint*` 后调用控件 `HandleMessageTemplate()`；控件先执行 `OnEvent[type]`、`OnEvent[kEventAll]`，再执行 `OnXmlEvent[...]`，最后 `HandleMessage()` 做状态切换/冒泡。`Box` 额外支持 `OnBubbledEvent`/`OnXmlBubbledEvent`，冒泡事件只能由 `Box` 及派生容器接收。
+- 回调返回值：同一事件类型的多个回调存在 `CEventSource`（`Utils/Delegate.h`）里，按注册顺序执行，**任一回调返回 false 会立即停止后续回调**；`kEventAll` 是 `HandleMessageTemplate` 里单独的一次派发，不受 `OnEvent[type]` 返回值影响。因此“纯转发”型回调在没有实际订阅者时必须返回 true，否则会吞掉同类型的其它回调（例如 `CustomBaseItem` 自动挂的 `OnItemEvent`）。
 - `Window::SendNotify(Control*, EventType, ...)` 发给指定控件；`Window::SendNotify(EventType, ...)` 只触发窗口级 `OnEvent`。业务代码通常用 `Attach*` 而非手动 `SendNotify`。
 - 悬停/按下外观：`Control::MouseEnter/MouseLeave` 先算状态再驱动动画。状态为 Normal 时按 `m_bIsMouseDowned` 进入 Hot 或 Pushed；控件有按下色/按下图（`HasPushedState()`，`Label/CheckBox` 有重写）且鼠标仍按着时走 `MousePushAndEnter/MousePushAndLeave`，否则走 `MouseEnter/MouseLeave`。两套淡化都由 `AnimationPlayer` 写 `Control::SetHotAlpha` / `Control::SetPushedAlpha`：
   - hot 淡化：`SetStateColor/SetStateImage/SetForeStateImage(kControlStateHot)` 自动 `SetFadeHot(true)`；绘制端只在 Normal/Hot 状态按 `m_nHotAlpha` 混合 hot 图/色。
