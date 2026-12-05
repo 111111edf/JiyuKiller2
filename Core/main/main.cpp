@@ -267,6 +267,7 @@ bool Init() {
     return hHook;
 }
 void UnInit() {
+    RemoveAllFiltedProcess();
     DestroyModifyVideoStreamVideo();
     if (hHook) UnhookWindowsHookEx(hHook);
 }

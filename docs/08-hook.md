@@ -124,7 +124,7 @@ UnInit()  exports.cpp（恒返回 TRUE）
 | --- | --- | --- |
 | `Init` | `DWORD __stdcall Init()` | `Load()` 成功返回 0；失败返回 `Lasterror`（可能仍是 0） |
 | `UnInit` | `BOOL __stdcall UnInit()` | 执行 `UnLoad()`，恒返回 TRUE |
-| `Refush` | `ULONG_PTR __stdcall Refush(RemoteArg*)` | `type` 见 `Public/ShareMemory.h`：`REFLUSHALLOWWINDOW(0)` 把 `AllowWindowed` 写进 StudentMain 特征码 +16 处；`UPDATEMODIFYVIDEORECT(1)` 重设全屏脏矩形并重建 DIB；`PUSHFILTERPROCESS(2)` 追加 `arg1` 指向的过滤进程名；`GETFILTERPROCESS(3)` 返回 `arg1` 索引的过滤项；`REMOVEFILTERPROCESS(4)` 目前仍走 `GetFilterProcessName`，不会删除（§12.14） |
+| `Refush` | `ULONG_PTR __stdcall Refush(RemoteArg*)` | `type` 见 `Public/ShareMemory.h`：`REFLUSHALLOWWINDOW(0)` 把 `AllowWindowed` 写进 StudentMain 特征码 +16 处；`UPDATEMODIFYVIDEORECT(1)` 重设全屏脏矩形并重建 DIB；`PUSHFILTERPROCESS(2)` 追加 `arg1` 指向的过滤进程名并返回新元素索引；`GETFILTERPROCESS(3)` 返回 `arg1` 索引的过滤项指针；`SETFILTERPROCESS(4)` 用 `arg2` 替换 `arg1` 索引的指针；`REMOVEFILTERPROCESS(5)` 删除 `arg1` 索引的过滤项（索引均为 0 基，指针所有权在调用方） |
 
 `RemoteArg{ type, arg1, arg2 }` 由 Core 在目标进程分配后以指针传入（`RemoteCall(..., "p", ...)`）。
 
@@ -174,8 +174,8 @@ README 的表只列了其中 5 项。
 | `HideList` | 只隐藏 `FiltedProcess` 中列出的进程 |
 | `HideAll` | 全部隐藏（沿用原来的空 / NULL / `STATUS_ACCESS_DENIED`） |
 
-- 过滤表 `FiltedProcess`（`Hook/Hooks.cpp` 全局变量）由 `Refush(PUSHFILTERPROCESS, arg1)` 追加；`REMOVEFILTERPROCESS` 目前仍误调 `GetFilterProcessName`（§12.14）。Main 侧只有列表控件，还没有推送逻辑；`ShareMain` 构造函数把模式初始化为 `ShowAll`。
-- 匹配规则：过滤值允许带路径（先用 `FilePathApartFileName` 取文件名），再与进程名做大小写不敏感的完整比较（`CompareStringOrdinal`），不做子串匹配。进程名统一走 `win32::GetProcessName`（`Base/win32/process_util.cpp`，本次修正了它返回带 NUL 填充、`size()` 不对的问题）。
+- 过滤表 `FiltedProcess`（`Hook/Hooks.cpp` 全局变量）由 `Refush` 的 `PUSHFILTERPROCESS` / `GETFILTERPROCESS` / `SETFILTERPROCESS` / `REMOVEFILTERPROCESS` 维护（0 基索引）。匹配时**直接复用 `FiltedProcess`**：不拷贝列表、不构造临时字符串，用 `PathFindFileNameW` 取过滤值原串内的文件名指针再比较。Main 侧只有列表控件，还没有推送逻辑；`ShareMain` 构造函数把模式初始化为 `ShowAll`。
+- 匹配规则：过滤值允许带路径（`PathFindFileNameW` 只取文件名部分），与进程名做大小写不敏感的完整比较（`CompareStringOrdinal`），不做子串匹配。进程名统一走 `win32::GetProcessName`（`Base/win32/process_util.cpp`，曾修正它返回带 NUL 填充、`size()` 不对的问题）。
 - 进程列表：`Hook_NtQuerySystemInformation` 只处理 `SystemProcessInformation`；删除条目由 `Hook/ProcessFilter.h` 的 `ProcessFilter::RemoveEntries` 完成（改链 + 修正 `ImageName.Buffer` + 同步 `ReturnLength`）。过滤后没有任何条目时返回 `STATUS_ACCESS_DENIED`（`ShowList` 没有命中时也走这里）。
 - 窗口：`EnumWindows` / `EnumChildWindows` 用过滤回调跳过隐藏窗口；`GetTopWindow` 与 `GetWindow`（`GW_HWNDNEXT` / `GW_HWNDPREV` / `GW_HWNDFIRST` / `GW_HWNDLAST` / `GW_CHILD`）会沿链继续找下一个可见窗口，避免调用方的遍历被隐藏窗口截断；`WindowFromPoint` / `WindowFromPhysicalPoint` / `GetForegroundWindow` / `GetCapture` 命中隐藏进程时返回 NULL。窗口按其所属进程的**进程名**判定（`GetWindowThreadProcessId` + `GetProcessName`），没有窗口级过滤。
 - toolhelp：`CreateToolhelp32Snapshot` / `Process32First*` / `Process32Next*` 见 §6.2。
@@ -278,7 +278,7 @@ RESULT: PASS
 11. **32/64 位**：导出层已按平台拆分 `.def`，两种位数都导出 `Init`/`UnInit`/`Refush`；但 `WindowFilter` 与 `SetWindowLongW/A` Hook 仍是 32 位写法（x64 的 `SetWindowLongW` 只接受 32 位新值），x64 目标需改用 `SetWindowLongPtrW`；`ShareMain` 布局不同（x86 36 / x64 40 字节），Core 与 Hook 必须同位数。
 12. **构建副作用**：四个配置的 `PostBuildEvent` 都调用 `upload.exe <配置>_<平台>h`（文件缺失会导致构建失败）；`Debug\|Win32` 还会 `taskkill /f /im StudentMain.exe`。
 13. **占位与死代码**：`CreateDCW`、`LoadLibraryW/ExW` 只转发；`GetVideoSize`、`OriginalSetWindowLongPtr` 无调用方。
-14. **过滤实现的范围**：`FiltedProcess` 没有同步保护，由 `Refush`（远程线程）增删、各 Hook 在任意线程读取，Core 接入 `PUSHFILTERPROCESS` 前需要补锁（可参考 `WindowFilter` 的 `CRITICAL_SECTION` 写法）。另外：`REMOVEFILTERPROCESS` 分支实际调用的是 `GetFilterProcessName`（`Hook/exports.cpp`），并不会删除；`RemoveFilterProcessName` 的索引从 1 开始，与 `GetFilterProcessName` 的 0 基不一致；进程名取自 `GetProcessName`，权限不足时会退化成“空名字”（`ShowList` 隐藏、`HideList` 放行），因此对高完整性进程的过滤不保证生效；`CreateToolhelp32Snapshot` 只过滤进程列表，`Thread32*` / `Module32*` 等不在范围内（§6.2）。
+14. **过滤实现的范围**：`FiltedProcess` 没有同步保护，由 `Refush`（远程线程）增删、各 Hook 在任意线程读取，Core 接入推送前需要补锁（可参考 `WindowFilter` 的 `CRITICAL_SECTION` 写法）。进程名取自 `GetProcessName`，权限不足时会退化成“空名字”（`ShowList` 隐藏、`HideList` 放行），因此对高完整性进程的过滤不保证生效；`CreateToolhelp32Snapshot` 只过滤进程列表，`Thread32*` / `Module32*` 等不在范围内（§6.2）。
 ## 13. 参考文件
 
 - `Hook/Hooks.cpp`、`Hook/Hooks.h`：`Load`/`UnLoad`、`InitGlobalHooks`、各 detour、`InitPattern`/`LoadCalls`
