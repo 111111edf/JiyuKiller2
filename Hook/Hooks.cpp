@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Hooks.h"
+#include <shlwapi.h>
 #include "Base/util/string_util.h"
 #include "Base/file/file_util.h"
 #include "Base/win32/platform_string_util.h"
@@ -333,7 +334,6 @@ HWND WINAPI Hook_CreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpW
 	if (hwnd && IS_LOADED) WindowFilter::OnWindowCreated(hwnd);
 	return hwnd;
 }
-
 BOOL WINAPI Hook_BitBlt(HDC hdc, int x, int y, int cx, int cy, HDC hdcSrc, int x1, int y1, DWORD rop) {
 
 	if (!OriginalBitBlt) return FALSE;
@@ -440,35 +440,30 @@ namespace {
 //   ShowList ：只显示 FiltedProcess 中列出的进程
 //   HideList ：只隐藏 FiltedProcess 中列出的进程
 //   HideAll  ：全部隐藏
-// 过滤值允许带路径，比较时只取文件名；进程名不区分大小写。
-void CollectFilterProcessNames(std::vector<std::wstring>& names) {
-	names.clear();
+// 直接复用 FiltedProcess：不拷贝列表、不构造临时字符串。过滤值允许带路径，
+// 用 PathFindFileNameW 取原字符串内的文件名指针再比较，进程名不区分大小写。
+bool IsFilteredName(const wchar_t* name, size_t length) {
+	if (!name || length == 0) return false;
 	for (LPCWSTR value : FiltedProcess) {
 		if (!value || !*value) continue;
-		PathString fileName;
-		if (FilePathApartFileName(PathString(value), fileName) && !fileName.empty())
-			names.push_back(std::move(fileName));
-	}
-}
-
-// name 允许为空（内核线程没有映像名、进程打不开）：空名字不会命中过滤表。
-bool IsFilteredName(const std::vector<std::wstring>& names, const wchar_t* name, size_t length) {
-	if (!name || length == 0) return false;
-	for (const std::wstring& item : names) {
-		if (item.size() != length) continue;
-		if (CompareStringOrdinal(item.c_str(), static_cast<int>(item.size()), name,
+		const LPCWSTR fileName = PathFindFileNameW(value);
+		if (!fileName || !*fileName) continue;
+		const size_t fileNameLength = wcslen(fileName);
+		if (fileNameLength != length) continue;
+		if (CompareStringOrdinal(fileName, static_cast<int>(fileNameLength), name,
 			static_cast<int>(length), TRUE) == CSTR_EQUAL)
 			return true;
 	}
 	return false;
 }
 
-bool ShouldHideName(const std::vector<std::wstring>& names, const wchar_t* name, size_t length) {
+// name 允许为空（内核线程没有映像名、进程打不开）：空名字不会命中过滤表。
+bool ShouldHideName(const wchar_t* name, size_t length) {
 	switch (pSharememoryData->FilterCheckedProcesses) {
 		case fcpsmode::ShowAll:  return false;
 		case fcpsmode::HideAll:  return true;
-		case fcpsmode::ShowList: return !IsFilteredName(names, name, length);
-		case fcpsmode::HideList: return IsFilteredName(names, name, length);
+		case fcpsmode::ShowList: return !IsFilteredName(name, length);
+		case fcpsmode::HideList: return IsFilteredName(name, length);
 	}
 	return false;
 }
@@ -481,22 +476,21 @@ std::wstring GetWindowProcessName(HWND hWnd) {
 	return win32::GetProcessName(pid);
 }
 
-bool ShouldHideWindow(HWND hWnd, const std::vector<std::wstring>& names) {
+bool ShouldHideWindow(HWND hWnd) {
 	if (!hWnd) return false;
 	const std::wstring name = GetWindowProcessName(hWnd);
-	return ShouldHideName(names, name.c_str(), name.size());
+	return ShouldHideName(name.c_str(), name.size());
 }
 
 // EnumWindows / EnumChildWindows：隐藏的窗口不交给调用方。
 struct EnumWindowContext {
 	WNDENUMPROC callback;
 	LPARAM lParam;
-	const std::vector<std::wstring>* names;
 };
 BOOL CALLBACK EnumWindowFilterProc(HWND hWnd, LPARAM lParam) {
 	auto* ctx = reinterpret_cast<EnumWindowContext*>(lParam);
 	if (!ctx) return TRUE;
-	if (ctx->names && ShouldHideWindow(hWnd, *ctx->names)) return TRUE;
+	if (ShouldHideWindow(hWnd)) return TRUE;
 	return ctx->callback ? ctx->callback(hWnd, ctx->lParam) : TRUE;
 }
 }
@@ -510,11 +504,9 @@ HANDLE WINAPI Hook_CreateToolhelp32Snapshot(DWORD dwFlags, DWORD th32ProcessID) 
 		return OriginalCreateToolhelp32Snapshot(dwFlags, th32ProcessID);
 	// 快照里的条目没法在创建时删：单进程快照命中隐藏进程直接返回失败；
 	// 全量快照（th32ProcessID == 0）交给 Process32First/Next 的 Hook 在遍历时逐条过滤。
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	if (th32ProcessID) {
 		const std::wstring name = win32::GetProcessName(th32ProcessID);
-		if (ShouldHideName(filtedNames, name.c_str(), name.size()))
+		if (ShouldHideName(name.c_str(), name.size()))
 			return INVALID_HANDLE_VALUE;
 	}
 	return OriginalCreateToolhelp32Snapshot(dwFlags, th32ProcessID);
@@ -632,10 +624,8 @@ HWND WINAPI Hook_WindowFromPoint(POINT Point) {
 		return NULL;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalWindowFromPoint(Point);
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	HWND result = OriginalWindowFromPoint(Point);
-	return (result && ShouldHideWindow(result, filtedNames)) ? NULL : result;
+	return (result && ShouldHideWindow(result)) ? NULL : result;
 }
 HWND WINAPI Hook_WindowFromPhysicalPoint(POINT Point) {
 	if (!OriginalWindowFromPhysicalPoint) return NULL;
@@ -645,10 +635,8 @@ HWND WINAPI Hook_WindowFromPhysicalPoint(POINT Point) {
 		return NULL;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalWindowFromPhysicalPoint(Point);
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	HWND result = OriginalWindowFromPhysicalPoint(Point);
-	return (result && ShouldHideWindow(result, filtedNames)) ? NULL : result;
+	return (result && ShouldHideWindow(result)) ? NULL : result;
 }
 HWND WINAPI Hook_GetForegroundWindow() {
 	if (!OriginalGetForegroundWindow) return NULL;
@@ -658,10 +646,8 @@ HWND WINAPI Hook_GetForegroundWindow() {
 		return NULL;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalGetForegroundWindow();
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	HWND result = OriginalGetForegroundWindow();
-	return (result && ShouldHideWindow(result, filtedNames)) ? NULL : result;
+	return (result && ShouldHideWindow(result)) ? NULL : result;
 }
 HWND WINAPI Hook_GetCapture() {
 	if (!OriginalGetCapture) return NULL;
@@ -671,10 +657,8 @@ HWND WINAPI Hook_GetCapture() {
 		return NULL;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalGetCapture();
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	HWND result = OriginalGetCapture();
-	return (result && ShouldHideWindow(result, filtedNames)) ? NULL : result;
+	return (result && ShouldHideWindow(result)) ? NULL : result;
 }
 BOOL WINAPI Hook_EnumWindows(WNDENUMPROC lpEnumFunc, LPARAM lParam) {
 	if (!OriginalEnumWindows) return FALSE;
@@ -684,9 +668,7 @@ BOOL WINAPI Hook_EnumWindows(WNDENUMPROC lpEnumFunc, LPARAM lParam) {
 		return FALSE;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalEnumWindows(lpEnumFunc, lParam);
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
-	EnumWindowContext ctx = { lpEnumFunc, lParam, &filtedNames };
+	EnumWindowContext ctx = { lpEnumFunc, lParam };
 	return OriginalEnumWindows(EnumWindowFilterProc, reinterpret_cast<LPARAM>(&ctx));
 }
 BOOL WINAPI Hook_EnumChildWindows(HWND hWndParent, WNDENUMPROC lpEnumFunc, LPARAM lParam) {
@@ -697,9 +679,7 @@ BOOL WINAPI Hook_EnumChildWindows(HWND hWndParent, WNDENUMPROC lpEnumFunc, LPARA
 		return FALSE;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalEnumChildWindows(hWndParent, lpEnumFunc, lParam);
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
-	EnumWindowContext ctx = { lpEnumFunc, lParam, &filtedNames };
+	EnumWindowContext ctx = { lpEnumFunc, lParam };
 	return OriginalEnumChildWindows(hWndParent, EnumWindowFilterProc, reinterpret_cast<LPARAM>(&ctx));
 }
 HWND WINAPI Hook_GetWindow(HWND hWnd, UINT uCmd) {
@@ -710,28 +690,26 @@ HWND WINAPI Hook_GetWindow(HWND hWnd, UINT uCmd) {
 		return NULL;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalGetWindow(hWnd, uCmd);
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	HWND result = OriginalGetWindow(hWnd, uCmd);
 	if (!result) return NULL;
 	switch (uCmd) {
 		// 遍历类命令必须跳过隐藏窗口继续走，否则调用方的枚举会被提前截断。
 		case GW_HWNDNEXT:
 		case GW_HWNDPREV:
-			while (result && ShouldHideWindow(result, filtedNames))
+			while (result && ShouldHideWindow(result))
 				result = OriginalGetWindow(result, uCmd);
 			return result;
 		case GW_HWNDFIRST:
 		case GW_CHILD:
-			while (result && ShouldHideWindow(result, filtedNames))
+			while (result && ShouldHideWindow(result))
 				result = OriginalGetWindow(result, GW_HWNDNEXT);
 			return result;
 		case GW_HWNDLAST:
-			while (result && ShouldHideWindow(result, filtedNames))
+			while (result && ShouldHideWindow(result))
 				result = OriginalGetWindow(result, GW_HWNDPREV);
 			return result;
 		default:
-			return ShouldHideWindow(result, filtedNames) ? NULL : result;
+			return ShouldHideWindow(result) ? NULL : result;
 	}
 }
 HWND WINAPI Hook_GetTopWindow(HWND hWnd) {
@@ -742,11 +720,9 @@ HWND WINAPI Hook_GetTopWindow(HWND hWnd) {
 		return NULL;
 	else if (pSharememoryData->FilterCheckedProcesses == fcpsmode::ShowAll)
 		return OriginalGetTopWindow(hWnd);
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	// 返回 Z 序最顶端且未被隐藏的子窗口；隐藏的继续沿 GW_HWNDNEXT 往下找。
 	HWND result = OriginalGetTopWindow(hWnd);
-	while (result && ShouldHideWindow(result, filtedNames))
+	while (result && ShouldHideWindow(result))
 		result = OriginalGetWindow(result, GW_HWNDNEXT);
 	return result;
 }
@@ -764,15 +740,13 @@ NTSTATUS NTAPI Hook_NtQuerySystemInformation(SYSTEM_INFORMATION_CLASS SystemInfo
 	if (SystemInformationClass != SystemProcessInformation || !SystemInformation || !SystemInformationLength)
 		return ret;
 
-	// 过滤值可能带路径；每个进程条目都重新解析一遍太浪费，先归一化成文件名列表。
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
+	// 谓词直接复用 FiltedProcess：每个条目按名字与过滤表比较，不复制过滤表。
 	ProcessFilter::Result result = ProcessFilter::RemoveEntries(
 		SystemInformation, SystemInformationLength, ReturnLength,
-		[&filtedNames](const SYSTEM_PROCESS_INFORMATION& entry) {
+		[](const SYSTEM_PROCESS_INFORMATION& entry) {
 			const wchar_t* name = reinterpret_cast<const wchar_t*>(entry.ImageName.Buffer);
 			const size_t length = name ? entry.ImageName.Length / sizeof(wchar_t) : 0;
-			return ShouldHideName(filtedNames, name, length);
+			return ShouldHideName(name, length);
 		});
 	// 过滤后没有可返回的条目（ShowList 没有命中、或链表无法解析）：与“隐藏所有”保持一致。
 	if (result.kept == 0) return STATUS_ACCESS_DENIED;
@@ -842,12 +816,10 @@ BOOL AdvanceProcessEntry(HANDLE hSnapshot, Entry* lppe, FetchFirstFn fetchFirst,
 		default:
 			break;
 	}
-	std::vector<std::wstring> filtedNames;
-	CollectFilterProcessNames(filtedNames);
 	if (!fetchFirst(hSnapshot, lppe)) return FALSE;
 	for (;;) {
 		const std::wstring name = nameOf(*lppe);
-		if (!ShouldHideName(filtedNames, name.c_str(), name.size()))
+		if (!ShouldHideName(name.c_str(), name.size()))
 			return TRUE;
 		if (!fetchNext(hSnapshot, lppe)) return FALSE;
 	}
@@ -943,17 +915,25 @@ HBITMAP LoadBitmapFromShareMem(HDC hdc) {
 	return CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, (void**)&pPixelData, SharedMemory.Get(), (sizeof(ShareMain) + 3) & ~3);
 }
 
-DWORD PushFilterProcessName(LPCWSTR Val) {
-	if (!Val) return false;
+DWORD PushFiltedProcessName(LPCWSTR Val) {
+	if (!Val) return static_cast<DWORD>(-1);
 	FiltedProcess.push_back(Val);
-	return true;
+	return static_cast<DWORD>(FiltedProcess.size() - 1);
 }
-LPCWSTR GetFilterProcessName(DWORD index) {
+LPCWSTR GetFiltedProcessName(DWORD index) {
 	if (index >= FiltedProcess.size()) return nullptr;
 	return FiltedProcess[index];
 }
-bool RemoveFilterProcessName(DWORD index) {
-	if (index > FiltedProcess.size()) return false;
-	FiltedProcess.erase(FiltedProcess.begin() + index - 1);
+bool RemoveFiltedProcessName(DWORD index) {
+	if (index >= FiltedProcess.size()) return false;
+	FiltedProcess.erase(FiltedProcess.begin() + index);
 	return true;
+}
+bool SetFiltedProcessName(DWORD index, LPCWSTR Val) {
+	if (index >= FiltedProcess.size()) return false;
+	FiltedProcess[index] = Val;
+	return true;
+}
+DWORD GetFiltedProcessCount() {
+	return FiltedProcess.size();
 }

@@ -66,6 +66,9 @@ struct ControlInfo {
 };
 /// 运行期需要改属性/取值的控件表，Key 为控件名（Common/CustomDefines.h 的控件名宏）
 using ControlMap = std::map<std::wstring, ControlInfo>;
+using ProcessList_t = std::vector<PSYSTEM_PROCESS_INFORMATION>;
+using DeviceInfoList_t = std::vector<DeviceInfo>;
+using pProcDescInfoCache_t = std::map<std::wstring, ProcDescInfo*>;
 class MainWindow : public WindowImplBase {
 public:
 	MainWindow();
@@ -84,6 +87,7 @@ public:
 	bool HandleSettingItemClick(CtrlEventArgs& args);
 	bool HandleBasicItemClick(CtrlEventArgs& args);
 	bool HandleBasicItemClick_SelProc(CtrlEventArgs& args);
+	bool HandleBasicItemClick_FilterProcList(CtrlEventArgs& args);
 	bool HandleBasicItemClick_SelProc(EventArgs* args);
 	bool HandleAdvanceItemClick(CtrlEventArgs& args);
 	bool HandleAdvanceItemClick_RightView(EventArgs* args);
@@ -182,16 +186,16 @@ public:
 	// 高级功能 - 设备列表扫描的取消标志。扫描线程持有同一份 shared_ptr，
 	// 因此本对象先销毁时标志仍然有效（不会悬空），线程也能读到取消请求。
 	std::shared_ptr<std::atomic<bool>>	cancelFlag	= std::make_shared<std::atomic<bool>>(false);
-	bool								DeviceListScanning	= false; // 高级功能 - 设备列表扫描中（仅 UI 线程访问）
-	using ProcessList_t = std::vector<PSYSTEM_PROCESS_INFORMATION>;
-	using DeviceInfo_t = std::vector<DeviceInfo>;
-	using pProcDescInfoCache_t = std::map<std::wstring, ProcDescInfo*>;
+	bool DeviceListScanning	= false; // 高级功能 - 设备列表扫描中（仅 UI 线程访问）
+	static pProcDescInfoCache_t ProcessDescriptionInfo_; // 进程描述信息缓存，Key 为进程路径，Value 为描述信息指针（每条抓取消息独占一份，随消息在 UI 线程释放）
+
 	static ProcessList_t Processes;						   // 进程列表数据
 	static std::mutex Processes_mtx;
-	static pProcDescInfoCache_t ProcessDescriptionInfo_; // 进程描述信息缓存，Key 为进程路径，Value 为描述信息指针（每条抓取消息独占一份，随消息在 UI 线程释放）
 	
+	static DeviceInfoList_t DeviceInfodata;
 	static std::mutex   DeviceInfodata_mtx;
-	static DeviceInfo_t DeviceInfodata;
+
+	static std::mutex   FiltedProcInfoData_mtx;
 	HDC hWindowdc = NULL;
 	HBRUSH hBrush = NULL;
 	HBRUSH oldBrush = NULL;

@@ -13,31 +13,33 @@ iconst int   SHMSIZE    = 0x4000000;
 /***********************DLL注入**************************/
 #define MAGIC 0x12345678
 
-#define REFLUSHALLOWWINDOW    0
-#define UPDATEMODIFYVIDEORECT 1
-#define PUSHFILTERPROCESS     2
-#define GETFILTERPROCESS      3
-#define REMOVEFILTERPROCESS   4
+#define REFLUSHALLOWWINDOW     0
+#define UPDATEMODIFYVIDEORECT  1
+
+#define PUSHFILTERPROCESS      2
+#define GETFILTERPROCESS       3
+#define SETFILTERPROCESS       4
+#define REMOVEFILTERPROCESS    5
+#define GETFILTERPROCESSCOUNT  6
 
 // FilterCheckedProcesses 的枚举值
 #define FC_SHOWALL			  0
 #define FC_SHOWLIST			  1
 #define FC_HIDELIST			  2
 #define FC_HIDEALL			  3
-// 修改的画面为视频时，视频的类型
-enum ControlerType : char {
+enum ControlerType : char { // 控制端类型
 	Unkonwn,
 	Mythware,
 	Red_Spider,
 	other
 };
-enum class VideoStreamType : char {
+enum class VideoStreamType : char { // 修改的画面为视频时，视频的类型
 	Color,
 	Local,
 	Internet,
 	Window
 };
-enum class ImageFormat : char {
+enum class ImageFormat : char { // 修改的画面为视频时，输出图像类型
 	UNKNOWN = -1,
 	JPEG,
 	PNG,

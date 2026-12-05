@@ -9,6 +9,7 @@
 #endif // !IS_HANDLE_VALID
 #define START_GET_HANDLE(dwProcessID, h, Failed_ret) HANDLE h = OpenProcess(PROCESS_ALL_ACCESS, FALSE, dwProcessID); if (!IS_HANDLE_VALID(hProcess)) return Failed_ret
 #define END_GET_HANDLE CloseHandle
+#define REMOTE_READ_CHUNK 256 * sizeof(void*)
 #define va_create_and_start(args, argc) va_list args; va_start(args, argc)
 namespace RemoteMemory {
 struct RemoteCallCtx {
@@ -18,6 +19,14 @@ struct RemoteCallCtx {
     double fpargs[32]; // 整数/指针参数
     void* retval;   // 返回值
     ULONG_PTR fpMask;
+};
+enum REMOTE_COPY_RESULT {
+    RCR_OK = 0,   // 成功读到终止符并完整复制
+    RCR_TRUNCATED = 1,   // 本地缓冲不足，已截断（本地已 '\0' 结尾）
+    RCR_READ_FAIL = 2,   // 远端读取失败（本地已 '\0' 结尾）
+    RCR_NULL_REMOTE = 3,   // 远端地址为空
+    RCR_NULL_LOCAL = 4,   // 本地缓冲为空
+    RCR_BAD_HANDLE = 5,   // 句柄无效
 };
 #ifdef _WIN32
 std::vector<BYTE> MakeStub32(const PBYTE argfmt, DWORD argc, size_t funcOff, size_t argsOff, size_t fpargsOff, size_t retvalOff);
@@ -297,7 +306,7 @@ BASE_EXPORT bool RemoteCall(HANDLE hProcess, bool wait, const std::string& REMOT
 /// <param name="lpBuffer">本地数据缓冲区</param>
 /// <param name="size">要写入的数据大小</param>
 /// <returns>成功返回远程内存地址，失败返回 nullptr</returns>
-BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const void* LOCAL lpBuffer, SIZE_T LOCAL size);
+BASE_EXPORT void* AllocRemoteMemory(HANDLE hProcess, const void* LOCAL lpBuffer, SIZE_T LOCAL size);
 
 /// <summary>
 /// 在远程进程中分配内存并写入整数值
@@ -305,7 +314,7 @@ BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const void* LOCAL lpBuff
 /// <param name="hProcess">目标进程句柄</param>
 /// <param name="Data">要写入远程内存的本地整数值</param>
 /// <returns>成功返回远程内存地址，失败返回 nullptr</returns>
-BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const ULONG_PTR LOCAL Data);
+BASE_EXPORT void* AllocRemoteMemory(HANDLE hProcess, const ULONG_PTR LOCAL Data);
 
 /// <summary>
 /// 在远程进程中分配内存并写入宽字符串
@@ -313,7 +322,7 @@ BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const ULONG_PTR LOCAL Da
 /// <param name="hProcess">目标进程句柄</param>
 /// <param name="Data">要写入远程内存的本地宽字符串数据</param>
 /// <returns>成功返回远程内存地址，失败返回 nullptr</returns>
-BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const std::wstring& LOCAL Data);
+BASE_EXPORT void* AllocRemoteMemory(HANDLE hProcess, const std::wstring& LOCAL Data);
 
 /// <summary>
 /// 在远程进程中分配内存并写入字符串
@@ -321,7 +330,63 @@ BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const std::wstring& LOCA
 /// <param name="hProcess">目标进程句柄</param>
 /// <param name="Data">要写入远程内存的本地字符串数据</param>
 /// <returns>成功返回远程内存地址，失败返回 nullptr</returns>
-BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const std::string& LOCAL Data);
+BASE_EXPORT void* AllocRemoteMemory(HANDLE hProcess, const std::string& LOCAL Data);
+
+/// <summary>
+/// 取远程进程字符串长度
+/// </summary>
+/// <param name="hProcess">目标进程句柄</param>
+/// <param name="lpremotesz">远程字符串指针</param>
+/// <returns>字符串长度</returns>
+BASE_EXPORT ULONG_PTR RemoteStrlen(HANDLE hProcess, void* REMOTE lpremotesz);
+
+/// <summary>
+/// 取远程进程宽字符字符串长度
+/// </summary>
+/// <param name="hProcess">目标进程句柄</param>
+/// <param name="lpremotesz">远程宽字符字符串指针</param>
+/// <returns>宽字符字符串长度</returns>
+BASE_EXPORT ULONG_PTR RemotewcStrlen(HANDLE hProcess, void* REMOTE lpremotesz);
+
+/// <summary>
+/// 复制远程进程字符串到本地缓冲区
+/// </summary>
+/// <param name="hProcess">目标进程句柄</param>
+/// <param name="lpremotesz">远程字符串指针</param>
+/// <param name="lpsz">本地字符串缓冲区</param>
+/// <returns>字符串长度</returns>
+BASE_EXPORT ULONG_PTR RemoteStrcpy(HANDLE hProcess, void* REMOTE lpremotesz, LPSTR LOCAL lpsz);
+
+/// <summary>
+/// 复制远程进程宽字符字符串到本地缓冲区
+/// </summary>
+/// <param name="hProcess">目标进程句柄</param>
+/// <param name="lpremotesz">远程宽字符字符串指针</param>
+/// <param name="lpsz">本地宽字符字符串缓冲区</param>
+/// <returns>宽字符字符串长度</returns>
+BASE_EXPORT ULONG_PTR RemotewcStrcpy(HANDLE hProcess, void* REMOTE lpremotesz, LPWSTR LOCAL lpsz);
+
+/// <summary>
+/// 复制远程进程字符串到本地缓冲区
+/// </summary>
+/// <param name="hProcess">目标进程句柄</param>
+/// <param name="lpremotesz">远程字符串指针</param>
+/// <param name="lpsz">本地字符串缓冲区</param>
+/// <param name="dwLocalSize">本地字符串缓冲区长度</param>
+/// <param name="pdwResult">执行结果</param>
+/// <returns>字符串长度</returns>
+BASE_EXPORT ULONG_PTR RemoteStrcpySafe(HANDLE hProcess, void* REMOTE lpremotesz, LPSTR LOCAL lpsz, ULONG_PTR dwLocalSize, REMOTE_COPY_RESULT* pdwResult);
+
+/// <summary>
+/// 复制远程进程宽字符字符串到本地缓冲区
+/// </summary>
+/// <param name="hProcess">目标进程句柄</param>
+/// <param name="lpremotesz">远程宽字符字符串指针</param>
+/// <param name="lpsz">本地宽字符字符串缓冲区</param>
+/// <param name="dwLocalSize">本地宽字符字符串缓冲区长度</param>
+/// <param name="pdwResult">执行结果</param>
+/// <returns>宽字符字符串长度</returns>
+BASE_EXPORT ULONG_PTR RemotewcStrcpySafe(HANDLE hProcess, void* REMOTE lpremotesz, LPWSTR LOCAL lpsz, ULONG_PTR dwLocalSize, REMOTE_COPY_RESULT* pdwResult);
 
 /// <summary>
 /// 释放远程进程中分配的内存
@@ -329,6 +394,6 @@ BASE_EXPORT void* AllocRemoteMemoryory(HANDLE hProcess, const std::string& LOCAL
 /// <param name="hProcess">目标进程句柄</param>
 /// <param name="lpBlock">远程内存块地址</param>
 /// <returns>true：成功，false：失败</returns>
-BASE_EXPORT bool FreeRemoteMemoryory(HANDLE hProcess, void* REMOTE lpBlock);
+BASE_EXPORT bool FreeRemoteMemory(HANDLE hProcess, void* REMOTE lpBlock);
 }
 #endif // OS_WIN
