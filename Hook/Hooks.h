@@ -121,20 +121,32 @@ BOOL WINAPI Hook_Process32Next(HANDLE hSnapshot, LPPROCESSENTRY32 lppe);
 
 HBITMAP LoadBitmapFromShareMem(HDC hdc);
 /// <summary>
-/// 添加被过滤进程名，不接管 Val 的所有权，需要保证 Val 有效并自行释放
+/// 添加被过滤进程名，需要保证 Val 有效，指针指向的文本必须以 \0 结尾
 /// </summary>
 /// <param name="Val">进程名文本指针</param>
-/// <returns>最近添加的元素索引</returns>
-DWORD PushFilterProcessName(LPCWSTR Val);
+/// <returns>新元素的索引（0 基）；Val 为空时返回 (DWORD)-1</returns>
+DWORD PushFiltedProcessName(LPCWSTR Val);
 /// <summary>
 /// 取被过滤进程名
 /// </summary>
 /// <param name="index">元素索引</param>
 /// <returns>进程名文本指针</returns>
-LPCWSTR GetFilterProcessName(DWORD index);
+LPCWSTR GetFiltedProcessName(DWORD index);
 /// <summary>
-/// 删除指定索引被过滤进程名
+/// 删除指定索引被过滤进程名，文本指针需要自行释放
 /// </summary>
 /// <param name="index">元素索引</param>
 /// <returns>true：成功，false：失败</returns>
-bool RemoveFilterProcessName(DWORD index);
+bool RemoveFiltedProcessName(DWORD index);
+/// <summary>
+/// 更改指定索引被过滤进程名指针，旧指针需要自行释放，指针指向的文本必须以 \0 结尾
+/// </summary>
+/// <param name="index">元素索引</param>
+/// <param name="Val">进程名文本指针</param>
+/// <returns>true：成功，false：失败</returns>
+bool SetFiltedProcessName(DWORD index, LPCWSTR Val);
+/// <summary>
+/// 取被过滤进程名列表的项目总数
+/// </summary>
+/// <returns>被过滤进程名列表的项目总数</returns>
+DWORD GetFiltedProcessCount();

@@ -16,13 +16,19 @@ ULONG_PTR __stdcall Refush(RemoteArg* Arg) {
 		}
 		case PUSHFILTERPROCESS: {
 			if (!Arg->arg1) return FALSE;
-			return PushFilterProcessName((LPCWSTR)Arg->arg1);
+			return PushFiltedProcessName((LPCWSTR)Arg->arg1);
 		}
 		case GETFILTERPROCESS: {
-			return (ULONG_PTR)GetFilterProcessName(Arg->arg1);
+			return (ULONG_PTR)GetFiltedProcessName(Arg->arg1);
 		}
 		case REMOVEFILTERPROCESS: {
-			return (ULONG_PTR)GetFilterProcessName(Arg->arg1);
+			return (BOOL)(RemoveFiltedProcessName(Arg->arg1) ? TRUE : 0);
+		}
+		case SETFILTERPROCESS: {
+			return (BOOL)(SetFiltedProcessName(Arg->arg1, (LPCWSTR)Arg->arg2) ? TRUE : 0);
+		}
+		case GETFILTERPROCESSCOUNT: {
+			return (ULONG_PTR)GetFiltedProcessCount();
 		}
 	}
 	return FALSE;
