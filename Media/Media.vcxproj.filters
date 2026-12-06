@@ -15,12 +15,21 @@
     <ClCompile Include="media\directsound.cpp">
       <Filter>media</Filter>
     </ClCompile>
+    <ClCompile Include="media\mfplayer.cpp">
+      <Filter>media</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="media\media.h">
       <Filter>media</Filter>
     </ClInclude>
     <ClInclude Include="media\directsound.h">
+      <Filter>media</Filter>
+    </ClInclude>
+    <ClInclude Include="media\mfplayer.h">
+      <Filter>media</Filter>
+    </ClInclude>
+    <ClInclude Include="media\player_backend.h">
       <Filter>media</Filter>
     </ClInclude>
   </ItemGroup>

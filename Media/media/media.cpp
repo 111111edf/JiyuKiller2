@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -14,6 +15,8 @@
 #include <vector>
 
 #include "Media/media/directsound.h"
+#include "Media/media/mfplayer.h"
+#include "Media/media/player_backend.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -37,6 +40,35 @@ int64_t now_ms() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch())
         .count();
+}
+
+// 按容器扩展名决定首选后端：MF 原生支持的容器优先 MF，其余优先 FFmpeg。
+// 首选后端 open 失败时由 FFPlayer::open 自动换另一个后端。
+bool PreferMediaFoundation(const char* url) {
+    if (url == nullptr) return false;
+    const char* slash = std::strrchr(url, '/');
+    const char* backslash = std::strrchr(url, '\\');
+    const char* name = url;
+    if (slash != nullptr) name = slash + 1;
+    if (backslash != nullptr && backslash + 1 > name) name = backslash + 1;
+    const char* dot = std::strrchr(name, '.');
+    if (dot == nullptr || dot[1] == '\0') return false;
+
+    std::string ext(dot + 1);
+    const size_t stop = ext.find_first_of("?#");
+    if (stop != std::string::npos) ext.resize(stop);
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+
+    static const char* const kFormats[] = {
+        "mp4", "m4v", "m4a", "mov", "avi", "asf", "wma", "wmv", "mp3",
+        "wav", "3g2", "3gp", "3gp2", "3gpp", "aac", "adts", "sami", "smi"};
+    for (const char* format : kFormats) {
+        if (ext == format) return true;
+    }
+    return false;
 }
 
 void compute_letterbox(int src_w,
@@ -336,7 +368,7 @@ private:
 
 }  // namespace
 
-struct FFPlayer::Impl {
+struct FFPlayer::Impl : public IPlayerBackend {
     struct LetterboxCache {
         int cw = 0;
         int ch = 0;
@@ -370,6 +402,8 @@ struct FFPlayer::Impl {
 
     AVCodecContext* video_dec = nullptr;
     AVBufferRef* hw_device = nullptr;
+    std::atomic<bool> hw_active{false};
+    std::atomic<int64_t> last_video_pts_ms{0};
     AVPixelFormat hw_pix_fmt = AV_PIX_FMT_NONE;
     AVHWDeviceType hw_type = AV_HWDEVICE_TYPE_NONE;
     SwsContext* sws = nullptr;
@@ -437,15 +471,78 @@ struct FFPlayer::Impl {
     void SetErrorText(const std::string& text);
     void SetError(const char* what, int err);
     void ClearError();
-    const char* LastError() const;
+    const char* LastError() const override;
 
-    bool Open(const char* url, Options options);
-    void Close();
-    bool Start();
-    void Stop();
-    void Seek(int64_t ms);
-    void Pause();
-    void Resume();
+    bool Open(const char* url, const FFPlayer::Options& options) override;
+    void Close() override;
+    bool Start() override;
+    void Stop() override;
+    void Seek(int64_t ms) override;
+    void Pause() override;
+    void Resume() override;
+
+    bool IsRunning() const override { return running.load(); }
+    bool IsPaused() const override { return paused.load(); }
+    bool IsLoop() const override { return loop.load(); }
+    void SetLoop(bool on) override { loop.store(on); }
+    int Width() const override {
+        return video_dec != nullptr ? video_dec->width : 0;
+    }
+    int Height() const override {
+        return video_dec != nullptr ? video_dec->height : 0;
+    }
+    double DurationSec() const override {
+        return fmt_ctx != nullptr && fmt_ctx->duration != AV_NOPTS_VALUE
+                   ? static_cast<double>(fmt_ctx->duration) / AV_TIME_BASE
+                   : 0.0;
+    }
+    double FrameRate() const override {
+        if (fmt_ctx == nullptr || video_stream < 0) return 0.0;
+        const AVStream* stream = fmt_ctx->streams[video_stream];
+        AVRational rate = stream->avg_frame_rate;
+        if (rate.num <= 0 || rate.den <= 0) rate = stream->r_frame_rate;
+        return rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0.0;
+    }
+    bool IsHardware() const override { return hw_active.load(); }
+    int HwPixelFormat() const override {
+        return hw_active.load() ? static_cast<int>(hw_pix_fmt) : -1;
+    }
+    bool HasAudio() const override {
+        return audio_stream >= 0 && audio_dec != nullptr;
+    }
+    int AudioSampleRate() const override { return audio_out_rate; }
+    int AudioChannels() const override { return audio_out_channels; }
+    bool HasAudioOutput() const override {
+        return audio_output != nullptr && !audio_output_failed.load() &&
+               audio_output->IsOpen();
+    }
+    bool IsAudioOutputPlaying() const override {
+        return audio_output != nullptr && !audio_output_failed.load() &&
+               audio_output->IsPlaying();
+    }
+    void SetVolume(float value) override {
+        if (!std::isfinite(value)) return;
+        volume.store(std::max(0.0f, std::min(8.0f, value)));
+    }
+    float Volume() const override { return volume.load(); }
+    void SetMuted(bool value) override { muted.store(value); }
+    bool IsMuted() const override { return muted.load(); }
+    void SetFrameCallback(FFPlayer::FrameCallback cb) override {
+        std::lock_guard<std::mutex> lock(cb_mtx);
+        video_cb = std::move(cb);
+    }
+    void SetAudioCallback(FFPlayer::AudioCallback cb) override {
+        std::lock_guard<std::mutex> lock(cb_mtx);
+        audio_cb = std::move(cb);
+    }
+    std::shared_mutex& OutputMutex() override { return frame_write_mtx; }
+    void SetOutput(int w, int h, int stride, size_t size, void* buf) override {
+        rt_w = w;
+        rt_h = h;
+        rt_stride = stride;
+        rt_size = size;
+        rt_buf = buf;
+    }
 
     bool OpenVideo();
     bool OpenAudio();
@@ -455,6 +552,12 @@ struct FFPlayer::Impl {
     bool WriteAudioOutput(const AudioFrame& frame);
     bool TryOpenHw(const AVCodec* codec);
     bool OpenVideoSw(const AVCodec* codec);
+    // 硬解设备创建 / 解码器打开成功后，真实解码若干帧并下载到系统内存，
+    // 验证硬解确实可用；失败时调用方回退软解。
+    bool ProbeHardwareDecode();
+    void CloseHwDecoder();
+    // 运行期硬解失败（解码或下载）时，原地重建软件解码器继续播放。
+    bool SwitchVideoToSoftware();
     bool PrepareSws(const AVFrame* src, int dst_w, int dst_h);
     bool ConfigureAudio(const AVFrame* frame);
 
@@ -464,7 +567,7 @@ struct FFPlayer::Impl {
     bool DoSeek(int64_t ms);
     void ThreadExit();
 
-    void DispatchVideo(AVFrame* frame);
+    bool DispatchVideo(AVFrame* frame);
     void DispatchAudio(AVFrame* frame, uint64_t frame_epoch);
     bool WaitForPts(int64_t pts_ms);
     void ApplyVolume(uint8_t* const* data,
@@ -545,7 +648,7 @@ void FFPlayer::Impl::FillVideoFrame(VideoFrame* out,
     out->hardware_frame = hardware ? frame : nullptr;
 }
 
-bool FFPlayer::Impl::Open(const char* url, Options options) {
+bool FFPlayer::Impl::Open(const char* url, const FFPlayer::Options& options) {
     ClearError();
     if (url == nullptr || *url == '\0') {
         SetErrorText("url is empty");
@@ -693,6 +796,8 @@ void FFPlayer::Impl::Close() {
     video_stream = -1;
     audio_stream = -1;
     start_pts_ms = 0;
+    hw_active.store(false);
+    last_video_pts_ms.store(0);
     hw_pix_fmt = AV_PIX_FMT_NONE;
     hw_type = AV_HWDEVICE_TYPE_NONE;
     in_pix = AV_PIX_FMT_NONE;
@@ -731,7 +836,11 @@ bool FFPlayer::Impl::OpenVideo() {
 
     bool hw_ok = false;
     if (opt.enable_hw && opt.hw_mode != HwFrameMode::FallbackToSw) {
-        hw_ok = TryOpenHw(codec);
+        // 设备创建 / 解码器打开成功并不能保证真的能出帧：虚拟机 WARP、
+        // 驱动异常时会在 send/receive 或下载到系统内存时失败。用真实
+        // 解码探测一次，失败就回退软解，避免黑屏。
+        hw_ok = TryOpenHw(codec) && ProbeHardwareDecode();
+        if (!hw_ok) CloseHwDecoder();
     }
     if (!hw_ok) {
         if (!OpenVideoSw(codec)) return false;
@@ -974,12 +1083,14 @@ bool FFPlayer::Impl::TryOpenHw(const AVCodec* codec) {
 
         video_dec = context;
         hw_device = device;
+        hw_active.store(true);
         return true;
     }
     return false;
 }
 
 bool FFPlayer::Impl::OpenVideoSw(const AVCodec* codec) {
+    hw_active.store(false);
     video_dec = avcodec_alloc_context3(codec);
     if (video_dec == nullptr) {
         SetErrorText("avcodec_alloc_context3(video) failed");
@@ -998,6 +1109,144 @@ bool FFPlayer::Impl::OpenVideoSw(const AVCodec* codec) {
         return false;
     }
     return true;
+}
+
+void FFPlayer::Impl::CloseHwDecoder() {
+    hw_active.store(false);
+    if (video_dec != nullptr) avcodec_free_context(&video_dec);
+    if (hw_device != nullptr) av_buffer_unref(&hw_device);
+    hw_pix_fmt = AV_PIX_FMT_NONE;
+    hw_type = AV_HWDEVICE_TYPE_NONE;
+}
+
+bool FFPlayer::Impl::SwitchVideoToSoftware() {
+    if (!hw_active.load() || video_dec == nullptr) return false;
+    // codec 是 FFmpeg 全局只读对象，释放硬解上下文后仍然有效。
+    const AVCodec* codec = avcodec_find_decoder(video_dec->codec_id);
+    if (codec == nullptr) return false;
+
+    CloseHwDecoder();
+    if (!OpenVideoSw(codec)) {
+        SetErrorText("hardware decode failed and software fallback failed");
+        return false;
+    }
+    avcodec_flush_buffers(video_dec);
+    // 软解不能从 GOP 中间接着解，否则参考帧缺失会花屏/刷日志；
+    // 请求 demux 线程回到最近一帧的关键帧重新开始。
+    const int64_t resume = last_video_pts_ms.load();
+    if (resume > 0) seek_request.store(resume);
+    SetErrorText("hardware decode failed at runtime, switched to software");
+    return true;
+}
+
+bool FFPlayer::Impl::ProbeHardwareDecode() {
+    if (fmt_ctx == nullptr || video_dec == nullptr || video_stream < 0) {
+        return false;
+    }
+
+    AVPacket* packet = av_packet_alloc();
+    AVFrame* frame = av_frame_alloc();
+    AVFrame* sw_frame = av_frame_alloc();
+    if (packet == nullptr || frame == nullptr || sw_frame == nullptr) {
+        if (packet != nullptr) av_packet_free(&packet);
+        if (frame != nullptr) av_frame_free(&frame);
+        if (sw_frame != nullptr) av_frame_free(&sw_frame);
+        return false;
+    }
+
+    // 探测到 3 帧可下载的硬件帧即认为硬解可用；短片不足 3 帧时
+    // 只要成功解出至少 1 帧也算可用。
+    constexpr int kMaxVideoPackets = 64;
+    constexpr int kTargetVerifiedFrames = 3;
+    const auto probe_begin = std::chrono::steady_clock::now();
+    int video_packets = 0;
+    int verified_frames = 0;
+    bool saw_frame = false;
+    bool failed = false;
+
+    while (video_packets < kMaxVideoPackets &&
+           verified_frames < kTargetVerifiedFrames && !failed) {
+        // 非阻塞 / 慢速流不能让 open() 无限等待：探测最多 2 秒。
+        if (std::chrono::steady_clock::now() - probe_begin >
+            std::chrono::seconds(2)) {
+            failed = true;
+            break;
+        }
+        const int read_ret = av_read_frame(fmt_ctx, packet);
+        if (read_ret == AVERROR(EAGAIN)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+        if (read_ret < 0) break;  // EOF 或读取错误
+
+        if (packet->stream_index != video_stream) {
+            av_packet_unref(packet);
+            continue;
+        }
+        ++video_packets;
+
+        int ret = avcodec_send_packet(video_dec, packet);
+        if (ret == AVERROR(EAGAIN)) {
+            // 输出队列未取完：先取一帧，再重发同一个包。
+            ret = avcodec_receive_frame(video_dec, frame);
+            if (ret >= 0) {
+                saw_frame = true;
+                if (frame->format != hw_pix_fmt ||
+                    av_hwframe_transfer_data(sw_frame, frame, 0) < 0 ||
+                    sw_frame->data[0] == nullptr) {
+                    failed = true;
+                } else {
+                    ++verified_frames;
+                }
+                av_frame_unref(sw_frame);
+                av_frame_unref(frame);
+            }
+            if (!failed) ret = avcodec_send_packet(video_dec, packet);
+        }
+        av_packet_unref(packet);
+        if (failed) break;
+        if (ret < 0 && ret != AVERROR(EAGAIN) && ret != AVERROR_EOF) {
+            failed = true;
+            break;
+        }
+
+        while (!failed) {
+            ret = avcodec_receive_frame(video_dec, frame);
+            if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
+            if (ret < 0) {
+                failed = true;
+                break;
+            }
+            saw_frame = true;
+            if (frame->format != hw_pix_fmt) {
+                // 解码器没有输出硬件帧，说明 get_format 已回退，硬解不可用。
+                failed = true;
+            } else if (av_hwframe_transfer_data(sw_frame, frame, 0) < 0 ||
+                       sw_frame->data[0] == nullptr) {
+                // 虚拟机 WARP / 驱动异常常见：能解码但不能下载到系统内存。
+                failed = true;
+            } else {
+                ++verified_frames;
+            }
+            av_frame_unref(sw_frame);
+            av_frame_unref(frame);
+            if (failed || verified_frames >= kTargetVerifiedFrames) break;
+        }
+    }
+
+    av_frame_free(&sw_frame);
+    av_frame_free(&frame);
+    av_packet_free(&packet);
+
+    const bool ok = !failed && saw_frame && verified_frames > 0;
+
+    // 探测消耗了包，必须回到开头：成功时后续 demux 从头读，失败时
+    // 软解回退也从同一位置开始。回卷失败则视为硬解不可用。
+    if (av_seek_frame(fmt_ctx, video_stream, 0, AVSEEK_FLAG_BACKWARD) < 0) {
+        return false;
+    }
+    avcodec_flush_buffers(video_dec);
+    return ok;
 }
 
 AVPixelFormat FFPlayer::Impl::GetHwFormat(
@@ -1062,9 +1311,10 @@ bool FFPlayer::Impl::PrepareSws(const AVFrame* src, int dst_w, int dst_h) {
     return true;
 }
 
-void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
-    if (frame == nullptr) return;
+bool FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
+    if (frame == nullptr) return true;
     const int64_t pts_ms = VideoPtsMs(frame);
+    last_video_pts_ms.store(pts_ms);
 
     const bool is_hw =
         hw_pix_fmt != AV_PIX_FMT_NONE && frame->format == hw_pix_fmt;
@@ -1073,7 +1323,7 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
         VideoFrame output;
         FillVideoFrame(&output, frame, PixelFmt::Native, frame->format, true);
         output.pts_ms = pts_ms;
-        if (!WaitForPts(pts_ms)) return;
+        if (!WaitForPts(pts_ms)) return true;
         FrameCallback callback;
         {
             std::lock_guard<std::mutex> lock(cb_mtx);
@@ -1085,18 +1335,21 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
             } catch (...) {
             }
         }
-        return;
+        return true;
     }
 
     AVFrame* downloaded = nullptr;
     const AVFrame* src = frame;
     if (is_hw) {
         downloaded = av_frame_alloc();
-        if (downloaded == nullptr) return;
+        if (downloaded == nullptr) return true;
         int ret = av_hwframe_transfer_data(downloaded, frame, 0);
         if (ret < 0) {
+            // 探测通过后仍可能在运行期下载失败（驱动/设备被占用等）。
+            // 返回 false，让 DecodeVideo 原地切软解，避免持续黑屏。
+            SetError("av_hwframe_transfer_data", ret);
             av_frame_free(&downloaded);
-            return;
+            return false;
         }
         av_frame_copy_props(downloaded, frame);
         src = downloaded;
@@ -1120,7 +1373,7 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
             }
         }
         av_frame_free(&downloaded);
-        return;
+        return true;
     }
 
     AVFrame* tmp = nullptr;
@@ -1162,7 +1415,7 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
 
         if (!PrepareSws(src, sws_w, sws_h)) {
             av_frame_free(&downloaded);
-            return;
+            return true;
         }
 
         const bool use_external =
@@ -1207,7 +1460,7 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
             tmp = av_frame_alloc();
             if (tmp == nullptr) {
                 av_frame_free(&downloaded);
-                return;
+                return true;
             }
             tmp->format = out_pix;
             tmp->width = container_w;
@@ -1215,7 +1468,7 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
             if (av_frame_get_buffer(tmp, 32) < 0) {
                 av_frame_free(&tmp);
                 av_frame_free(&downloaded);
-                return;
+                return true;
             }
 
             if (bpp > 0) {
@@ -1266,6 +1519,7 @@ void FFPlayer::Impl::DispatchVideo(AVFrame* frame) {
 
     if (tmp != nullptr) av_frame_free(&tmp);
     av_frame_free(&downloaded);
+    return true;
 }
 
 bool FFPlayer::Impl::ConfigureAudio(const AVFrame* frame) {
@@ -1470,11 +1724,22 @@ void FFPlayer::Impl::DecodeVideo() {
     }
 
     uint64_t applied_epoch = epoch.load();
+    // 运行期切软解后，demux 会按 seek_request 回到关键帧；在 epoch
+    // 变化前丢弃队列里的旧包，避免软解从 GOP 中间解码产生花屏。
+    uint64_t fallback_epoch = 0;
+    bool draining_after_fallback = false;
     while (!abort.load()) {
         QueuedPacket item;
         if (!video_queue.Pop(&item)) break;
 
         const uint64_t current_epoch = epoch.load();
+        if (draining_after_fallback) {
+            if (current_epoch == fallback_epoch) {
+                av_packet_free(&item.packet);
+                continue;
+            }
+            draining_after_fallback = false;
+        }
         if (item.eof) {
             if (item.epoch == current_epoch && video_dec != nullptr) {
                 if (avcodec_send_packet(video_dec, nullptr) >= 0) {
@@ -1486,7 +1751,11 @@ void FFPlayer::Impl::DecodeVideo() {
                         }
                         if (ret < 0) break;
                         if (epoch.load() == current_epoch) {
-                            DispatchVideo(frame);
+                            if (!DispatchVideo(frame) &&
+                                !SwitchVideoToSoftware()) {
+                                abort.store(true);
+                                break;
+                            }
                         }
                         av_frame_unref(frame);
                     }
@@ -1507,6 +1776,12 @@ void FFPlayer::Impl::DecodeVideo() {
         int ret = avcodec_send_packet(video_dec, item.packet);
         av_packet_free(&item.packet);
         if (ret < 0 && ret != AVERROR(EAGAIN) && ret != AVERROR_EOF) {
+            // 运行期硬解失败：原地切软解，丢弃旧包等待 demux 重新 seek。
+            if (SwitchVideoToSoftware()) {
+                draining_after_fallback = true;
+                fallback_epoch = current_epoch;
+                continue;
+            }
             if (!abort.load()) SetError("avcodec_send_packet(video)", ret);
             abort.store(true);
             break;
@@ -1516,11 +1791,28 @@ void FFPlayer::Impl::DecodeVideo() {
             ret = avcodec_receive_frame(video_dec, frame);
             if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
             if (ret < 0) {
+                if (SwitchVideoToSoftware()) {
+                    draining_after_fallback = true;
+                    fallback_epoch = current_epoch;
+                    av_frame_unref(frame);
+                    break;
+                }
                 if (!abort.load()) SetError("avcodec_receive_frame(video)", ret);
                 abort.store(true);
                 break;
             }
-            if (epoch.load() == current_epoch) DispatchVideo(frame);
+            if (epoch.load() == current_epoch) {
+                if (!DispatchVideo(frame)) {
+                    if (SwitchVideoToSoftware()) {
+                        draining_after_fallback = true;
+                        fallback_epoch = current_epoch;
+                        av_frame_unref(frame);
+                        break;
+                    }
+                    abort.store(true);
+                    break;
+                }
+            }
             av_frame_unref(frame);
         }
     }
@@ -1531,7 +1823,6 @@ void FFPlayer::Impl::DecodeVideo() {
             while (!abort.load()) {
                 int ret = avcodec_receive_frame(video_dec, frame);
                 if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
-                if (ret < 0) break;
                 DispatchVideo(frame);
                 av_frame_unref(frame);
             }
@@ -1901,9 +2192,9 @@ void FFPlayer::Impl::Resume() {
 // ---------------------------------------------------------------------------
 
 FFPlayer::ResizeGuard::ResizeGuard(FFPlayer* player) : player_(player) {
-    if (player_ != nullptr && player_->impl_ != nullptr) {
+    if (player_ != nullptr && player_->backend_ != nullptr) {
         lock_ = std::unique_lock<std::shared_mutex>(
-            player_->impl_->frame_write_mtx);
+            player_->backend_->OutputMutex());
     }
 }
 
@@ -1919,159 +2210,178 @@ void FFPlayer::ResizeGuard::set_output(int w,
                                        int stride,
                                        size_t size,
                                        void* buf) {
-    if (player_ == nullptr || player_->impl_ == nullptr) return;
-    player_->impl_->rt_w = w;
-    player_->impl_->rt_h = h;
-    player_->impl_->rt_stride = stride;
-    player_->impl_->rt_size = size;
-    player_->impl_->rt_buf = buf;
+    if (player_ == nullptr || player_->backend_ == nullptr) return;
+    player_->backend_->SetOutput(w, h, stride, size, buf);
 }
 
 FFPlayer::ResizeGuard FFPlayer::begin_resize() {
     return ResizeGuard(this);
 }
 
-FFPlayer::FFPlayer() : impl_(std::make_unique<Impl>()) {}
+FFPlayer::FFPlayer() : backend_(std::make_unique<Impl>()) {}
 
 FFPlayer::~FFPlayer() { close(); }
 
+bool FFPlayer::OpenWithBackend(Backend target, const char* url, Options opt) {
+    if (target == Backend::Auto) target = Backend::FFmpeg;
+    bool switched = false;
+    if (active_backend_ != target) {
+        backend_->Close();
+        if (target == Backend::MediaFoundation) {
+            backend_ = std::make_unique<MFPlayer>();
+        } else {
+            backend_ = std::make_unique<Impl>();
+        }
+        active_backend_ = target;
+        switched = true;
+    }
+    if (switched) {
+        FrameCallback frame_cb;
+        AudioCallback audio_cb;
+        {
+            std::lock_guard<std::mutex> lock(cb_mtx_);
+            frame_cb = frame_cb_;
+            audio_cb = audio_cb_;
+        }
+        backend_->SetFrameCallback(std::move(frame_cb));
+        backend_->SetAudioCallback(std::move(audio_cb));
+    }
+    if (backend_->Open(url, opt)) return true;
+    backend_->Close();
+    return false;
+}
+
 bool FFPlayer::open(const char* url, Options opt) {
-    return impl_ != nullptr && impl_->Open(url, opt);
+    if (backend_ == nullptr) return false;
+    if (opt.backend == Backend::Auto) {
+        const Backend first = PreferMediaFoundation(url)
+                                  ? Backend::MediaFoundation
+                                  : Backend::FFmpeg;
+        if (OpenWithBackend(first, url, opt)) return true;
+        const Backend second = first == Backend::FFmpeg
+                                   ? Backend::MediaFoundation
+                                   : Backend::FFmpeg;
+        return OpenWithBackend(second, url, opt);
+    }
+    return OpenWithBackend(opt.backend, url, opt);
 }
 
 void FFPlayer::close() {
-    if (impl_ != nullptr) impl_->Close();
+    if (backend_ != nullptr) backend_->Close();
 }
 
-bool FFPlayer::start() { return impl_ != nullptr && impl_->Start(); }
+FFPlayer::Backend FFPlayer::active_backend() const { return active_backend_; }
+
+bool FFPlayer::start() { return backend_ != nullptr && backend_->Start(); }
 
 void FFPlayer::stop() {
-    if (impl_ != nullptr) impl_->Stop();
+    if (backend_ != nullptr) backend_->Stop();
 }
 
 bool FFPlayer::is_running() const {
-    return impl_ != nullptr && impl_->running.load();
+    return backend_ != nullptr && backend_->IsRunning();
 }
 
 void FFPlayer::seek(int64_t ms) {
-    if (impl_ != nullptr) impl_->Seek(ms);
+    if (backend_ != nullptr) backend_->Seek(ms);
 }
 
 void FFPlayer::set_frame_callback(FrameCallback cb) {
-    if (impl_ == nullptr) return;
-    std::lock_guard<std::mutex> lock(impl_->cb_mtx);
-    impl_->video_cb = std::move(cb);
+    {
+        std::lock_guard<std::mutex> lock(cb_mtx_);
+        frame_cb_ = cb;
+    }
+    if (backend_ != nullptr) backend_->SetFrameCallback(std::move(cb));
 }
 
 void FFPlayer::set_audio_callback(AudioCallback cb) {
-    if (impl_ == nullptr) return;
-    std::lock_guard<std::mutex> lock(impl_->cb_mtx);
-    impl_->audio_cb = std::move(cb);
+    {
+        std::lock_guard<std::mutex> lock(cb_mtx_);
+        audio_cb_ = cb;
+    }
+    if (backend_ != nullptr) backend_->SetAudioCallback(std::move(cb));
 }
 
 int FFPlayer::width() const {
-    return impl_ != nullptr && impl_->video_dec != nullptr
-               ? impl_->video_dec->width
-               : 0;
+    return backend_ != nullptr ? backend_->Width() : 0;
 }
 
 int FFPlayer::height() const {
-    return impl_ != nullptr && impl_->video_dec != nullptr
-               ? impl_->video_dec->height
-               : 0;
+    return backend_ != nullptr ? backend_->Height() : 0;
 }
 
 double FFPlayer::duration_sec() const {
-    if (impl_ == nullptr || impl_->fmt_ctx == nullptr ||
-        impl_->fmt_ctx->duration == AV_NOPTS_VALUE) {
-        return 0.0;
-    }
-    return static_cast<double>(impl_->fmt_ctx->duration) / AV_TIME_BASE;
+    return backend_ != nullptr ? backend_->DurationSec() : 0.0;
 }
 
 double FFPlayer::frame_rate() const {
-    if (impl_ == nullptr || impl_->fmt_ctx == nullptr ||
-        impl_->video_stream < 0) {
-        return 0.0;
-    }
-    const AVStream* stream = impl_->fmt_ctx->streams[impl_->video_stream];
-    AVRational rate = stream->avg_frame_rate;
-    if (rate.num <= 0 || rate.den <= 0) rate = stream->r_frame_rate;
-    return rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0.0;
+    return backend_ != nullptr ? backend_->FrameRate() : 0.0;
 }
 
 const char* FFPlayer::last_error() const {
-    return impl_ != nullptr ? impl_->LastError() : "";
+    return backend_ != nullptr ? backend_->LastError() : "";
 }
 
 bool FFPlayer::is_hardware() const {
-    return impl_ != nullptr && impl_->hw_pix_fmt != AV_PIX_FMT_NONE;
+    return backend_ != nullptr && backend_->IsHardware();
 }
 
 int FFPlayer::hw_pixel_format() const {
-    return impl_ != nullptr && impl_->hw_pix_fmt != AV_PIX_FMT_NONE
-               ? static_cast<int>(impl_->hw_pix_fmt)
-               : -1;
+    return backend_ != nullptr ? backend_->HwPixelFormat() : -1;
 }
 
 void FFPlayer::pause() {
-    if (impl_ != nullptr) impl_->Pause();
+    if (backend_ != nullptr) backend_->Pause();
 }
 
 void FFPlayer::resume() {
-    if (impl_ != nullptr) impl_->Resume();
+    if (backend_ != nullptr) backend_->Resume();
 }
 
 bool FFPlayer::is_paused() const {
-    return impl_ != nullptr && impl_->paused.load();
+    return backend_ != nullptr && backend_->IsPaused();
 }
 
 void FFPlayer::set_loop(bool on) {
-    if (impl_ != nullptr) impl_->loop.store(on);
+    if (backend_ != nullptr) backend_->SetLoop(on);
 }
 
 bool FFPlayer::is_loop() const {
-    return impl_ != nullptr && impl_->loop.load();
+    return backend_ != nullptr && backend_->IsLoop();
 }
 
 bool FFPlayer::has_audio() const {
-    return impl_ != nullptr && impl_->audio_stream >= 0 &&
-           impl_->audio_dec != nullptr;
+    return backend_ != nullptr && backend_->HasAudio();
 }
 
 int FFPlayer::audio_sample_rate() const {
-    return impl_ != nullptr ? impl_->audio_out_rate : 0;
+    return backend_ != nullptr ? backend_->AudioSampleRate() : 0;
 }
 
 int FFPlayer::audio_channels() const {
-    return impl_ != nullptr ? impl_->audio_out_channels : 0;
+    return backend_ != nullptr ? backend_->AudioChannels() : 0;
 }
 
 bool FFPlayer::has_audio_output() const {
-    return impl_ != nullptr && impl_->audio_output != nullptr &&
-           !impl_->audio_output_failed.load() &&
-           impl_->audio_output->IsOpen();
+    return backend_ != nullptr && backend_->HasAudioOutput();
 }
 
 bool FFPlayer::is_audio_output_playing() const {
-    return impl_ != nullptr && impl_->audio_output != nullptr &&
-           !impl_->audio_output_failed.load() &&
-           impl_->audio_output->IsPlaying();
+    return backend_ != nullptr && backend_->IsAudioOutputPlaying();
 }
 
 void FFPlayer::set_volume(float value) {
-    if (impl_ == nullptr || !std::isfinite(value)) return;
-    impl_->volume.store(std::max(0.0f, std::min(8.0f, value)));
+    if (backend_ != nullptr) backend_->SetVolume(value);
 }
 
 float FFPlayer::volume() const {
-    return impl_ != nullptr ? impl_->volume.load() : 1.0f;
+    return backend_ != nullptr ? backend_->Volume() : 1.0f;
 }
 
 void FFPlayer::set_muted(bool value) {
-    if (impl_ != nullptr) impl_->muted.store(value);
+    if (backend_ != nullptr) backend_->SetMuted(value);
 }
 
 bool FFPlayer::is_muted() const {
-    return impl_ != nullptr && impl_->muted.load();
+    return backend_ != nullptr && backend_->IsMuted();
 }

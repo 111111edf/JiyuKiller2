@@ -43,12 +43,12 @@
 | --- | --- | --- | --- | --- |
 | `base` | 静态库 | `Lib\<Platform>_d\base_d.lib` / `Lib\<Platform>\base.lib` | `Main.exe`、`Hook.dll` | 基础设施：字符串/文件/进程/网络/线程/消息循环/加密/压缩 |
 | `Core` | 静态库 | `Lib\<Platform>_d\Core.lib` / `Lib\<Platform>\Core.lib` | `Main.exe` | 业务核心：功能开关、注入、报文、画面改写、清理 |
-| `Media` | 静态库 | `Lib\<Platform>_d\Media.lib` / `Lib\<Platform>\Media.lib` | `Main.exe`（经 Core 使用） | FFmpeg 播放封装 + DirectSound 输出 |
+| `Media` | 静态库 | `Lib\<Platform>_d\Media.lib` / `Lib\<Platform>\Media.lib` | `Main.exe`（经 Core 使用） | FFmpeg 播放封装（可选 Media Foundation 后端）+ DirectSound 输出 |
 | `DuiLib` | 静态库 | `Lib\<Platform>_d\DuiLib.lib` / `Lib\<Platform>\DuiLib.lib` | `Main.exe` / `Main.dll` | 界面库（本仓库定制版） |
 | `ui_components` | 静态库 | `Lib\<Platform>_d\ui_components_d.lib` / `Lib\<Platform>\ui_components.lib` | `Main.exe` / `Main.dll` | DuiLib 扩展控件（CEF、文件列表、窗口管理等） |
 | `libcef_dll_wrapper` | 静态库 | `Lib\<Platform>_d\libcef_dll_wrapper_d.lib` / `Lib\<Platform>\libcef_dll_wrapper.lib` | `Main.exe`（Release/Cpl_Release 链接） | CEF 109 的 C++↔C 封装层 |
 | `libInjecter` | 静态库 | `Lib\<Platform>_d\libInjecter.lib` / `Lib\<Platform>\libInjecter.lib` | `Main.exe`、`Hook.dll` | 远程内存读写、特征码、IAT/E8 改写、远程调用 stub |
-| `Main` | 应用程序 / 动态库 | `Run\<Config>_<Platform>\Main.exe` 或 `Main.dll` | 最终程序 | 主界面、页面、Lua 脚本、资源打包 |
+| `Main` | 应用程序 / 动态库 | `Run\<Config>_<Platform>\Main.exe` 或 `Main.dll` | 最终程序 | 主界面、页面、Lua 脚本运行时、资源打包 |
 | `Hook` | 动态库 | `Run\<Config>_<Platform>\Hook.dll` | 注入到极域学生端 | 画面替换、脏矩形改写、窗口消息过滤 |
 
 说明：
@@ -67,7 +67,7 @@
 | `Base/third_party/*` | 编入 `base.lib` | zlib、minizip-ng、json、chrome atomicops 等 |
 | `Core/third_party/miniz` | 编入 `Core.lib` | ZIP 读写 |
 | `Media/3rdparty/ffmpeg` | `Media.vcxproj` 的 include 根 | FFmpeg 头文件；导入库在 `Lib/` |
-| `Main/third_party/lua`、`luabridge` | 编入 `Main.exe` | Lua 5.4 与 LuaBridge |
+| `Main/third_party/lua`、`luabridge` | 编入 `Main.exe` | Lua 5.5 与 LuaBridge 3.1 |
 | `Hook/3rdparty/minhook` | 编入 `Hook.dll` | API Hook 引擎 |
 | `libInjecter/third_party/asmjit` | 编入 `libInjecter.lib` | 远程调用 stub 的汇编器 |
 | `UILib/third_party/cef_wrapper` | 独立工程（见上表） | CEF 封装层与运行时 |
@@ -161,7 +161,7 @@ foreach ($c in 'Debug','Release','Cpl_Debug','Cpl_Release') {
                         │                Main.exe / Main.dll          │
                         │  入口 Entry.cpp · 主窗口 MainWindow          │
                         │  页面 Page/PageManager · 复合控件 Custom*    │
-                        │  Lua 脚本 UserScript · 资源 res.zip/Style.zip│
+                        │  Lua 脚本 Script/* · 资源 res.zip/Style.zip│
                         └───────┬───────────────┬─────────────┬───────┘
                                 │               │             │
                    ┌────────────▼───┐   ┌───────▼──────┐  ┌───▼────────────┐
@@ -189,7 +189,7 @@ foreach ($c in 'Debug','Release','Cpl_Debug','Cpl_Release') {
 
 - `base`：与业务无关的 Win32 基础设施（消息循环、线程、网络、文件、加密、压缩）。
 - `Core`：机房工具箱的业务核心，控制端的所有"动作"都在这里（功能开关、远程命令、画面改写、注入）。
-- `Media`：FFmpeg 视频/音频播放与 DirectSound 输出，供 Core 的监控画面使用。
+- `Media`：FFmpeg 视频/音频播放（可选 Media Foundation 后端）与 DirectSound 输出，供 Core 的监控画面使用。
 - `DuiLib`：界面框架；`ui_components` 在其上提供 CEF、文件列表、窗口管理等扩展。
 - `libInjecter`：注入与内存改写工具箱（Hook 的技术底座）。
 - `Main`：控制端 UI 与入口，EXE/CPL 双形态。
