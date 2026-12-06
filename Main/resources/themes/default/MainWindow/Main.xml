@@ -116,8 +116,7 @@
 
 				<!-- ==================== 高级功能页 ==================== -->
 				<CustomTitleBar name="TitleHacker" titletextid="TAB_HACKFEATURE_PAGE" backbutton="false" visible="false"/>
-				<VListBox name="ContentHacker" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">
-					<CustomEdit name="EditPort" dataid="FEATURE_SETPORT"
+				<VListBox name="ContentHacker" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">					<CustomEdit name="EditPort" dataid="FEATURE_SETPORT"
 								titletextid="FEATURE_SETPORT" contenttextid="FEATURE_SETPORT_CONTENT"
 								edittext="4705" editwidth="64" inputtype="number"/>
 					<CustomEdit name="EditChannel" dataid="FEATURE_SETCHANNEL"
@@ -180,6 +179,27 @@
 					</HBox>
 				</VListBox>
 			</VBox>
+		</HBox>
+		<!-- 脚本高风险操作确认层：浮动覆盖整个客户区，默认隐藏，由 ScriptConfirmOverlay 控制 -->
+		<HBox name="ScriptConfirmLayer" float="true" width="stretch" height="stretch" bkcolor="#A0000000" visible="false">
+			<Control width="stretch"/>
+			<VBox name="ScriptConfirmPanel" width="480" height="248" bkcolor="BackgroundDefault" bordersize="1" bordercolor="ThemeTransparent9" padding="20,16,20,16" valign="center">
+				<Label class="h1Black" name="ScriptConfirmTitle" height="26" text="脚本请求"/>
+				<Control height="6"/>
+				<Label class="Content" name="ScriptConfirmMessage" height="26" text=""/>
+				<Control height="2"/>
+				<Label class="Content2" name="ScriptConfirmTarget" height="26" text=""/>
+				<Control height="6"/>
+				<CheckBox class="CheckBox EditText" name="ScriptConfirmAlways" width="stretch" height="26" text="总是允许（本次运行有效）"/>
+				<Control height="stretch"/>
+				<HBox height="26">
+					<Control width="stretch"/>
+					<Button class="Button ButtonText" name="ScriptConfirmAllow" width="84" height="26" text="同意"/>
+					<Control width="8"/>
+					<Button class="Button ButtonText" name="ScriptConfirmDeny" width="84" height="26" text="拒绝"/>
+				</HBox>
+			</VBox>
+			<Control width="stretch"/>
 		</HBox>
 	</VBox>
 </Window>

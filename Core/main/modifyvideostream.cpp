@@ -271,6 +271,7 @@ bool SetModifyVideoStreamVideoFromFile(const std::string& src) {
     opt.hw_mode = FFPlayer::HwFrameMode::DownloadToSystem;
     opt.sync_to_pts = true;
     opt.loop = true;
+    opt.enable_hw = true;
     // 本功能只把画面写入共享内存，没有音频输出通道；避免无谓的音频解码。
     opt.enable_audio = false;
     opt.external_buf = bits;

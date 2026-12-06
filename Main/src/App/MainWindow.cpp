@@ -1,6 +1,9 @@
 #include "MainWindow.h"
 
-#include "Script/UserScript.h"
+#include "App/HostBridge.h"
+#include "Script/ScriptConfirmOverlay.h"
+#include "Script/ScriptDispatcher.h"
+#include "Script/ScriptRuntime.h"
 #include "resources/resource.h"
 #include "Core/utils/Tool.h"
 #include "Core/main/main.h"
@@ -19,9 +22,11 @@
 #include "Base/network/network_util.h"
 #include "Controls/CustomItemFactory.h"
 #include "Common/CustomDefines.h"
+#include "Common/Localization.h"
 #include "Common/UiHelper.h"
 #include "Pages/Pages.h"
 #include "Bootstrap/AppGlobal.h"
+#include "logger/LiteLog.hpp"
 
 namespace {
 	void RemoveZero(std::wstring& Src) {
@@ -64,6 +69,10 @@ MainWindow::MainWindow()
 	: ClassName(GetRandomStringW(4))
 { }
 MainWindow::~MainWindow() {
+	// 先关闭脚本运行时：取消挂起的网络请求并释放 Lua 回调引用
+	script::ScriptRuntime::Get().Shutdown();
+	ConfirmOverlay.reset();
+	if (ScriptDispatcher_) ScriptDispatcher_->SetWindow(nullptr);
 	// 先请求设备列表扫描停下，避免扫描线程在本对象销毁后继续回调
 	cancelFlag->store(true, std::memory_order_release);
 	delete ThreadFetchProcess; // 先停掉并 join 抓取线程，回调不会再访问本对象
@@ -76,7 +85,7 @@ MainWindow::~MainWindow() {
 	ProcessDescriptionInfo_.clear();
 	for (auto* Process : Processes) ::free(Process);
 	Processes.clear();
-	UserScriptBridge::UninitGlobalObjects();
+	HostBridge::Shutdown();
 	HBRUSH h = (HBRUSH)SelectObject(hWindowdc, oldBrush);
 	if (h != hBrush) {
 		assert(0);
@@ -101,8 +110,8 @@ Control* MainWindow::CreateControl(const std::wstring& pstrClass) {
 	return CreateCustomControl(pstrClass);
 }
 void MainWindow::InitWindow() {
-	UserScriptBridge::InitGlobalObjects();
-	UserScriptBridge::AutoLoadControlerProcess();
+	HostBridge::Initialize();
+	HostBridge::AttachControlerProcess();
 	Main::hWnd = m_hWnd;
 	Winver = win32::GetWindowsVer();
 	if (Winver <= 9908) {
@@ -112,6 +121,14 @@ void MainWindow::InitWindow() {
 	}
 	InitDefaultSettings();
 	InitElements();
+	// 脚本运行时：VM、沙箱、内置 API、主窗口内的确认层与任务投递器
+	ConfirmOverlay = std::make_unique<script::ScriptConfirmOverlay>(this);
+	ScriptDispatcher_ = std::make_shared<script::ScriptDispatcher>(m_hWnd);
+	script::ScriptEngine::Options scriptOptions;
+	std::string scriptError;
+	if (!script::ScriptRuntime::Get().Initialize(ScriptDispatcher_, ConfirmOverlay.get(), scriptOptions, &scriptError)) {
+		LOG_ERROR_T("SCRIPT", "初始化失败：%s", scriptError.c_str());
+	}
 	InitIcon();
 	win32::DwmSetMargin(m_hWnd, 1, 1, 32, 1);
 	hWindowdc = GetWindowDC(m_hWnd);
@@ -120,6 +137,27 @@ void MainWindow::InitWindow() {
 
 	Main::InitSocket();
 }
+void MainWindow::HandleScriptTasks() {
+	if (!ScriptDispatcher_) return;
+	// 确认层是模态的：期间不执行脚本回调，确认结束后由确认层重新投递唤醒消息
+	if (ConfirmOverlay && ConfirmOverlay->IsConfirming()) return;
+
+	std::vector<std::function<void()>> tasks;
+	ScriptDispatcher_->TakeTasks(tasks);
+	for (auto& task : tasks) {
+		if (!task) continue;
+		try {
+			task();
+		}
+		catch (const std::exception& ex) {
+			LOG_ERROR_T("SCRIPT", "脚本任务执行异常：%s", ex.what());
+		}
+		catch (...) {
+			LOG_ERROR_T("SCRIPT", "脚本任务执行未知异常");
+		}
+	}
+}
+
 void MainWindow::InitIcon() {
 	HICON hIcon = LoadIconW(g_hInstance, MAKEINTRESOURCE(IDI_ICON));
 	::PostMessageW(m_hWnd, WM_SETICON, ICON_SMALL, (LPARAM)hIcon);
@@ -172,6 +210,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			break;
 		}
 		case WM_DESTROY: {
+			if (ScriptDispatcher_) ScriptDispatcher_->SetWindow(nullptr);
 			::PostQuitMessage(0);
 			break;
 		}
@@ -248,7 +287,13 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
    			return 0;
    		}
 		case WM_CLOSE: {
+			// 脚本确认层是模态的：确认期间不允许关闭主窗口
+			if (ConfirmOverlay && ConfirmOverlay->IsConfirming()) return 0;
 			break;
+		}
+		case script::kScriptTaskMessage: {
+			HandleScriptTasks();
+			return 0;
 		}
 		case WM_SETOWNER: {
 			if (!IsWindow((HWND)wParam)) return 0;
@@ -680,7 +725,7 @@ bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 	if (!args || !args->pSender) return false;
 	std::wstring Tag = args->pSender->GetName();
 	if (Tag == _BtnAutoSelect) {
-		bool ret = UserScriptBridge::AutoLoadControlerProcess();
+		bool ret = HostBridge::AttachControlerProcess();
 		delete ThreadFetchProcess;
 		ThreadFetchProcess = nullptr;
 		if (ret) {
@@ -1062,7 +1107,7 @@ bool MainWindow::ShowOpenVideoDialog() {
 		free(szBuffer);
 		return false;
 	}
-	bool ret = UserScriptBridge::OpenVideo(szBuffer);
+	bool ret = HostBridge::OpenVideo(szBuffer);
 	free(szBuffer);
 	if (!ret) goto l1;
 	if (!Main::pShareProps) goto l1;

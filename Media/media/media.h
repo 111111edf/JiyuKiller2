@@ -14,8 +14,16 @@
 #include <shared_mutex>
 #include <string>
 
+class IPlayerBackend;
+
 class FFPlayer {
 public:
+    enum class Backend {
+        FFmpeg,           // 默认：FFmpeg 软/硬解 + DirectSound
+        MediaFoundation,  // Media Foundation Source Reader
+        Auto,             // 按容器扩展名选首选后端，失败回退另一个
+    };
+
     enum class PixelFmt {
         Native,   // 保持解码器原始格式（零拷贝，回调里看 native_format）
         RGB24,    // 转 RGB24，便于直接上屏 / 贴图
@@ -83,6 +91,10 @@ public:
     // 回调中调用。
 
     struct Options {
+        // 默认 FFmpeg，保持既有调用方行为；切到 MediaFoundation 时由内部
+        // 的 MFPlayer 实现（第一版仅视频）。
+        Backend  backend = Backend::FFmpeg;
+
         PixelFmt out_fmt = PixelFmt::Native;
         int      out_width = 0;        // 0 = 跟随源
         int      out_height = 0;       // 0 = 跟随源
@@ -94,7 +106,9 @@ public:
         bool     letterbox = false;
 
         // 硬件解码
-        bool          enable_hw = false;
+        // enable_hw 默认开启：open() 时用真实解码验证硬解可用后采用，
+        // 设备创建、解码或下载到系统内存任一失败都回退软解。
+        bool          enable_hw = true;
         HwDeviceType  hw_device_type = HwDeviceType::Auto;
         HwFrameMode   hw_mode = HwFrameMode::DownloadToSystem;
 
@@ -134,6 +148,9 @@ public:
 
     bool open(const char* url, Options opt = Options{});
     void close();
+
+    // 当前实际使用的后端（Auto 解析后会变成 FFmpeg / MediaFoundation）。
+    Backend active_backend() const;
 
     bool start();
     void stop();
@@ -175,5 +192,11 @@ public:
 
 private:
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    bool OpenWithBackend(Backend target, const char* url, Options opt);
+    std::unique_ptr<IPlayerBackend> backend_;
+    Backend active_backend_ = Backend::FFmpeg;
+    // 门面保存回调，切换后端后迁移到新后端（调用方通常在 open 前设置）。
+    FrameCallback frame_cb_;
+    AudioCallback audio_cb_;
+    std::mutex cb_mtx_;
 };

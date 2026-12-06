@@ -105,8 +105,10 @@ PostBuild: $(SolutionDir)upload.exe $(Configuration)_$(Platform)
 | `src/Controls/CustomItems.h`、`Custom*.cpp` | 复合项契约、`CustomBaseItem<BoxT>`、7 个复合项实现 | 是 |
 | `src/Controls/CustomItemFactory.*`、`CustomVideoPlayer.*` | 标签工厂、视频画面控件 | 是 |
 | `src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` | 页面框架（无独立 PageManager.h） | 是 |
-| `src/Script/{UserScript.*,UserScriptBridge.cpp,UserScriptPage.cpp}` | Lua 封装、宿主门面、空壳页 | 是 |
-| `third_party/lua/*.c`、`third_party/luabridge/*` | Lua 5.4 源码（含 `luac.c`）、LuaBridge 头 | 是 / 仅头 |
+| `src/Script/*` | 脚本运行时：`ScriptEngine`、`ScriptSandbox`、`ScriptGuard`、`ScriptApi*`、`ScriptClasses`、`ScriptConfirmOverlay`、`ScriptDispatcher`、`ScriptRuntime`、`ScriptTypes` | 是 |
+| `src/App/HostBridge.*` | 宿主能力门面（原 `UserScriptBridge`，与 Lua 无关） | 是 |
+| `src/Common/Localization.h` | `_TT` 本地化宏 | 是 |
+| `third_party/lua/*.c`、`third_party/luabridge/*` | Lua 5.5 源码（含 `luac.c`）、LuaBridge 3.1 头 | 是 / 仅头 |
 | `resources/{Main.rc,resource.h,icon.ico,res.zip,Style.zip}` | RC 与嵌入资源 | RC 引用 |
 | `resources/themes/default/{global.xml,MainWindow/Main.xml}`、`lang/*.ini` | 主题与语言包 | 打包 |
 | `resources/Main.manifest`、`Main_EnableXPStyle.manifest` | 清单（仅前者被嵌入） | 部分 |
@@ -126,9 +128,10 @@ LoadWindow
  │   │          LoadStringTable(GetZipData(L"lang/zh_CN.ini"))
  │   │          new MainWindow → Create(...) → CenterWindow → ShowWindow
  │   │            └─ WM_CREATE → OnCreate → builder.Create(Main.xml) → InitWindow()
- │   │                 ├─ UserScriptBridge::InitGlobalObjects()   // Main::Init() 装键盘钩子
- │   │                 ├─ AutoLoadControlerProcess()、Main::hWnd = m_hWnd
+ │   │                 ├─ HostBridge::Initialize()                // Main::Init() 装键盘钩子
+ │   │                 ├─ HostBridge::AttachControlerProcess()、Main::hWnd = m_hWnd
  │   │                 ├─ InitDefaultSettings() → InitElements()
+ │   │                 ├─ ScriptRuntime::Initialize(...)           // VM + 沙箱 + API + 确认层 + 投递器
  │   │                 ├─ InitIcon()、DwmSetMargin(1,1,32,1)、建黑刷
  │   │                 └─ Main::InitSocket()
  │   ├─ 消息循环：WM_DESTROY → PostQuitMessage → OnFinalMessage → delete this
@@ -138,7 +141,7 @@ LoadWindow
 
 窗口创建（`MainThread.cpp:13`）：`Create(NULL, L"", WS_SYSMENU|WS_POPUP|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX|WS_CAPTION, WS_EX_APPWINDOW|WS_EX_TOPMOST, false, UiRect(0,0,0,0))`；类名是构造期 `GetRandomStringW(4)`，类样式 `UI_CLASSSTYLE_FRAME|CS_DBLCLKS`；`GetSkinFolder()=="MainWindow"`、`GetSkinFile()=="Main.xml"`。
 
-**释放顺序**（`MainWindow::~MainWindow`）：`cancelFlag->store(true)` → `delete ThreadFetchProcess`（停抓取线程）→ `delete pPageManager` → 释放 `ProcessDescriptionInfo_` 与进程快照 → `UserScriptBridge::UninitGlobalObjects()`（`Main::UnInit()` + `Main::hWnd=NULL`）→ 还原/删除画刷、`ReleaseDC`。控件树随窗口由 duilib 销毁，`WindowImplBase::OnFinalMessage` 里 `delete this`，故 `new MainWindow` 无需手工释放。
+**释放顺序**（`MainWindow::~MainWindow`）：`ScriptRuntime::Shutdown()`（先取消挂起的网络请求并释放 Lua 回调引用）→ 释放确认层与任务投递器 → `cancelFlag->store(true)` → `delete ThreadFetchProcess`（停抓取线程）→ `delete pPageManager` → 释放 `ProcessDescriptionInfo_` 与进程快照 → `HostBridge::Shutdown()`（`Main::UnInit()` + `Main::hWnd=NULL`）→ 还原/删除画刷、`ReleaseDC`。控件树随窗口由 duilib 销毁，`WindowImplBase::OnFinalMessage` 里 `delete this`，故 `new MainWindow` 无需手工释放。
 
 **单实例与保护**：
 
@@ -216,15 +219,115 @@ LoadWindow
 
 ## 8. Lua 脚本扩展
 
-工程编译完整 Lua 5.4（`*.c` 含 `luac.c`）与 LuaBridge，并有三层封装，**但没有任何调用点**：
+工程编译 Lua 5.5 与 LuaBridge 3.1。脚本层按职责分层，**VM 在主窗口初始化时就绪，但不自动加载任何 `.lua`**；C++ 侧通过 `ScriptRuntime::Get()` 显式载入与调用。
 
-| 组件 | 源码行为 | 是否接入 |
+### 8.1 分层
+
+| 文件 | 职责 |
+| --- | --- |
+| `ScriptTypes.*` | 跨边界值 `ScriptValue`（nil/bool/int/number/UTF-8 string/table）与 `IScriptDispatcher` |
+| `ScriptEngine.*` | `lua_State` 生命周期、沙箱/API 装配、`LoadScript`/`UnloadScript`、C++→Lua 调用、错误与 traceback、重入保护 |
+| `ScriptSandbox.*` | 裁掉 `io/debug/loadfile/dofile` 与 `os` 的危险函数；受限 `require`（只允许脚本根目录、拒绝路径穿越、只收文本 chunk） |
+| `ScriptGuard.*` | 高风险操作授权：`(操作类型, 脚本, 规范化目标)` 会话内缓存；无确认界面时一律拒绝 |
+| `ScriptApi.*` | `jk` 命名空间与统一注册入口；`print` 重定向到宿主日志 |
+| `ScriptApiHost.*` | `jk.host`：宿主能力（进程/注入/功能开关/远程命令/打开视频） |
+| `ScriptApiFile.*` | `jk.file.read/write/exists/list`，全部经 `ScriptGuard` |
+| `ScriptApiNet.*` | `jk.net.http/cancel`：先授权，再由后台线程执行 HTTP，完成后投递回 UI 线程回调 |
+| `ScriptClasses.*` | `jk.Process`（pid/name/path/alive），LuaBridge 类注册示例 |
+| `ScriptConfirmOverlay.*` | 主窗口内的模态确认层（`Main.xml` 的浮动层），带“总是允许（本次运行有效）” |
+| `ScriptDispatcher.*` | 后台结果投递队列；窗口消息只作唤醒，任务随投递器析构清空 |
+| `ScriptRuntime.*` | 组合根：`ScriptGuard` + `ScriptEngine` + 确认界面，提供 C++ 载入入口 |
+| `App/HostBridge.*` | 原 `UserScriptBridge` 迁出：`Main::Init/UnInit`、按 `StudentMain.exe` 取 PID、打开视频 |
+
+### 8.2 C++ → Lua
+
+```cpp
+script::ScriptRuntime& rt = script::ScriptRuntime::Get();
+std::string error;
+rt.LoadScript("demo", L"F:\\path\\demo.lua", &error);   // 执行模块，必须 return table 或 nil
+std::vector<script::ScriptValue> results;
+rt.CallModule("demo", "Start", {}, false, &results, &error);                        // function M.Start()
+rt.CallModule("demo", "Tick", {script::ScriptValue(100)}, true, &results, &error);   // function M:Tick(ms)
+rt.CallGlobal("GlobalAdd", {script::ScriptValue(1), script::ScriptValue(2)}, &results, &error);
+rt.UnloadScript("demo", &error);
+```
+
+* 载入语义：读文件（UTF-8 源码）→ 编译（文本模式）→ 执行一次 → 返回值必须是 table（nil 视为空表），否则报错；模块表存 registry，卸载时释放。
+* 参数支持 nil/bool/整数/浮点/UTF-8 字符串/表（表限 16 层、1024 项）；返回值逐项转换，超过限制报错而不是截断。
+* 所有入口都有重入保护：脚本正在执行时，再次 `Load/Call/RunFunction` 返回“脚本引擎正忙”。
+* 错误带 `luaL_traceback`，写入 `SCRIPT` 日志标签。
+
+### 8.3 Lua → C++
+
+* `jk.host`：`target_pid()`、`set_target_pid(pid)`、`find_process(name)`、`injected()`、`start_inject()`、`end_inject()`、`set_feature(name, bool)`、`set_pause(bool)`、`paused()`、`set_allow_top(bool)`、`set_dont_capture(bool)`、`set_fullscreen_action(name)`、`open_video(path)`、`send_shutdown(ip, action, content, delay)`（action 为 `shutdown`/`reboot`/`close_window`）、`send_chat/open_url/open_program/lock_input/blackscreen/unlock_blackscreen`、`status()`、`log(msg)`。直接转调 `Main::*`，与 UI 行为同源。
+* `jk.file`：`read(path)`、`write(path, data[, append])`、`exists(path)`、`list(dir)`；相对路径基于脚本根目录；读/写上限 16MB，目录列表上限 4096 项（每项 `{name, is_dir}`）；每次外部访问都通过 `ScriptGuard` 询问。
+* `jk.net`：`http(opts, callback) -> id | nil, err`，`opts = {url, method, headers = {字符串键值}, body, timeout_ms}`；只允许 http/https；`cancel(id)`；回调 `callback(ok, response)`，`response = {ok, status, reason, body, headers, error}`。
+* `jk.Process`：LuaBridge 注册的 C++ 类，`local p = jk.Process(pid); p:pid()/p:name()/p:path()/p:alive()`。
+* `jk.version`、`print`。
+
+### 8.4 高风险操作确认
+
+1. `ScriptGuard::Authorize(kind, script, target)`：先查会话缓存，未命中调用 `IConfirmSink`。
+2. `ScriptConfirmOverlay` 在主窗口内显示浮动层（不新建原生窗口），覆盖整个客户区；`MainWindow` 在确认期间拦截 `WM_CLOSE`，脚本任务队列延后。
+3. 用户可选“拒绝 / 同意 / 总是允许（本次运行有效）”；“总是”只写入内存缓存，进程退出即失效。
+4. 没有确认界面（如初始化失败）时 `Authorize` 直接拒绝，脚本得到 `nil, err`，不会静默放行。
+5. 授权键：文件/目录用 `GetFullPathName` 规范化并转小写；网络用 host（小写）；脚本名参与键，A 脚本的授权不能被 B 脚本复用。
+
+### 8.5 异步网络与线程
+
+* 所有 `ScriptEngine`/`ScriptRuntime` 调用必须在 UI 线程；engine 非线程安全，用重入标志兜底。
+* `jk.net.http` 在返回前完成授权，然后把请求交给 `std::thread`；HTTP 响应经 `ScriptDispatcher::PostToMainThread` 投递回 UI 线程，再执行 Lua 回调。
+* 挂起请求上限 8；卸载脚本会取消该脚本的请求并释放回调引用；`ScriptRuntime::Shutdown` 先取消全部请求再 `lua_close`，后台线程只持有 `shared_ptr` 的投递器与存活标记，不会触碰已释放的 VM。
+
+### 8.6 接入状态与限制
+
+* 运行时默认脚本根：`<程序目录>\scripts`（可由 `ScriptEngine::Options::scriptRoot` 覆盖）。
+* **不会自动加载脚本**；需要由 C++ 显式调用 `ScriptRuntime::Get().LoadScript(...)`。`MainWindow` 只在 `InitWindow` 创建运行时。
+* 脚本页（原 `UserScriptPage`）没有职责，已删除；当前没有脚本管理 UI。
+* `jk.host` 直接调用 `Main::*`，不额外确认；文件/网络之外的高风险动作（远程关机、锁屏等）视为脚本被授予的宿主能力。
+* `总是允许` 不落盘；确认层依赖 `Main.xml` 中 `ScriptConfirmLayer` 等控件，缺失时所有文件/网络操作被拒绝。
+* HTTP 请求本身不可中断：`jk.net.cancel` 只是让结果被丢弃，后台线程仍会跑到超时/完成。
+* 独立验证程序（不依赖 Main/DuiLib/Core）位于 `Temp/ScriptProbe/`，覆盖沙箱、双向调用、受限 require、文件授权缓存/拒绝、`jk.Process`、本地 HTTP 200/OK 与错误处理；`msbuild Temp\ScriptProbe\ScriptProbe.vcxproj /p:Configuration=Release /p:Platform=x64` 后运行 `bin\ScriptProbe.exe`。
+
+### 8.7 测试脚本与验证矩阵
+
+`Run\<Config>_<Platform>\scripts\test.lua` 是分项测试脚本（配套 `helper.lua`），入口：
+
+```lua
+M.RunAll(selfPid, filePath, httpUrl) -- 返回 {total, passed, failed, skipped, items}
+M.CheckHttp()                        -- HTTP 回调后检查 200/OK
+```
+
+C++ 调用方式（窗口显示后）：
+
+```cpp
+std::vector<script::ScriptValue> summary;
+std::string error;
+script::ScriptRuntime::Get().LoadScript("test", scriptPath, &error);
+script::ScriptRuntime::Get().CallModule(
+    "test", "RunAll",
+    { script::ScriptValue((int64_t)GetCurrentProcessId()),
+      script::ScriptValue(std::string("test_out.txt")),
+      script::ScriptValue(std::string("http://127.0.0.1:8000/")) },
+    false, &summary, &error);
+// summary[0] = { total, passed, failed, skipped, items }
+```
+
+覆盖与结果（probe + mock 宿主）：
+
+| 范围 | 项数 | 结果 |
 | --- | --- | --- |
-| `UserScriptManager` | `luaL_newstate()`；删除 `os/io/debug/loadstring/dofile/loadfile/package.loadlib`；`LoadScript` 用 `luaL_loadfilex(...,"t")` + `luaL_ref`；`CallFunction` 用 `rawgeti`+`getfield`+`pcall`，参数 `LuaArg{Nil/Boolean/Number/String}`；`RunMod` 调 `"Main"."Start"` | **否**（全工程无实例） |
-| `UserScriptBridge` | 宿主门面：`InitGlobalObjects()→Main::Init()`、`UninitGlobalObjects()→Main::UnInit()`、`AutoLoadControlerProcess()→按 StudentMain.exe 取 PID`、`OpenVideo()→Main::SetModifyVideoStreamVideoFromFile`、`LoadPlugin()` 空实现 | 是（被 `MainWindow` 调用），**与 Lua 无关** |
-| `UserScriptPage` | 构造函数/析构为空且 `private` | 否 |
+| `test.lua`：沙箱、命名空间、宿主只读/可逆开关/参数校验、`jk.Process`、`load`/`require`、错误、受控文件、异步 HTTP | 70 | 65 通过，0 失败，5 跳过 |
+| `ScriptProbe` 自身：引擎装配、C++→Lua、受限 `require/load`、文件授权缓存/拒绝、本地 HTTP 200/OK、错误处理 | 34 | 全部通过 |
 
-即"脚本扩展"是预留接口：VM 会建、沙箱会裁剪，但不加载任何 `.lua`，也没注册宿主函数（`luabridge::getGlobalNamespace(...)` 整段被注释）。宿主能力实际由 `MainWindow` 直调 `UserScriptBridge`。另：`UserScript.cpp:5` 的 `bool IsOfficial = false;` 是**局部变量**，遮蔽同名成员，沙箱裁剪总执行（MSVC 静态分析已报"未初始化成员"）。`_TT(x)` 宏定义在 `Script/UserScript.h:9`，UI 的本地化宏实际依赖脚本层头文件。
+跳过项（脚本内显式 SKIP，需要真实环境/人工操作）：
+
+* `start_inject` / `end_inject`：真实注入，需要 `StudentMain.exe`。
+* `set_dont_capture`：涉及反截图，按约定不自动调用。
+* `open_video`：真实画面替换，需要视频文件。
+* `send_*` 成功路径：需要学生端在线；脚本只验证非法参数被拒绝，不发送真实命令。
+
+在 Main 中运行 `test.lua` 时，文件/网络项会弹出确认层，需要人工选择；`TestHostToggles` 会短暂改变窗口置顶/暂停并恢复，应在受控环境运行。生产 `jk.host` 的真实 Core 副作用（注入、远程命令）不在自动验证范围内，需按跳过项人工验证。
 
 ## 9. 资源与打包
 
@@ -263,7 +366,8 @@ MainThread ── GetZipData(L"lang/zh_CN.ini") → LoadStringTable
 | `libInjecter` | 库 | 远程内存 / DLL 注入 |
 | `logger/LiteLog.hpp` | 仅头 | `_Logger::InitLogger`、`LOG_WARN` |
 | FFmpeg、zlib、dsound | 库 | 解码/缩放/重采样、ZIP 读取、音频 |
-| Lua 5.4 + LuaBridge | 源码/头 | 见第 8 节（未接入） |
+| Lua 5.5 + LuaBridge 3.1 | 源码/头 | 见第 8 节（VM 与双向调用） |
+| Base 文件/HTTP 工具 | 库（已含在 `base.lib`） | `nbase::ReadFileToString`/`WriteFile`/`FileHandle`、`nbase::HttpConnection`（脚本文件与网络 API 复用，不另造轮子） |
 
 包含根：`$(ProjectDir)src;$(ProjectDir)third_party;.\;..\;..\UILib`，对应 `"Pages/Pages.h"`、`"lua/lua.hpp"`、`"resources/resource.h"`、`"Core/main/main.h"`、`"Duilib/UIlib.h"` 五种前缀。
 
@@ -284,7 +388,7 @@ MainThread ── GetZipData(L"lang/zh_CN.ini") → LoadStringTable
 | # | README 说法 | 代码实际 |
 | --- | --- | --- |
 | 1 | `Bootstrap/InitZIPRes.cpp` 静态期写入 `g_hInstance` | 该文件**不存在**；`AppGlobal.cpp:5` 直接 `HINSTANCE g_hInstance = (HINSTANCE)&__ImageBase;`。工程中对应的 `<ClCompile>` 条目已移除，README 仍保留旧描述 |
-| 2 | Script 提供"Lua 脚本扩展（VM、桥接、页面）" | 三层代码都在，但 VM 从未实例化、桥接不含 Lua 调用、页面为空壳；运行时无 Lua |
+| 2 | Script 提供"Lua 脚本扩展（VM、桥接、页面）" | 已重构为 `Script/*` 分层：VM/沙箱/授权/API/确认层齐全，但默认不加载任何脚本，也没有脚本管理页面；C++ 通过 `ScriptRuntime::Get().LoadScript(...)` 显式接入 |
 | 3 | 预生成事件会重新生成 `Style.zip` | 正确；但 `7z a` 只追加/更新，zip 里残留已删除的 `lang\zh_CN - 副本.ini` |
 | 4 | （未提）上传失败不影响构建 | PostBuild 无错误处理，`upload.exe` 非 0 会让 MSBuild 以 `MSB3073` 失败（除非它恒返回 0） |
 | 5 | RC 嵌入 `res.zip`（`IDR_ZIP_DATA`） | 确在 `Main.rc:13` 嵌入，但无任何 `OpenResZip(IDR_ZIP_DATA,…)` → 死资源，只增体积 |
@@ -298,6 +402,7 @@ README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"
 
 * 8 配置共用 `IntDir=..\Temp\Main\`：`obj`/`tlog`/`.cod` 同目录，交替配置构建会互相覆盖。
 * Debug/Cpl_Debug 不链接 `CommCtrlBoxes.lib`、`nim_libcef.lib`、`libcef_dll_wrapper.lib`，Release/Cpl_Release 才链接；用到 CEF/CommCtrlBoxes 符号时 Debug 会先炸在链接期。
+* 本工作区 `Lib\x64\` 只有 `CommCtrlBoxes.pdb`、没有 `CommCtrlBoxes.lib`，因此 Release/Cpl_Release 的链接会以 `LNK1181` 失败（既有环境问题，与脚本改动无关）；`Debug|x64` 的 `ClCompile` 与 `Build` 已通过。
 * `AdvancedVectorExtensions` 要求 CPU 支持 AVX；静态 CRT 故部署不需 VC 运行库；所有配置定义 `_CONSOLE` 但 `SubSystem=Windows`，只有 `_DEBUG` 才 `ShowConsole()`。
 * `Cpl_Debug|Win32` 把 `_CPL_MODE` 写在 `%(PreprocessorDefinitions)` 之前、x64 写在之后，效果相同，属笔误级不一致。
 * `config.txt` 的 `local_*` 指向 `F:\proj\JK2\Run\...`（与本工作区不符），且 `file_Cpl_*` 写的是 `Main.exe`，CPL 配置会漏传 `Main.dll`。
@@ -309,6 +414,11 @@ README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"
 * `FilterDevices()` 用 `SearchProc_mtx` 而非 `SearchDevice_mtx` 加锁，与写入方语义不一致。
 * `~MainWindow` 在 `SelectObject` 返回值不等于 `hBrush` 时 `assert(0)` 后直接 `return`，跳过 `ReleaseDC`。
 * `CPL_NEWINQUIRE` 用系统图标 `IDC_ICON`，与程序图标 `IDI_ICON` 不一致。
+* 脚本层只在 UI 线程执行；`ScriptEngine`/`ScriptRuntime` 没有线程锁，跨线程调用会触发重入保护或数据竞争。
+* 确认层是 `Main.xml` 里的浮动控件，控件缺失时 `ScriptConfirmOverlay::IsAvailable()` 为 false，所有文件/网络操作被拒绝；修改 `Main.xml` 的 `ScriptConfirm*` 名字必须同步 `Common/CustomDefines.h` 的宏。
+* `jk.net.cancel` 只丢弃结果，不能中断已发出的 HTTP 请求；后台线程数量上限 8。
+* “总是允许”只在内存里，退出即失效；没有持久化权限文件。
+* `jk.host` 与 UI 共享 `Main::*` 全局状态，脚本调用改变的是当前运行时的真实功能开关；不额外弹确认。
 
 ## 13. 参考文件清单
 
@@ -321,8 +431,10 @@ README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"
 | `Main/src/Common/{CustomDefines.h,UiHelper.h,CheckUIAccess.cpp,Logger.cpp,Console.cpp}` | 控件名/`dataid` 宏、事件模板、UIAccess、日志、控制台 |
 | `Main/src/Controls/{CustomItems.h,CustomItemFactory.cpp,CustomVideoPlayer.*}` | 复合项契约、标签工厂、画面控件 |
 | `Main/src/Pages/{Pages.h,Page.cpp,PageManager.cpp}` | 页面可见性规则 |
-| `Main/src/Script/{UserScript.*,UserScriptBridge.cpp,UserScriptPage.cpp}` | Lua 封装与宿主门面 |
-| `Main/resources/{Main.rc,resource.h,Main.manifest}`、`themes/default/MainWindow/Main.xml` | 嵌入资源、清单、静态界面 |
+| `Main/src/Script/*` | 脚本运行时（第 8 节）：`ScriptEngine`、`ScriptSandbox`、`ScriptGuard`、`ScriptApi*`、`ScriptClasses`、`ScriptConfirmOverlay`、`ScriptDispatcher`、`ScriptRuntime`、`ScriptTypes` |
+| `Main/src/App/HostBridge.*`、`Main/src/Common/Localization.h` | 宿主能力门面、`_TT` 宏 |
+| `Main/resources/{Main.rc,resource.h,Main.manifest}`、`themes/default/MainWindow/Main.xml` | 嵌入资源、清单、静态界面（含脚本确认层） |
+| `Temp/ScriptProbe/` | 不依赖 Main/DuiLib/Core 的脚本层验证程序（沙箱、双向调用、文件/HTTP） |
 | `Main/README.md` | 工程自述（差异见 12 节） |
 | `config.txt`、`cpltest/Main.cpp` | 上传清单、CPL 调试宿主 |
 | `UILib/Duilib/Core/{WindowBuilder.cpp,GlobalManager.cpp}`、`Utils/WinImplBase.cpp` | 标签解析顺序、ZIP/语言加载、`delete this` |
