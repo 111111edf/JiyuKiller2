@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClInclude Include="resources\resource.h">
@@ -40,7 +40,46 @@
     <ClInclude Include="src\Pages\Pages.h">
       <Filter>src\Pages</Filter>
     </ClInclude>
-    <ClInclude Include="src\Script\UserScript.h">
+    <ClInclude Include="src\App\HostBridge.h">
+      <Filter>src\App</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Common\Localization.h">
+      <Filter>src\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptApi.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptApiFile.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptApiHost.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptApiNet.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptClasses.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptConfirmOverlay.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptDispatcher.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptEngine.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptGuard.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptRuntime.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptSandbox.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptTypes.h">
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="third_party\lua\lapi.h">
@@ -316,13 +355,43 @@
     <ClCompile Include="src\Pages\PageManager.cpp">
       <Filter>src\Pages</Filter>
     </ClCompile>
-    <ClCompile Include="src\Script\UserScript.cpp">
+    <ClCompile Include="src\App\HostBridge.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptApi.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
-    <ClCompile Include="src\Script\UserScriptBridge.cpp">
+    <ClCompile Include="src\Script\ScriptApiFile.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
-    <ClCompile Include="src\Script\UserScriptPage.cpp">
+    <ClCompile Include="src\Script\ScriptApiHost.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptApiNet.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptClasses.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptConfirmOverlay.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptDispatcher.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptEngine.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptGuard.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptRuntime.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptSandbox.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptTypes.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="third_party\lua\lapi.c">

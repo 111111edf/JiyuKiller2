@@ -502,6 +502,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="resources\resource.h" />
+    <ClInclude Include="src\App\HostBridge.h" />
     <ClInclude Include="src\App\MainThread.h" />
     <ClInclude Include="src\App\MainWindow.h" />
     <ClInclude Include="src\Bootstrap\AppGlobal.h" />
@@ -509,13 +510,25 @@
     <ClInclude Include="src\Common\CheckUIAccess.h" />
     <ClInclude Include="src\Common\Console.h" />
     <ClInclude Include="src\Common\CustomDefines.h" />
+    <ClInclude Include="src\Common\Localization.h" />
     <ClInclude Include="src\Common\Logger.h" />
     <ClInclude Include="src\Common\UiHelper.h" />
     <ClInclude Include="src\Controls\CustomItemFactory.h" />
     <ClInclude Include="src\Controls\CustomItems.h" />
     <ClInclude Include="src\Controls\CustomVideoPlayer.h" />
     <ClInclude Include="src\Pages\Pages.h" />
-    <ClInclude Include="src\Script\UserScript.h" />
+    <ClInclude Include="src\Script\ScriptApi.h" />
+    <ClInclude Include="src\Script\ScriptApiFile.h" />
+    <ClInclude Include="src\Script\ScriptApiHost.h" />
+    <ClInclude Include="src\Script\ScriptApiNet.h" />
+    <ClInclude Include="src\Script\ScriptClasses.h" />
+    <ClInclude Include="src\Script\ScriptConfirmOverlay.h" />
+    <ClInclude Include="src\Script\ScriptDispatcher.h" />
+    <ClInclude Include="src\Script\ScriptEngine.h" />
+    <ClInclude Include="src\Script\ScriptGuard.h" />
+    <ClInclude Include="src\Script\ScriptRuntime.h" />
+    <ClInclude Include="src\Script\ScriptSandbox.h" />
+    <ClInclude Include="src\Script\ScriptTypes.h" />
     <ClInclude Include="third_party\lua\lapi.h" />
     <ClInclude Include="third_party\lua\lauxlib.h" />
     <ClInclude Include="third_party\lua\lcode.h" />
@@ -589,6 +602,7 @@
     <ClInclude Include="third_party\luabridge\Vector.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\App\HostBridge.cpp" />
     <ClCompile Include="src\App\MainThread.cpp" />
     <ClCompile Include="src\App\MainWindow.cpp" />
     <ClCompile Include="src\Bootstrap\AppGlobal.cpp" />
@@ -610,9 +624,18 @@
     <ClCompile Include="src\Entry.cpp" />
     <ClCompile Include="src\Pages\Page.cpp" />
     <ClCompile Include="src\Pages\PageManager.cpp" />
-    <ClCompile Include="src\Script\UserScript.cpp" />
-    <ClCompile Include="src\Script\UserScriptBridge.cpp" />
-    <ClCompile Include="src\Script\UserScriptPage.cpp" />
+    <ClCompile Include="src\Script\ScriptApi.cpp" />
+    <ClCompile Include="src\Script\ScriptApiFile.cpp" />
+    <ClCompile Include="src\Script\ScriptApiHost.cpp" />
+    <ClCompile Include="src\Script\ScriptApiNet.cpp" />
+    <ClCompile Include="src\Script\ScriptClasses.cpp" />
+    <ClCompile Include="src\Script\ScriptConfirmOverlay.cpp" />
+    <ClCompile Include="src\Script\ScriptDispatcher.cpp" />
+    <ClCompile Include="src\Script\ScriptEngine.cpp" />
+    <ClCompile Include="src\Script\ScriptGuard.cpp" />
+    <ClCompile Include="src\Script\ScriptRuntime.cpp" />
+    <ClCompile Include="src\Script\ScriptSandbox.cpp" />
+    <ClCompile Include="src\Script\ScriptTypes.cpp" />
     <ClCompile Include="third_party\lua\lapi.c" />
     <ClCompile Include="third_party\lua\lauxlib.c" />
     <ClCompile Include="third_party\lua\lbaselib.c" />

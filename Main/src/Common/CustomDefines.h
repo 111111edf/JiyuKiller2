@@ -153,3 +153,12 @@ enum FeaturesHacker {
 #define WM_REMOVEPROCESSITEM (WM_USER + 2)
 // WM_ONVIDEOFRAME 由 Core 的“修改画面”功能投递，定义在 Core/build/defines.h
 // （随 Core/main/main.h 一并引入），这里不再重复定义，避免两处维护。
+
+// ——— 脚本高风险操作确认层（Main.xml 中预置，由 ScriptConfirmOverlay 显示） ———
+#define _ScriptConfirmLayer			L"ScriptConfirmLayer"
+#define _ScriptConfirmTitle			L"ScriptConfirmTitle"
+#define _ScriptConfirmMessage		L"ScriptConfirmMessage"
+#define _ScriptConfirmTarget		L"ScriptConfirmTarget"
+#define _ScriptConfirmAlways		L"ScriptConfirmAlways"
+#define _ScriptConfirmAllow			L"ScriptConfirmAllow"
+#define _ScriptConfirmDeny			L"ScriptConfirmDeny"

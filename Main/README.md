@@ -13,6 +13,7 @@ Main/
 └─ src/                              本工程自有 C++ 代码
    ├─ Entry.cpp                      入口：LoadWindow / wWinMain / CPlApplet
    ├─ App/                           应用层：主线程与主窗口
+   │  ├─ HostBridge.{h,cpp}          宿主能力门面（Main::Init/UnInit、取控制端 PID、打开视频）
    │  ├─ MainThread.{h,cpp}          UI 线程，加载主题与语言包
    │  └─ MainWindow.{h,cpp}          主窗口，组装页面与控件
    ├─ Bootstrap/                     启动初始化：全局状态、进程保护、资源句柄
@@ -21,6 +22,7 @@ Main/
    │  └─ InitZIPRes.cpp              静态初始化期写入 g_hInstance
    ├─ Common/                        公共定义与基础工具
    │  ├─ CustomDefines.h             页面 ID、控件名宏（对应 Main.xml 的 name）、功能项 dataid 宏
+   │  ├─ Localization.h              _TT 本地化宏（界面文本 id → 语言包）
    │  ├─ UiHelper.h                  AsCtrl / WithSwitch / AddCustomItem 等模板工具
    │  ├─ Logger.{h,cpp}              日志
    │  ├─ Console.{h,cpp}             调试控制台
@@ -34,14 +36,26 @@ Main/
    │  ├─ Pages.h                     Page / PageManager
    │  ├─ Page.cpp
    │  └─ PageManager.cpp
-   └─ Script/                        Lua 脚本扩展
-      ├─ UserScript.{h,cpp}          脚本虚拟机与调用封装
-      ├─ UserScriptBridge.cpp        脚本可调用的宿主功能
-      └─ UserScriptPage.cpp
+   └─ Script/                        Lua 脚本扩展（详见 docs/07-main.md 第 8 节）
+      ├─ ScriptEngine.{h,cpp}        VM 生命周期、载入/执行、C++→Lua 调用
+      ├─ ScriptSandbox.{h,cpp}       标准库裁剪、受限 require
+      ├─ ScriptGuard.{h,cpp}         高风险操作授权（会话内缓存，不落盘）
+      ├─ ScriptApi.{h,cpp}           内置 API 注册入口（jk 命名空间）
+      ├─ ScriptApiHost.{h,cpp}       jk.host：宿主能力
+      ├─ ScriptApiFile.{h,cpp}       jk.file：受控文件访问
+      ├─ ScriptApiNet.{h,cpp}        jk.net：受控异步 HTTP(S)
+      ├─ ScriptClasses.{h,cpp}       jk.Process：Lua 可见的 C++ 类
+      ├─ ScriptConfirmOverlay.{h,cpp} 主窗口内的模态确认层（不新建原生窗口）
+      ├─ ScriptDispatcher.{h,cpp}    后台结果投递到 UI 线程
+      ├─ ScriptRuntime.{h,cpp}       组合根与 C++ 载入入口
+      └─ ScriptTypes.{h,cpp}         C++/Lua 跨边界值类型
+
+运行目录 `Run\<Config>_<Platform>\scripts\` 下的 `test.lua` + `helper.lua` 是脚本层分项测试脚本，
+入口与验证矩阵见 `docs/07-main.md` 第 8.7 节。
 
 third_party/                         第三方源码（随工程编译，勿改）
-├─ lua/                              Lua 5.4 源码（*.c 直接参与编译）
-└─ luabridge/                        LuaBridge 头文件库
+├─ lua/                              Lua 5.5 源码（*.c 直接参与编译）
+└─ luabridge/                        LuaBridge 3.1 头文件库
 
 resources/                           运行时资源与嵌入资源（会被打包/嵌入）
 ├─ Main.rc                          RC 脚本；嵌入 icon.ico、res.zip、Style.zip
@@ -164,8 +178,9 @@ msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
   `CustomControls/src/` 与 `PageManager/src/` 的“头文件在外、实现在 src”结构已拉平，头文件与实现同目录。
 * 包含结构统一为 `src` 与 `third_party` 两个根，删除了失效的 `.\build`、`..\Core\include\`。
 * 削减包含耦合：`MainThread.h` 改为前置声明 `MainWindow`；`MainWindow.h` 不再传递包含
-  `Script/UserScript.h`（Lua/LuaBridge 头不再泄漏进 UI 头）；`Entry.cpp` 去掉未使用的
-  `MainWindow.h`、`resource.h`；`UiHelper.h` 补齐 `<string>/<tuple>/<type_traits>`。
+  脚本头文件（Lua/LuaBridge 头不再泄漏进 UI 头）；`_TT` 本地化宏从脚本头移到
+  `Common/Localization.h`；`Entry.cpp` 去掉未使用的 `MainWindow.h`、`resource.h`；
+  `UiHelper.h` 补齐 `<string>/<tuple>/<type_traits>`。
 * 清理：RC 中间文件 `RCa02424`、`RCa33316`、`RCb02424`、`Style.zip.tmp`；
   重复的 7z 工具；工程中失效的 `..\Upload.cmd` 引用。
 * 删除完全被注释的死文件 `CustomTitleBar_old.cpp`、`CustomToolBar.cpp`（内容仍保留在整理前的备份中）。

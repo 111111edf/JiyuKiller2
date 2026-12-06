@@ -13,12 +13,43 @@ Media/
 ├─ Media.vcxproj / .filters       Media 静态库工程
 ├─ media/
 │   ├─ media.h / media.cpp        FFPlayer：视频 + 音频、硬件解码、pimpl
+│   ├─ mfplayer.h / mfplayer.cpp  MFPlayer：Media Foundation 第二后端（视频）
 │   └─ directsound.h / .cpp       DirectSound 16-bit PCM 输出
 ├─ 3rdparty/
 │   └─ ffmpeg/                    FFmpeg 7.x 头文件（avcodec/avformat/avutil/
 │                                  swresample/swscale 等）
 └─ Temp/video_verify/             验证程序与测试素材（不参与工程编译）
 ```
+
+## Media Foundation 后端（MFPlayer，内部）
+
+`Media/media/mfplayer.*` 是 `FFPlayer` 内部可选的第二个解码后端，基于 Media
+Foundation Source Reader（链接 `mfplat.lib` / `mfreadwrite.lib` /
+`mfuuid.lib`）。调用方仍然只使用 `FFPlayer`，通过 `Options::backend` 选择：
+
+```cpp
+FFPlayer::Options options;
+options.backend = FFPlayer::Backend::MediaFoundation;  // 默认 FFmpeg
+player.open("video.mp4", options);
+```
+
+公共头不暴露 `IMFSourceReader` / `IMFSample` / `IMFMediaBuffer` 等类型；
+输出契约与 FFmpeg 后端一致：`VideoFrame::data` / `linesize` 输出像素指针，
+指针仅在回调期间有效。
+
+- 支持：视频 RGB32 → BGR24 / RGB24 / Native、I420（YUV420P）、缩放 / letterbox、
+  外部 DIB 缓冲、PTS 节流、暂停 / 恢复、seek、循环、运行期 resize；音频 PCM
+  S16 / S16P / Float / FloatP（回调或 DirectSound 输出）、音量 / 静音；
+- ZeroCopy 不支持（MF 需要 DXGI 资源，与 CPU 像素指针契约冲突；`Auto` 会自动
+  回退 FFmpeg）；硬解设备选择不适用（MF 一版为软解）；
+- MF 硬解/ZeroCopy 暂未启用：已验证 D3D11 硬件解码与 DXGI texture 可获取，但
+  同步 Source Reader 在 Stop 时无法可靠中断，且 CPU 下载数据不可用；需要异步
+  reader 才能安全实现；
+- `Options::backend = Auto`：MP4 / MOV / AVI / ASF / 3GP 等优先 MF，其余优先
+  FFmpeg；open 失败自动换另一个；
+- 格式覆盖受系统 Media Foundation 限制（MP4 / MOV / M4A / AVI / ASF / 3GP 等，
+  不含 MKV / FLV / TS 等），不能替代 FFmpeg 后端的全格式覆盖；
+- 依赖系统 DLL `mfplat.dll` / `mfreadwrite.dll`，无需随程序分发。
 
 ## FFPlayer
 
@@ -31,6 +62,8 @@ FFmpeg 状态、解码线程、音视频队列、PTS 时钟和硬件设备都在
 
 - 视频：软解 / 硬解（下载到系统内存或 ZeroCopy）、RGB24 / BGR24 / YUV420P /
   Native、缩放、letterbox、外部 DIB 缓冲、PTS 节流、暂停 / 恢复、seek、循环；
+  硬解默认开启，`open()` 用真实解码探测，设备创建 / 解码 / 下载任一失败自动
+  回退软解（虚拟机、无 GPU 或驱动异常时不会黑屏）；
 - 音频：FFmpeg 解码，libswresample 重采样为 S16 / S16P / Float / FloatP；
   可指定输出采样率 / 声道数（最多 8），音量 0..8、静音；
 - 未设置 `AudioCallback` 且 `Options::enable_audio_output` 为 `true` 时，
@@ -110,12 +143,17 @@ if (output.Open(48000, 2, 16)) {
 - include 目录：`Media/`、解决方案根、`Media/3rdparty/ffmpeg`；
 - `Media` 不链接 FFmpeg / DirectSound；最终可执行程序需要链接
   `Media.lib`、FFmpeg 导入库（avcodec/avformat/avutil/swscale/swresample）、
-  `dsound.lib`、`ole32.lib`；
+  `dsound.lib`、`ole32.lib`；`MFPlayer` 由 `mfplayer.cpp` 的
+  `#pragma comment(lib, ...)` 链接 `mfplat.lib` / `mfreadwrite.lib` /
+  `mfuuid.lib`，使用方无需额外配置；
 - 解决方案中 `Core` 与 `Main` 都依赖 `Media`；`Main` 的
   `AdditionalDependencies` 已加入 `Media.lib;dsound.lib`，DelayLoad 加入
   `swresample-5.dll`；
 - 运行目录中的 `avcodec-61.dll` / `avformat-61.dll` / `avutil-59.dll` /
   `swscale-8.dll` / `swresample-5.dll` 必须齐全。
+- FFmpeg 许可证：当前 7.1.1 构建未启用 `--enable-gpl` / `--enable-version3` /
+  `--enable-nonfree`，适用 LGPL v2.1 or later；文本见
+  `3rdparty/ffmpeg/LICENSE.md` 与 `COPYING.LGPLv2.1`（`COPYING.GPLv2/3` 为参考）。
 
 ## 验证
 

@@ -69,6 +69,12 @@ using ControlMap = std::map<std::wstring, ControlInfo>;
 using ProcessList_t = std::vector<PSYSTEM_PROCESS_INFORMATION>;
 using DeviceInfoList_t = std::vector<DeviceInfo>;
 using pProcDescInfoCache_t = std::map<std::wstring, ProcDescInfo*>;
+
+namespace script {
+class ScriptConfirmOverlay;
+class ScriptDispatcher;
+} // namespace script
+
 class MainWindow : public WindowImplBase {
 public:
 	MainWindow();
@@ -108,6 +114,9 @@ public:
 	void InitDefaultSettings();
 
 	bool ShowOpenVideoDialog();
+
+	/// 执行脚本后台线程投递到 UI 线程的任务（WM_SCRIPT_TASK）
+	void HandleScriptTasks();
 
 	// ==============	 基本功能 - 选择进程页面	==============
 
@@ -201,4 +210,8 @@ public:
 	HBRUSH hBrush = NULL;
 	HBRUSH oldBrush = NULL;
 	std::wstring ClassName;
+
+	// 脚本运行时：确认层与任务投递器由窗口持有，生命周期与窗口一致
+	std::unique_ptr<script::ScriptConfirmOverlay> ConfirmOverlay;
+	std::shared_ptr<script::ScriptDispatcher> ScriptDispatcher_;
 };
