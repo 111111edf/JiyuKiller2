@@ -1046,7 +1046,7 @@ bool MainWindow::ShowOpenVideoDialog() {
 	size_t length = MAX_PATH * sizeof(WCHAR) * 4;
 	PWCH szBuffer = (PWCH)malloc(length);
 	if (!szBuffer) return false;
-	szBuffer[0] = L'\0';
+	ZeroMemory(szBuffer, length);
 	OPENFILENAME ofn = { 0 };
 	std::wstring lpstrInitialDir = win32::GetCurrentModuleDirectory();
 	ofn.hInstance = g_hInstance;
@@ -1064,14 +1064,13 @@ bool MainWindow::ShowOpenVideoDialog() {
 	}
 	bool ret = UserScriptBridge::OpenVideo(szBuffer);
 	free(szBuffer);
-	if (ret) {
-		if (!Main::pShareProps) goto l1;
-		if (auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView)) {
-			Player->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
-			Player->SetVideoDC(Main::EnableModifyVideoStream ? Main::hVideoFrameDC : 0);
-		}
-		return true;
+	if (!ret) goto l1;
+	if (!Main::pShareProps) goto l1;
+	if (auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView)) {
+		Player->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
+		Player->SetVideoDC(Main::EnableModifyVideoStream ? Main::hVideoFrameDC : 0);
 	}
+	return true;
 l1:
 	std::wstring ErrMsg = GetErrorMessage(Main::Lasterr);
 	if (Main::Lasterr == CORE_FFMPEG_ERROR) ErrMsg += Main::GetFFmpegErrorW();
