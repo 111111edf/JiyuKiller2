@@ -164,7 +164,8 @@ LoadWindow
 | `WM_NCHITTEST` | 7px 调节区，四角优先，返回 `HTTOPLEFT`… |
 | `WM_NCPAINT` | 仅 `Winver <= 9908` 时 `PatBlt` 手绘边框 |
 | `WM_NCACTIVATE` | `Winver > 9908` 时切换 `_Title` 的 `bkcolor`（`ThemeTransparent14/10`） |
-| `WM_DISPLAYCHANGE`/`WM_SIZE` | 按容器宽高比重算画面尺寸与 letterbox/pillarbox 边距 |
+| `WM_DISPLAYCHANGE` | 屏幕/分辨变化：`ReLoadModifyVideoStreamTargetSize` 重建共享帧，再把新的 `pShareProps` 尺寸 `SetVideoSize` 给预览控件 |
+| `WM_SIZE` | 不处理（预览的 letterbox/pillarbox 由 `VideoPlayerControl` 绘制时按视频宽高比计算，见下） |
 | `WM_ADDPROCESSITEM` | `wParam` = `new std::vector<ProcessInfo>`，UI 线程消费并释放；无人接管也释放 |
 | `WM_ONVIDEOFRAME` | 新帧 → `GetControl<VideoPlayerControl>(_VideoPlayerView)->Invalidate()` |
 | `WM_ONFETCHDEVICE` | `(ip,this)` 追加设备项；`(this,1)` 扫描结束 |
@@ -203,13 +204,15 @@ LoadWindow
 | `CustomhKeyPanel` | `CustomCommonItem` | 继承上表；运行期 `SetDesthKey` 绑定 `CustomhKey` |
 | `CustomTitleBar` | `CustomBaseItem<HBox>` | `titletext`/`titletextid`、`backbutton`（`"true"`） |
 | `CustomListItem` | `CustomBaseItem<CheckHBox>` | `text`（行文本）；运行期 `DoEdit`/`ApplyEdit`/`RemoveEdit`/`FocusEdit`、`SetCheckIconVisible`/`SetCheckIconStatus`、`SetEnableToolButton`、`SetEditCommitCallback`、`SetDeleteCallback` |
-| `VideoPlayer` | `VideoPlayerControl : Control` | 无（`SetVideoDC`/`SetVideoSize`） |
+| `VideoPlayer` | `VideoPlayerControl : Control` | 无（`SetVideoDC`/`SetVideoSize`）；画面按视频宽高比在控件内居中，多余部分由控件自身黑底呈现（`CalcDestRect`） |
 
 **`CustomListItem` 的编辑与删除**：两条回调都是 `CtrlEvent`（`std::function<bool(CtrlEventArgs&)>`），事件来源是本组件（`CtrlEventArgs::EventCtrl`）。编辑提交回调 `SetEditCommitCallback`：输入框失去焦点时调用，输入框当前文本放在 `Param1`（`const std::wstring*`），返回 true 写回行文本并销毁输入框，返回 false 丢弃本次编辑、输入框保留（需要时可 `FocusEdit` 取回焦点）；回调为空时沿用“失焦即放弃编辑”。删除回调 `SetDeleteCallback`：点击删除按钮时先调用，返回 false 取消删除（例如确认框取消），回调为空时直接删除本项；回调里若已把本项从父容器移除，本组件不再重复移除。行选择状态（`Selected`/`IsSelected`，`ListItem` class 的 `selectednormalimage`）与内嵌 `CheckIcon` 的复选状态（`SetCheckIconStatus`/`GetCheckIconStatus`）是两个独立状态，不联动。
 
 **`CustomListItem` 的行布局**：自身是 HBox，`Title` 的固定宽度设为 `DUI_LENGTH_STRETCH`（`CustomListItem.cpp:17`），剩余宽度由 HBox 分配；`CheckIcon`/`EditButton`/`DeleteButton` 是 26px 固定宽，它们的显隐变化会自动触发重排。`SetMinWidth` 只是下限钳制（且拒绝负值），不能用它做拉伸，详见 `docs/04-duilib.md` §5.3。
 
 **`CustomListItem` 的行内输入框**：`DoEdit()` 里 `new RichEdit` 并插到 `Title` 的位置。`RichEdit` 的原生窗口是在控件挂进窗口时按 `m_lTwhStyle` 创建的（`RichEdit::DoInit`，`Control/RichEdit.cpp`），所以单行样式 `SetWinStyle(ES_LEFT | ES_AUTOHSCROLL)` **必须在 `AddAt` 之前**调用，否则会按默认的 `ES_MULTILINE` 创建成多行输入框（`SetWinStyle` 只改 `m_lTwhStyle`，不会改动已建好的原生窗口）。
+
+**视频预览的画面摆放**：`VideoPlayerControl::Paint` 先画控件背景（`bkcolor="TextDefault"` 黑底），再用 `CalcDestRect(m_rcItem, videosize, rcDest)` 算出画面矩形并 `StretchBlt`；画面保持 `videosize` 的宽高比、在控件内居中，至少铺满控件的一个方向，多余部分就是控件自身的黑边。**目标矩形在每次绘制时按当前控件矩形计算**，所以窗口缩放、列表滚动、分辨率变化都自然正确，不依赖 `WM_SIZE` 算边距（`WM_SIZE` 早于布局，那时 `GetWidth/GetHeight` 还是上一次的尺寸；且用容器 VBox 而不是画面父 HBox 的尺寸，会算出多余的黑框甚至把画面压成 0 尺寸——这正是"全黑/半黑/固定黑框"的来源）。`SetVideoDC`/`SetVideoSize` 变化时会 `Invalidate` 立即重绘。画面是 GDI 直接画进渲染上下文的 DIB，列表滚动后能否正确呈现还取决于 D3D11 后端的脏区登记（按设备坐标换算 `windowOrg`，见 `docs/04-duilib.md` §5.4），否则滚动后画面会被黑块覆盖。验证程序：`Temp/videopreview/build.cmd`（对 `CalcDestRect` 做用例 + 全量不变量扫描）；`Temp/videopreview/build_present.cmd`（D3D11 后端下滚动 0/40/120 的呈像检查）。
 
 **设备列表项与数据**：每个显示项是 `CustomListItem`，用 `CustomItem::SetFlag/GetFlag` 关联它在 `DeviceInfodata` 中的索引（位置与索引始终一致，“添加设备”项恒在末尾）。扫描线程在 `OnHostAlive` 里入队数据并确定索引，`WM_ONFETCHDEVICE` 的 `wParam` 带的就是这个索引（不能等 UI 线程处理时再取 `size()-1`：UI 会批量处理消息，那时 `size()` 已经变了）。`MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs&)` 同时挂在两条回调上，用原始事件类型区分：`kEventKillFocus` → `CheckInputIPValid` 校验并回写 `DeviceInfodata[索引].ipaddr`；`kEventClick` → `DeviceListRemoveItem` 删除数据与显示项并重排后面项的索引。失效/取消返回 false，项与输入框都保留。
 

@@ -283,8 +283,15 @@ struct RenderContext_D3D11::Impl
 
 	/** True when the DIB may differ from the content texture (GDI wrote to it). */
 	bool DibMayBeModified() const { return dibDirtyFull || !dibDirtyRect.IsRectEmpty(); }
-	/** Records a GDI write of the given destination rect (union). */
+	/** Records a GDI write of the given destination rect (union). Rect is in device coords. */
 	void MarkDibModified(const UiRect& rc);
+	/**
+	 * Records a GDI write whose rect is in logical (window origin) coordinates.
+	 * GDI draws happen on a DC whose window origin is windowOrg, so the touched
+	 * DIB pixels are shifted by -windowOrg; the upload copies dibDirtyRect in
+	 * device coordinates, hence the shift has to be applied here.
+	 */
+	void MarkDibModifiedLogical(const UiRect& rc);
 	/** Records a GDI write of unknown extent: the next upload covers everything. */
 	void MarkDibModifiedFull();
 	/** Records that the texture changed in rc and must be copied back to the DIB. */
@@ -1113,6 +1120,23 @@ void RenderContext_D3D11::Impl::MarkDibModified(const UiRect& rc)
 		dibDirtyRect = rc;
 	else
 		dibDirtyRect.Union(rc);
+}
+
+void RenderContext_D3D11::Impl::MarkDibModifiedLogical(const UiRect& rc)
+{
+	if (dibDirtyFull)
+		return;
+	if (rc.IsRectEmpty())
+	{
+		MarkDibModifiedFull();
+		return;
+	}
+	// 逻辑坐标 -> 设备坐标：GDI 绘制时 DC 的窗口原点是 windowOrg。
+	// 滚动容器（ScrollableBox::PaintChild）会平移窗口原点，漏掉这一步会把
+	// 未画过的区域标记成已修改，上传后纹理上出现黑块/残影。
+	UiRect device = rc;
+	device.Offset(-windowOrg.x, -windowOrg.y);
+	MarkDibModified(device);
 }
 
 void RenderContext_D3D11::Impl::MarkSyncPending(const UiRect& rc, bool startFrame)
@@ -2526,7 +2550,7 @@ HRESULT RenderContext_D3D11::BitBlt(int x, int y, int cx, int cy, HDC hdcSrc,
 	::SetWindowOrgEx(impl_->hdc, impl_->windowOrg.x, impl_->windowOrg.y, nullptr);
 	BOOL result = ::BitBlt(impl_->hdc, x, y, cx, cy, hdcSrc, xSrc, yScr, rop);
 	if (result)
-		impl_->MarkDibModified(UiRect(x, y, x + cx, y + cy));
+		impl_->MarkDibModifiedLogical(UiRect(x, y, x + cx, y + cy));
 	return result ? S_OK : HRESULT_FROM_WIN32(::GetLastError());
 }
 
@@ -2542,7 +2566,7 @@ bool RenderContext_D3D11::StretchBlt(int xDest, int yDest, int widthDest, int he
 		hdcSrc, xSrc, yScr, widthSrc, heightSrc, rop);
 	::SetStretchBltMode(impl_->hdc, oldMode);
 	if (result)
-		impl_->MarkDibModified(UiRect(xDest, yDest, xDest + widthDest, yDest + heightDest));
+		impl_->MarkDibModifiedLogical(UiRect(xDest, yDest, xDest + widthDest, yDest + heightDest));
 	return result == TRUE;
 }
 
@@ -2557,7 +2581,7 @@ bool RenderContext_D3D11::AlphaBlend(int xDest, int yDest, int widthDest, int he
 	BOOL result = ::AlphaBlend(impl_->hdc, xDest, yDest, widthDest, heightDest,
 		hdcSrc, xSrc, yScr, widthSrc, heightSrc, blend);
 	if (result)
-		impl_->MarkDibModified(UiRect(xDest, yDest, xDest + widthDest, yDest + heightDest));
+		impl_->MarkDibModifiedLogical(UiRect(xDest, yDest, xDest + widthDest, yDest + heightDest));
 	return result == TRUE;
 }
 
