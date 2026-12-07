@@ -98,8 +98,8 @@
 								  titletextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE" contenttextid="FEATURE_OPENMODIFYVIDEOSTREAMFILE_CONTENT"
 								  buttontextid="TITLE_OPEN" visible="false"/>
 					<!-- 修改画面预览：画面由 VideoPlayer 控件拉伸绘制 -->
-					<VBox name="GROUP_MODIFYVIDEOPRIVIEW" height="280" visible="false">
-						<HBox name="ModifyVideoPriview_frame" height="240" margin="8,8,8,0">
+					<VBox name="GROUP_MODIFYVIDEOPRIVIEW" height="340" visible="false">
+						<HBox name="ModifyVideoPriview_frame" height="320" margin="8,8,8,0">
 							<VideoPlayer name="VideoPlayerView" bkcolor="TextDefault"/>
 						</HBox>
 						<HBox name="ModifyVideoPriview_Control"></HBox>
