@@ -50,6 +50,15 @@
 								  titletextid="FEATURE_STARTBYSYSTEM" contenttextid="FEATURE_STARTBYSYSTEM_CONTENT"
 								  buttontextid="TITLE_RUN"/>
 				</VListBox>
+				<!-- ==================== 程序设置 - 插件管理页 ==================== -->
+				<CustomTitleBar name="TitlePluginManage" dataid="FEATURE_PLUGINMANAGE_BACK"
+								titletextid="FEATURE_PLUGINMANAGE" backbutton="true" visible="false">
+					<Control/>
+					<RichEdit class="Edit EditText" name="EDIT_SEARCHPLUGINBOX" width="200" height="26"
+							  autohscroll="true" valign="center" align="vcenter"/>
+				</CustomTitleBar>
+				<!-- 插件列表：列表项（含每项的操作按钮）由代码按进程数据动态创建 -->
+				<VListBox name="PluginList" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false"/>
 
 				<!-- ==================== 基本功能页 ==================== -->
 				<CustomTitleBar name="TitleBasic" titletextid="TAB_BASICFEATURE_PAGE" backbutton="false" visible="false"/>

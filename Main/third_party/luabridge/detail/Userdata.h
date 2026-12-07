@@ -382,7 +382,7 @@ protected:
 /**
  * @brief Wraps a class object stored in a Lua userdata.
  *
- * The lifetime of the object is managed by Lua. The object is constructed inside the userdata using placement new.
+ * The lifetime of the object is Managed by Lua. The object is constructed inside the userdata using placement new.
  */
 template <class T>
 class UserdataValue : public Userdata
@@ -532,7 +532,7 @@ private:
 /**
  * @brief Wraps a pointer to a class object inside a Lua userdata.
  *
- * The lifetime of the object is managed by C++.
+ * The lifetime of the object is Managed by C++.
  */
 class UserdataPtr : public Userdata
 {
@@ -618,7 +618,7 @@ private:
 /**
  * @brief Wraps an external value type to a class object inside a Lua userdata.
  *
- * The lifetime of the object is managed by Lua. The object is constructed inside the userdata using an
+ * The lifetime of the object is Managed by Lua. The object is constructed inside the userdata using an
  * already constructed object provided externally, and it is destructed by a deallocator function provided.
  */
 template <class T>
@@ -910,7 +910,7 @@ struct StackHelper
 /**
  * @brief Pass by value.
  *
- * Lifetime is managed by Lua. A C++ function which accesses a pointer or reference to an object outside the activation record in which it was
+ * Lifetime is Managed by Lua. A C++ function which accesses a pointer or reference to an object outside the activation record in which it was
  * retrieved may result in undefined behavior if Lua garbage collected it.
  */
 template <class T>
@@ -943,7 +943,7 @@ struct StackHelper<T, false>
 /**
  * @brief Lua stack conversions for pointers and references to class objects.
  *
- * Lifetime is managed by C++. Lua code which remembers a reference to the value may result in undefined behavior if C++ destroys the object.
+ * Lifetime is Managed by C++. Lua code which remembers a reference to the value may result in undefined behavior if C++ destroys the object.
  * The handling of the const and volatile qualifiers happens in UserdataPtr.
  */
 template <class C, bool ByContainer>

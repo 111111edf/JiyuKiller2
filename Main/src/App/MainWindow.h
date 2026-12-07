@@ -173,14 +173,14 @@ public:
 		return it->second.Get<T>();
 	}
 
-	// 运行期需要修改属性/取值的控件全部登记在这里，不再为每个控件单独留成员
-	ControlMap Controls;
+	
+	ControlMap			Controls;							   // 运行期需要修改属性/取值的控件全部登记在这里，不再为每个控件单独留成员
 
 	PageManager*		pPageManager				= nullptr; // 页面管理器
 	Page*				SettingPage					= nullptr; // 设置页面
 	Page*				BasicPage					= nullptr; // 基本功能页面
 	Page*				HackerPage					= nullptr; // 高级功能页面
-	ThreadTimer*		ThreadFetchProcess			= nullptr;
+	ThreadTimer*		ThreadFetchProcess			= nullptr; // 拉取进程
 	DWORD				LastProcCount				= (DWORD)-1;
 	DWORD				CurrentProc					= (DWORD)-1;
 	DWORD				Winver						= 0;

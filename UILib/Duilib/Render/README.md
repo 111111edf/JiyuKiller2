@@ -37,6 +37,7 @@ Render/
 4. `GetDC()` 之后外部 GDI/GDI+ 写入 DIB 时，下一次 D3D11 绘制前会把 DIB 上传回纹理，保证两套绘制互不丢失。
 5. 镜像 DC 与 D3D11 裁剪栈保持同步：矩形/圆角裁剪同时应用到 HDC 区域和像素着色器，因此 RichEdit、CEF、wke、加载动画等直接往 `GetDC()` 里画的控件也会被父级/圆角裁剪正确约束。
 6. `BitBlt`/`StretchBlt`/`AlphaBlend` 仍由 GDI 执行（接口本身以 HDC 为源/目标），执行前先同步 D3D11 内容到 DIB，执行后标记 DIB 需要回传。
+   登记脏区必须换算成**设备坐标**：这几个调用传的是逻辑坐标，而 GDI 绘制时 DC 的窗口原点是 `windowOrg`（滚动容器 `ScrollableBox::PaintChild` 会平移它），所以实际写到的 DIB 像素是 `逻辑矩形 - windowOrg`。漏掉这个换算（`MarkDibModifiedLogical` 之前的写法）时，滚动后的画面区上传的是错误区域：画面上边缘残留上一帧像素、画面下方被 DIB 的旧内容盖成黑块——即"列表滚动时视频被黑块遮住"。
 
 所有颜色按预乘 alpha 处理，与 `UpdateLayeredWindow(ULW_ALPHA)` 和现有 GDI+ 后端的 DIB 约定一致。
 

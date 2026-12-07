@@ -135,6 +135,11 @@ msbuild Main.vcxproj /p:Configuration=Debug /p:Platform=Win32
 | `CustomListItem` | `CustomListItem`（`CustomBaseItem<CheckHBox>`） | `text`（行文本）；运行期 API：`DoEdit`/`ApplyEdit`/`RemoveEdit`/`FocusEdit`、`SetCheckIconVisible`/`SetCheckIconStatus`、`SetEnableToolButton`、`SetEditCommitCallback`、`SetDeleteCallback` |
 | `VideoPlayer` | `VideoPlayerControl` | — |
 
+* `VideoPlayer` 的画面由 `CustomVideoPlayer.cpp` 自己摆放：先画控件黑底，再按 `videosize` 的宽高比把
+  外部 HDC 的画面居中 `StretchBlt` 到控件内（`CalcDestRect`），多余部分即黑边；目标矩形在每次 `Paint`
+  时按当前控件矩形算，所以缩放窗口 / 滚动列表不会出现错位或多余黑框。
+  验证程序：`Temp/videopreview/build.cmd`（`CalcDestRect` 用例 + 不变量扫描）。
+
 * XML 标签由 `Controls/CustomItemFactory.cpp` 登记，经 `MainWindow::CreateControl`（`WindowImplBase::CreateControl`）
   交给 `WindowBuilder`；新增可在 XML 使用的控件只需在该工厂登记。
 * 属性顺序约定：`class` 必须是元素的第一个属性（duilib `WindowBuilder::_Parse` 有断言）。

@@ -9,61 +9,6 @@ namespace ui
 // WM_SIZE storm from the mouse moves is coalesced into the latest size.
 constexpr UINT kResizeArrangeIntervalMs = 16;
 
-namespace
-{
-
-/**
- * Opt-in paint diagnostics.
- *
- * Set DUILIB_PAINT_TRACE=1 in the environment to write one line per paint to
- * duilib_paint_trace.log next to the working directory. Used to tell a stale
- * client size, a stale control-tree layout and a skipped present apart.
- */
-class PaintTrace
-{
-public:
-	PaintTrace()
-	{
-		wchar_t value[16] = {};
-		if (::GetEnvironmentVariableW(L"DUILIB_PAINT_TRACE", value, _countof(value)) > 0 &&
-			value[0] != L'\0' && value[0] != L'0')
-		{
-			file_ = _wfopen(L"duilib_paint_trace.log", L"w, ccs=UTF-8");
-		}
-	}
-
-	~PaintTrace()
-	{
-		if (file_)
-			::fclose(file_);
-	}
-
-	bool enabled() const { return file_ != nullptr; }
-
-	void Write(const wchar_t* format, ...)
-	{
-		if (!file_)
-			return;
-		va_list arguments;
-		va_start(arguments, format);
-		::vfwprintf(file_, format, arguments);
-		va_end(arguments);
-		::fputws(L"\n", file_);
-		::fflush(file_);
-	}
-
-private:
-	FILE* file_ = nullptr;
-};
-
-PaintTrace& Trace()
-{
-	static PaintTrace trace;
-	return trace;
-}
-
-} // namespace
-
 typedef struct tagFINDTABINFO
 {
 	Control* pFocus;
@@ -2107,14 +2052,6 @@ void Window::Paint()
 	if (!m_renderContext->SupportsPartialClear())
 		rcPaint = rcClient;
 
-	if (Trace().enabled()) {
-		const UiRect rootPos = m_pRoot->GetPos();
-		Trace().Write(L"paint client=%dx%d ctx=%dx%d resized=%d paint=%d,%d,%d,%d root=%d,%d,%d,%d",
-			width, height, m_renderContext->GetWidth(), m_renderContext->GetHeight(),
-			resized ? 1 : 0, rcPaint.left, rcPaint.top, rcPaint.right, rcPaint.bottom,
-			rootPos.left, rootPos.top, rootPos.right, rootPos.bottom);
-	}
-
 	// 去掉alpha通道
 	if (m_bIsLayeredWindow) {
 		m_renderContext->ClearAlpha(rcPaint);
@@ -2195,12 +2132,6 @@ void Window::Paint()
 				presentOk = ::UpdateLayeredWindow(m_hWnd, NULL, &pt, &szWindow, hdcSrc, &ptSrc, 0, &bf, ULW_ALPHA);
 			}
 		}
-		if (Trace().enabled()) {
-			Trace().Write(L"  present pos=%d,%d size=%dx%d dirty=%d,%d,%d,%d full=%d hdc=%d ok=%d",
-				pt.x, pt.y, szWindow.cx, szWindow.cy,
-				rcDirty.left, rcDirty.top, rcDirty.right, rcDirty.bottom,
-				fullPaint ? 1 : 0, hdcSrc ? 1 : 0, presentOk ? 1 : 0);
-		}
 	}
 	else {
 		// Direct GPU present: the backend copies the frame into its swap chain and
@@ -2211,10 +2142,6 @@ void Window::Paint()
 		if (!presented) {
 			::BitBlt(ps.hdc, rcPaint.left, rcPaint.top, rcPaint.GetWidth(),
 						 rcPaint.GetHeight(), m_renderContext->GetPresentDC(), rcPaint.left, rcPaint.top, SRCCOPY);
-		}
-		if (Trace().enabled()) {
-			Trace().Write(L"  present gpu=%d dirty=%d,%d,%d,%d",
-				presented ? 1 : 0, rcPaint.left, rcPaint.top, rcPaint.right, rcPaint.bottom);
 		}
 	}
 

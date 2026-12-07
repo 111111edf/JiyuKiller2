@@ -157,7 +157,6 @@ void MainWindow::HandleScriptTasks() {
 		}
 	}
 }
-
 void MainWindow::InitIcon() {
 	HICON hIcon = LoadIconW(g_hInstance, MAKEINTRESOURCE(IDI_ICON));
 	::PostMessageW(m_hWnd, WM_SETICON, ICON_SMALL, (LPARAM)hIcon);
@@ -173,35 +172,8 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			break;
 		}
 		case WM_SIZE: {
-			auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView);
-			auto* Priview = GetControl<VBox>(_ModifyVideoPriviewGroup);
-			if (Player && Priview && Priview->IsVisible()) {
-				const int width = Priview->GetWidth();   // 容器宽
-				const int height = Priview->GetHeight();  // 容器高
-				DWORD scrw = 0, scrh = 0;
-				win32::GetScreenSizeByEnum(&scrw, &scrh);             // 内容宽高
-				if (!width || !height || !scrh || !scrw) break;
-
-				const double containerAspect = static_cast<double>(width) / height;
-				const double contentAspect = static_cast<double>(scrw) / scrh;
-
-				LONG marginLeft = 0, marginTop = 0, marginRight = 0, marginBottom = 0;
-
-				if (contentAspect > containerAspect) {
-					// 内容更宽：按容器宽度铺满 → 上下留黑边 (letterbox)
-					LONG scaledHeight = static_cast<LONG>(width / contentAspect);
-					LONG marginV = (height - scaledHeight) / 2;
-					marginTop = marginBottom = marginV;
-				}
-				else {
-					// 内容更高/更窄：按容器高度铺满 → 左右留黑边 (pillarbox)
-					LONG scaledWidth = static_cast<LONG>(height * contentAspect);
-					LONG marginH = (width - scaledWidth) / 2;
-					marginLeft = marginRight = marginH;
-				}
-
-				Player->SetMargin({ marginLeft, marginTop, marginRight, marginBottom });
-			}
+			// 预览画面的 letterbox/pillarbox 由 VideoPlayerControl 在绘制时按视频宽高比计算，
+			// 这里不需要按窗口尺寸算边距（WM_SIZE 早于布局，取到的是上一次的容器尺寸）。
 			break;
 		}
 		case WM_SHOWWINDOW: {
@@ -383,6 +355,7 @@ bool MainWindow::InitElements() {
 
 	/* 子页 = 标题栏 + 内容；标题栏与内容容器只由 Page 持有，不需要登记 */
 	SettingPage->AddChild(Find<Control>(_TitleSetting), Find<Control>(_ContentSetting));
+	SettingPage->AddChild(Find<Control>(_TitlePluginManage), Find<Control>(_PluginList));
 	BasicPage->AddChild(Find<Control>(_TitleBasic), Find<Control>(_ContentBasic));
 	BasicPage->AddChild(Find<Control>(_TitleSelectProcess), Find<Control>(_SelProcList));
 	HackerPage->AddChild(Find<Control>(_TitleHacker), Find<Control>(_ContentHacker));
