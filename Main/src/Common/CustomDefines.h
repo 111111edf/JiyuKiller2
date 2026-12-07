@@ -41,6 +41,11 @@ enum PageID {
 #define _hKeyShowPanel				L"hKeyShow"
 #define _BtnStartBySystem			L"BtnStartBySystem"
 
+// -- 插件管理页 --
+#define _TitlePluginManage			L"TitlePluginManage"
+#define _EditSearchPluginBox		L"EDIT_SEARCHPLUGINBOX"
+#define _PluginList					L"PluginList"
+
 // —— 基本功能页 ——
 #define _TitleBasic					L"TitleBasic"
 #define _ContentBasic				L"ContentBasic"

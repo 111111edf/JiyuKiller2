@@ -1,6 +1,6 @@
 #pragma once
 #include "build.h"
-#include "Base/thread/thread_manager.h"
+#include "Base/thread/thread_Manager.h"
 using namespace nbase;
 class MainThread : public FrameworkThread {
 public:

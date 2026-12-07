@@ -137,6 +137,8 @@ Window::Paint()（Core/Window.cpp:1972-2187）
 
 D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x MSAA 回退、32bpp DIB 镜像、256px 容量复用、`ID3D11DeviceContext1::ClearView` 局部清空、交互式缩放关闭 MSAA。`IRender.h` 统一接口包括 `GetDC/GetBitmap/GetBits`、`Resize`、`Clear`、`SupportsPartialClear`、`SetClip/SetRoundClip/ClearClip`、`BitBlt/StretchBlt/AlphaBlend`、`Save/Restore`、`DetachBitmap`。
 
+**GDI 包装的脏区必须按设备坐标登记**：`BitBlt/StretchBlt/AlphaBlend` 的入参是逻辑坐标，GDI 实际以 `windowOrg` 为窗口原点绘制，写到的 DIB 像素是 `逻辑矩形 - windowOrg`；而 DIB→纹理上传按 `dibDirtyRect`（设备坐标）拷贝。所以这三个包装用 `Impl::MarkDibModifiedLogical()` 换算后再登记（`Render/D3D11/D3D11Context.cpp`）。滚动容器（`ScrollableBox::PaintChild` 用 `OffsetWindowOrg` 平移原点）里直接往 `GetDC()` 画的控件（视频预览、RichEdit、CEF/wke）都依赖这一点；漏掉换算会在滚动后把错误区域上传到纹理，表现为画面上边缘残留旧像素、画面下方出现黑块。
+
 ### 5.5 资源、主题与颜色
 
 `GlobalManager::Startup(resourcePath, callback, bAdaptDpi, theme=L"themes\\default", language=L"lang\\zh_CN")` 把 `resourcePath + theme` 设为资源根，随后 `LoadGlobalResource()` 读取 `global.xml`。启动前可调用 `OpenResZip()` 把 `Style.zip` 设为资源包，之后 XML、图片、语言文件优先从 ZIP 读取；`GetResPath()` 先按“资源根 + 窗口资源目录”找，再退回资源根。

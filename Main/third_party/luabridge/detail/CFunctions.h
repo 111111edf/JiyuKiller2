@@ -48,7 +48,7 @@ using stack_value_t = remove_cvref_t<
  * Longjmp-safe: the raw byte array and the construction flag are trivially
  * destructible, so raise_lua_error (longjmp) while ArgStorage objects sit on
  * the C++ stack does not skip any live C++ destructor.  The contained T must
- * be managed explicitly via construct/destroy.
+ * be Managed explicitly via construct/destroy.
  */
 template <class T>
 struct ArgStorage
