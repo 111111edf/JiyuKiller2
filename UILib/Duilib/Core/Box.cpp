@@ -372,6 +372,17 @@ void Box::SetReceivePointerMsg(bool bRecv)
 	}
 }
 
+void Box::UpdatePaintBounds()
+{
+	Control::UpdatePaintBounds();
+	for (Control* child : m_items)
+	{
+		child->UpdatePaintBounds();
+		if (!child->GetPaintBounds().IsRectEmpty())
+			m_rcPaintBounds.Union(child->GetPaintBounds());
+	}
+}
+
 void Box::PaintChild(IRenderContext* pRender, const UiRect& rcPaint)
 {
 	UiRect rcTemp;
@@ -380,6 +391,7 @@ void Box::PaintChild(IRenderContext* pRender, const UiRect& rcPaint)
 	for (auto it = m_items.begin(); it != m_items.end(); it++) {
 		Control* pControl = *it;
 		if( !pControl->IsVisible() ) continue;
+		if( !::IntersectRect(&rcTemp, &rcPaint, &pControl->GetPaintBounds()) ) continue;
 		pControl->AlphaPaint(pRender, rcPaint);
 	}
 }
@@ -626,12 +638,18 @@ bool Box::Remove(Control* pControl)
 
 	for (auto it = m_items.begin(); it != m_items.end(); it++) {
 		if( *it == pControl ) {
+			// Invalidate the removed item's old rect before it leaves the tree.
+			// Otherwise a shrinking list leaves its text in the rotating back
+			// buffer until an unrelated full repaint, which looks like flicker.
+			pControl->Invalidate();
 			Arrange();
 			if( m_bAutoDestroy ) {
 				if( m_bDelayedDestroy && m_pWindow ) m_pWindow->AddDelayedCleanup(pControl);             
 				else delete pControl;
 			}
 			m_items.erase(it);
+			if (Box* parent = GetParent()) parent->Invalidate();
+			else Invalidate();
 			return true;
 		}
 	}
@@ -652,6 +670,7 @@ void Box::RemoveAll()
 {
 	if (m_bAutoDestroy) {
 		for (auto it = m_items.begin(); it != m_items.end(); it++) {
+			(*it)->Invalidate();
 			if( m_bDelayedDestroy && m_pWindow ) m_pWindow->AddDelayedCleanup((*it));             
 			else delete (*it);
 		}
@@ -659,6 +678,8 @@ void Box::RemoveAll()
 
 	m_items.clear();
 	Arrange();
+	if (Box* parent = GetParent()) parent->Invalidate();
+	else Invalidate();
 }
 
 bool Box::HasItem(Control* pControl) const
@@ -1143,9 +1164,16 @@ void ScrollableBox::PaintChild(IRenderContext* pRender, const UiRect& rcPaint)
 	UiRect rcTemp;
 	if( !::IntersectRect(&rcTemp, &rcPaint, &m_rcItem) ) return;
 
+	// Child bounds are in content coordinates. Only use them for culling when
+	// the content is not scrolled/offset; otherwise the existing paint path
+	// applies the scroll origin before drawing.
+	const bool canCull = GetScrollPos().cx == 0 && GetScrollPos().cy == 0 &&
+		GetRenderOffset().x == 0 && GetRenderOffset().y == 0;
+
 	for (auto it = m_items.begin(); it != m_items.end(); it++) {
 		Control* pControl = *it;
 		if( !pControl->IsVisible() ) continue;
+		if (canCull && !::IntersectRect(&rcTemp, &rcPaint, &pControl->GetPaintBounds())) continue;
 		if (pControl->IsFloat()) {
 			pControl->AlphaPaint(pRender, rcPaint);	
 		}

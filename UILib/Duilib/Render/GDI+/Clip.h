@@ -3,20 +3,20 @@
 
 #pragma once
 
-namespace ui 
+namespace ui
 {
 
-class UILIB_API GdiClip : public IClip
+/** GDI region based clip stack for the GDI+ backend. */
+class GdiClip
 {
 public:
 	GdiClip();
-    ~GdiClip();
+	~GdiClip();
 
-	virtual void CreateClip(HDC hDC, UiRect rc) override;
-	virtual void CreateRoundClip(HDC hDC, UiRect rc, int width, int height) override;
-	virtual void ClearClip(HDC hDC) override;
+	void CreateClip(HDC hDC, UiRect rc);
+	void CreateRoundClip(HDC hDC, UiRect rc, int width, int height);
+	void ClearClip(HDC hDC);
 };
-
 
 } // namespace ui
 

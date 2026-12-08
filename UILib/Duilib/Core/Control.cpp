@@ -721,6 +721,7 @@ void Control::SetPos(UiRect rc)
 	if (::IsRectEmpty(&invalidateRc)) invalidateRc = rc;
 
 	m_rcItem = rc;
+	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
 	if (m_pWindow == NULL) return;
 
 	if (!m_bSetPos) {
@@ -1450,7 +1451,7 @@ bool Control::DrawImage(IRenderContext* pRender, Image& duiImage, const std::wst
 	else {
 		int iFade = nFade == DUI_NOSET_VALUE ? newImageAttribute.bFade : nFade;
 		ImageInfo* imageInfo = duiImage.imageCache.get();
-		pRender->DrawImage(m_rcPaint, duiImage.GetCurrentHBitmap(), imageInfo->IsAlpha(),
+		pRender->DrawImage(m_rcPaint, imageInfo, duiImage.GetCurrentFrameIndex(), imageInfo->IsAlpha(),
 			rcNewDest, rcNewSource, newImageAttribute.rcCorner, imageInfo->IsSvg(), iFade,
 			newImageAttribute.bTiledX, newImageAttribute.bTiledY, newImageAttribute.bFullTiledX, newImageAttribute.bFullTiledY,
 			newImageAttribute.nTiledMargin);
@@ -1462,7 +1463,12 @@ bool Control::DrawImage(IRenderContext* pRender, Image& duiImage, const std::wst
 ui::IRenderContext* Control::GetRenderContext()
 {
 	if (!m_renderContext) {
-		m_renderContext = GlobalManager::CreateRenderContext();
+		// Cached content must use the same backend as the window that composites
+		// it, so the window's factory is authoritative here.
+		IRenderFactory* factory = m_pWindow ? m_pWindow->GetRenderFactory() : GlobalManager::GetRenderFactory();
+		if (factory) {
+			m_renderContext.reset(factory->CreateRenderContext());
+		}
 	}
 	return m_renderContext.get();
 }
@@ -1517,19 +1523,14 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 				SetCacheDirty(false);
 			}
 
-			// Composite the cache on the GPU when the backend supports it: the cache
-			// is a texture, so no DIB readback and no GDI AlphaBlend is involved.
-			// The HDC blend stays as the fallback (GDI+ backend).
+			// The backend composites the cached surface itself.
 			const int blendWidth = rcUnion.right - rcUnion.left;
 			const int blendHeight = rcUnion.bottom - rcUnion.top;
 			const UiRect blendDst(rcUnion.left, rcUnion.top, rcUnion.right, rcUnion.bottom);
 			const UiRect blendSrc(rcUnion.left - m_rcItem.left, rcUnion.top - m_rcItem.top,
 				rcUnion.left - m_rcItem.left + blendWidth, rcUnion.top - m_rcItem.top + blendHeight);
 			const BYTE blendAlpha = static_cast<BYTE>((std::max)(0, (std::min)(255, m_nAlpha)));
-			if (!pRender->DrawCachedContent(blendDst, pCacheRender, blendSrc, blendAlpha)) {
-				pRender->AlphaBlend(rcUnion.left, rcUnion.top, blendWidth, blendHeight, pCacheRender->GetPresentDC(),
-					blendSrc.left, blendSrc.top, blendWidth, blendHeight, m_nAlpha);
-			}
+			pRender->DrawCachedContent(blendDst, pCacheRender, blendSrc, blendAlpha);
 
 			// Keep the cached context alive across frames, like the IsUseCache()
 			// branch below. Resetting it here destroyed the DIB, the GPU targets and
@@ -1568,10 +1569,7 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 			const UiRect blendSrc(rcUnion.left - m_rcItem.left, rcUnion.top - m_rcItem.top,
 				rcUnion.left - m_rcItem.left + blendWidth, rcUnion.top - m_rcItem.top + blendHeight);
 			const BYTE blendAlpha = static_cast<BYTE>((std::max)(0, (std::min)(255, m_nAlpha)));
-			if (!pRender->DrawCachedContent(blendDst, pCacheRender, blendSrc, blendAlpha)) {
-				pRender->AlphaBlend(rcUnion.left, rcUnion.top, blendWidth, blendHeight, pCacheRender->GetPresentDC(),
-					blendSrc.left, blendSrc.top, blendWidth, blendHeight, m_nAlpha);
-			}
+			pRender->DrawCachedContent(blendDst, pCacheRender, blendSrc, blendAlpha);
 			PaintChild(pRender, rcPaint);
 		}
 	}
@@ -1589,6 +1587,21 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 		PaintChild(pRender, rcPaint);
 		pRender->SetWindowOrg(ptOldOrg);
 	}
+}
+
+void Control::UpdatePaintBounds()
+{
+	m_rcPaintBounds = m_rcItem;
+	if (m_boxShadow.HasShadow())
+	{
+		const int inflate = m_boxShadow.m_nBlurSize * 2 +
+			abs(m_boxShadow.m_cpOffset.x) + abs(m_boxShadow.m_cpOffset.y);
+		m_rcPaintBounds.left -= inflate;
+		m_rcPaintBounds.top -= inflate;
+		m_rcPaintBounds.right += inflate;
+		m_rcPaintBounds.bottom += inflate;
+	}
+	m_rcPaintBounds.Offset(m_renderOffset.x, m_renderOffset.y);
 }
 
 void Control::Paint(IRenderContext* pRender, const UiRect& rcPaint)
@@ -1733,18 +1746,21 @@ void Control::PaintLoading(IRenderContext* pRender) {
     return;
   }
 
-  Gdiplus::Bitmap* image = GdiHelper::CreateBitmapFromHBITMAP(m_loadingImage.imageCache->GetHBitmap(0));
-  if (!image) {
+  const IImageSource* image = m_loadingImage.imageCache.get();
+  const int imageWidth = image->GetFrameWidth(0);
+  const int imageHeight = image->GetFrameHeight(0);
+  if (imageWidth <= 0 || imageHeight <= 0) {
     ASSERT(FALSE);
     return;
   }
+
+  UiRect rcImage(m_rcItem.left + (GetWidth() - imageWidth) / 2,
+    m_rcItem.top + (GetHeight() - imageHeight) / 2,
+    m_rcItem.left + (GetWidth() - imageWidth) / 2 + imageWidth,
+    m_rcItem.top + (GetHeight() - imageHeight) / 2 + imageHeight);
+
   if (!m_strLoadingBkColor.empty()) {
-    Gdiplus::SolidBrush brush(GetWindowColor(m_strLoadingBkColor));
-    ui::UiRect rcFill = m_rcItem;
-    rcFill.left = m_rcItem.left + (m_rcItem.GetWidth() - image->GetWidth()) / 2;
-    rcFill.right = rcFill.left + image->GetWidth();
-    rcFill.top = m_rcItem.top + (m_rcItem.GetHeight() - image->GetHeight()) / 2;
-    rcFill.bottom = rcFill.top + image->GetHeight();
+    ui::UiRect rcFill = rcImage;
 
     ui::UiRect rcDest = m_loadingImage.imageAttribute.rcDest;
     if (!rcDest.IsRectEmpty()) {
@@ -1757,28 +1773,16 @@ void Control::PaintLoading(IRenderContext* pRender) {
     pRender->DrawColor(rcFill, GetWindowColor(m_strLoadingBkColor));
   }
 
-  Gdiplus::Bitmap tempBitmap(image->GetWidth(), image->GetHeight());
-  Gdiplus::Graphics temp_render(&tempBitmap);
-
-  Gdiplus::Matrix matrix;
-  temp_render.GetTransform(&matrix);
-  matrix.RotateAt(static_cast<float>(m_fCurrrentAngele), Gdiplus::PointF(image->GetWidth() / 2, image->GetHeight() / 2));
-  temp_render.SetTransform(&matrix);
-
-  temp_render.DrawImage(image, 0.f, 0.f);
-
-  Gdiplus::Graphics graphics(pRender->GetDC());
-  graphics.DrawImage(&tempBitmap,
-    Gdiplus::RectF(m_rcItem.left + (GetWidth() - image->GetWidth()) / 2, m_rcItem.top + (GetHeight() - image->GetHeight()) / 2, image->GetWidth(), image->GetHeight()),
-    0, 0, image->GetWidth(), image->GetHeight(),
-    Gdiplus::UnitPixel);
-
-  delete image;
+  // The rotation happens in the backend; no intermediate bitmap is composed on
+  // the CPU.
+  pRender->DrawImageRotated(m_rcPaint, image, 0, rcImage,
+    static_cast<float>(m_fCurrrentAngele), image->HasAlpha());
 }
 
 void Control::SetAlpha(int alpha)
 {
 	ASSERT(alpha >= 0 && alpha <= 255);
+	if (m_nAlpha == alpha) return;
 	m_nAlpha = alpha;
 	Invalidate();
 }
@@ -1786,6 +1790,7 @@ void Control::SetAlpha(int alpha)
 void Control::SetHotAlpha(int nHotAlpha)
 {
 	ASSERT(nHotAlpha >= 0 && nHotAlpha <= 255);
+	if (m_nHotAlpha == nHotAlpha) return;
 	m_nHotAlpha = nHotAlpha;
 	Invalidate();
 }
@@ -1806,18 +1811,21 @@ void Control::SetTabStop(bool enable)
 void Control::SetRenderOffset(CPoint renderOffset)
 {
 	m_renderOffset = renderOffset;
+	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
 	Invalidate();
 }
 
 void Control::SetRenderOffsetX(int renderOffsetX)
 {
 	m_renderOffset.x = renderOffsetX;
+	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
 	Invalidate();
 }
 
 void Control::SetRenderOffsetY(int renderOffsetY)
 {
 	m_renderOffset.y = renderOffsetY;
+	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
 	Invalidate();
 }
 

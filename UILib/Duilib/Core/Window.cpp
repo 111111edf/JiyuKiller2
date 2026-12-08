@@ -1,4 +1,8 @@
 #include "StdAfx.h"
+
+#ifndef WS_EX_NOREDIRECTIONBITMAP
+#define WS_EX_NOREDIRECTIONBITMAP 0x00200000L
+#endif
 #include <shlwapi.h>
 #include "Base/win32/dwm_util.h"
 
@@ -57,6 +61,9 @@ Window::Window() :
 	m_bInteractiveResize(false),
 	m_bResizeArrangePending(false),
 	m_bPaintPosted(false),
+	m_pendingPaintRect(),
+	m_bPendingPaintFull(false),
+	m_lastPaintRect(),
 	m_bFirstLayout(true),
 	m_bIsArranged(false),
 	m_bFocusNeeded(false),
@@ -75,7 +82,9 @@ Window::Window() :
 	m_aTranslateAccelerator(),
 	m_heightPercent(0),
 	m_closeFlag(),
-	m_pUIAProvider(nullptr)
+	m_pUIAProvider(nullptr),
+	pMaxButton(nullptr),
+	pRestoreButton(nullptr)
 {
 	LOGFONT lf = { 0 };
 	::GetObject(::GetStockObject(DEFAULT_GUI_FONT), sizeof(LOGFONT), &lf);
@@ -93,6 +102,13 @@ Window::Window() :
 	m_defaultFontInfo.bStrikeout = (lf.lfStrikeOut == TRUE);
 	m_defaultFontInfo.bItalic = (lf.lfItalic == TRUE);
 	::ZeroMemory(&m_defaultFontInfo.tm, sizeof(m_defaultFontInfo.tm));
+
+	m_defaultFontInfo.spec.family = lf.lfFaceName;
+	m_defaultFontInfo.spec.pixelSize = lf.lfHeight < 0 ? -lf.lfHeight : 12;
+	m_defaultFontInfo.spec.weight = lf.lfWeight;
+	m_defaultFontInfo.spec.italic = m_defaultFontInfo.bItalic;
+	m_defaultFontInfo.spec.underline = m_defaultFontInfo.bUnderline;
+	m_defaultFontInfo.spec.strikeout = m_defaultFontInfo.bStrikeout;
 }
 
 Window::~Window()
@@ -200,9 +216,33 @@ HWND Window::Create(HWND hwndParent, LPCTSTR pstrName, DWORD dwStyle, DWORD dwEx
     if( !GetSuperClassName().empty() && !RegisterSuperClass() ) return NULL;
     if( GetSuperClassName().empty() && !RegisterWindowClass() ) return NULL;
 	std::wstring className = GetWindowClassName();
+	// Pick the factory that can present this window. Layered windows need a
+	// backend with per-pixel alpha; when layering is disabled (or unavailable)
+	// the window is created as an ordinary one so the render path never has to
+	// fall back to a platform specific presentation.
 	m_bIsLayeredWindow = isLayeredWindow;
 	if (m_bIsLayeredWindow) {
-		dwExStyle |= WS_EX_LAYERED;
+		IRenderFactory* layeredFactory = GlobalManager::GetRenderFactoryForWindow(true);
+		const LayeredWindowMode mode = layeredFactory
+			? layeredFactory->GetLayeredWindowMode()
+			: LayeredWindowMode::None;
+		if (mode == LayeredWindowMode::Composition) {
+			// The desktop compositor owns the window content; no redirection
+			// surface is allocated and every pixel is composited with alpha.
+			m_renderFactory = layeredFactory;
+			dwExStyle |= WS_EX_NOREDIRECTIONBITMAP;
+		}
+		else if (mode == LayeredWindowMode::AlphaComposition) {
+			m_renderFactory = layeredFactory;
+			dwExStyle |= WS_EX_LAYERED;
+		}
+		else {
+			m_bIsLayeredWindow = false;
+			m_renderFactory = GlobalManager::GetRenderFactoryForWindow(false);
+		}
+	}
+	else {
+		m_renderFactory = GlobalManager::GetRenderFactoryForWindow(false);
 	}
 
 	m_hWnd = ::CreateWindowEx(dwExStyle, className.c_str(), pstrName, dwStyle, 
@@ -428,7 +468,8 @@ void Window::Init(HWND hWnd)
 	ASSERT(::IsWindow(hWnd));
 	// Remember the window context we came from
 	m_hDcPaint = ::GetDC(hWnd);
-	m_renderContext = GlobalManager::CreateRenderContext();
+	if (m_renderFactory)
+		m_renderContext.reset(m_renderFactory->CreateRenderContext());
 	if (m_renderContext)
 		m_renderContext->SetHostWindow(hWnd);
 	RegisterTouchWindowWrapper(hWnd, 0);
@@ -1931,12 +1972,24 @@ void Window::Invalidate(const UiRect& rcItem)
 
 	::InvalidateRect(m_hWnd, &rcItem, FALSE);
 	// InvalidateRect() does not make a layered window receive WM_PAINT, so post
-	// it explicitly. The update region carries the actual dirty rectangle.
-	// Only one post is needed: Paint() consumes the whole update region, and a
-	// resize storm would otherwise queue one redundant WM_PAINT per WM_SIZE.
-	if (m_bIsLayeredWindow && !m_bPaintPosted) {
-		m_bPaintPosted = true;
-		::PostMessage(m_hWnd, WM_PAINT, 0, FALSE);
+	// it explicitly. Only one post is needed: Paint() consumes the whole dirty
+	// region, and a resize storm would otherwise queue one redundant WM_PAINT
+	// per WM_SIZE.
+	if (m_bIsLayeredWindow) {
+		if (rcItem.IsRectEmpty()) {
+			m_bPendingPaintFull = true;
+		}
+		else if (!m_bPendingPaintFull) {
+			if (m_pendingPaintRect.IsRectEmpty())
+				m_pendingPaintRect = rcItem;
+			else
+				m_pendingPaintRect.Union(rcItem);
+		}
+
+		if (!m_bPaintPosted) {
+			m_bPaintPosted = true;
+			::PostMessage(m_hWnd, WM_PAINT, 0, FALSE);
+		}
 	}
 }
 
@@ -1966,14 +2019,49 @@ void Window::Paint()
 		::MoveWindow(m_hWnd, rect.left, rect.top, needSize.cx, needSize.cy, TRUE);
 	}
 
-	// Should we paint?
+	// Should we paint? A DirectComposition window has no redirection surface and
+	// therefore no update region; the dirty rect accumulated by Invalidate() is
+	// authoritative there.
+	UiRect pendingRect = m_pendingPaintRect;
+	const bool pendingFull = m_bPendingPaintFull;
+
 	UiRect rcPaint;
-	if (!::GetUpdateRect(m_hWnd, &rcPaint, FALSE) && !m_bFirstLayout) {
-		return;
+	const bool hasUpdate = ::GetUpdateRect(m_hWnd, &rcPaint, FALSE) != FALSE;
+	if (hasUpdate) {
+		if (pendingFull) {
+			// Leave rcPaint empty: it becomes the whole client below.
+			rcPaint = UiRect();
+		}
+		else if (!pendingRect.IsRectEmpty()) {
+			if (rcPaint.IsRectEmpty())
+				rcPaint = pendingRect;
+			else
+				rcPaint.Union(pendingRect);
+		}
 	}
+	else if (!m_bFirstLayout) {
+		if (pendingFull) {
+			// Leave rcPaint empty: it becomes the whole client below.
+		}
+		else if (!pendingRect.IsRectEmpty()) {
+			rcPaint = pendingRect;
+		}
+		else {
+			return;
+		}
+	}
+	m_pendingPaintRect = UiRect();
+	m_bPendingPaintFull = false;
 
 	UiRect rcClient;
 	::GetClientRect(m_hWnd, &rcClient);
+	if (!rcPaint.IsRectEmpty()) {
+		UiRect clipped;
+		if (::IntersectRect(&clipped, &rcPaint, &rcClient))
+			rcPaint = clipped;
+		else
+			rcPaint = UiRect();
+	}
 	UiRect rcWindow;
 	::GetWindowRect(m_hWnd, &rcWindow);
 
@@ -1996,6 +2084,9 @@ void Window::Paint()
 	PAINTSTRUCT ps = { 0 };
 	::BeginPaint(m_hWnd, &ps);
 
+	const bool firstLayout = m_bFirstLayout;
+	bool paintBoundsDirty = m_bIsArranged || m_bPaintBoundsDirty;
+	m_bPaintBoundsDirty = false;
 	if (m_bIsArranged)
 	{
 		m_bIsArranged = false;
@@ -2029,7 +2120,10 @@ void Window::Paint()
 	// client is cleared. SetPos() is a no-op when the rect matches.
 	if (!::IsRectEmpty(&rcClient) && !m_pRoot->GetPos().Equal(rcClient)) {
 		m_pRoot->SetPos(rcClient);
+		paintBoundsDirty = true;
 	}
+	if (m_pRoot && (paintBoundsDirty || firstLayout))
+		m_pRoot->UpdatePaintBounds();
 
 	int width = rcClient.right - rcClient.left;
 	int height = rcClient.bottom - rcClient.top;
@@ -2047,10 +2141,38 @@ void Window::Paint()
 	if (rcPaint.IsRectEmpty())
 		rcPaint = rcClient;
 
-	// Older runtimes lack ID3D11DeviceContext1::ClearView, so the D3D11 backend
-	// cannot clear a sub-rect. Fall back to a full repaint there.
-	if (!m_renderContext->SupportsPartialClear())
+	// A flip-model back buffer was presented two frames ago, so the previous
+	// frame's damage is still stale in it. Redraw that pair instead of the whole
+	// client; the first frame or a resized/recreated target is full.
+	UiRect requestedPaint = rcPaint;
+	const int backBufferAge = m_renderContext->GetBackBufferAge();
+	if (backBufferAge > 0)
+	{
+		if (m_lastPaintRect.IsRectEmpty())
+			rcPaint = rcClient;
+		else if (backBufferAge >= 2)
+			rcPaint.Union(m_lastPaintRect);
+		if (!rcPaint.IsRectEmpty())
+		{
+			UiRect clipped;
+			if (::IntersectRect(&clipped, &rcPaint, &rcClient))
+				rcPaint = clipped;
+			else
+				rcPaint = rcClient;
+		}
+	}
+
+	// Some runtimes cannot clear a sub-rect; the backend then reports no partial
+	// clear support and the window falls back to a full repaint.
+	if (!m_renderContext->SupportsPartialClear() || m_renderContext->RequiresFullRepaint())
+	{
 		rcPaint = rcClient;
+		requestedPaint = rcClient;
+	}
+
+	// Remember what this frame changed, not the age-expanded union; otherwise
+	// the first full frame would keep every following frame full.
+	m_lastPaintRect = requestedPaint;
 
 	// 去掉alpha通道
 	if (m_bIsLayeredWindow) {
@@ -2095,54 +2217,14 @@ void Window::Paint()
 		}
 	}
 
-	// Render to the window.
-	if (m_bIsLayeredWindow) {
-		CPoint pt(rcWindow.left, rcWindow.top);
-		CSize szWindow(rcClient.right - rcClient.left, rcClient.bottom - rcClient.top);
-		CPoint ptSrc;
-		BLENDFUNCTION bf = { AC_SRC_OVER, 0, m_nAlpha, AC_SRC_ALPHA };
-		RECT rcDirty = { rcPaint.left, rcPaint.top, rcPaint.right, rcPaint.bottom };
-		const bool fullPaint = rcDirty.left <= 0 && rcDirty.top <= 0 &&
-			rcDirty.right >= szWindow.cx && rcDirty.bottom >= szWindow.cy;
-		HDC hdcSrc = m_renderContext->GetPresentDC();
-		// UpdateLayeredWindow requires psize to be NULL when hdcSrc is NULL. The
-		// render context only returns NULL when it has no surface to present (its
-		// resize failed, e.g. out of memory while allocating the DIB), so skip
-		// the present rather than calling the API with an invalid combination.
-		BOOL presentOk = FALSE;
-		if (hdcSrc)
-		{
-			UPDATELAYEREDWINDOWINFO info;
-			::ZeroMemory(&info, sizeof(info));
-			info.cbSize = sizeof(info);
-			info.pptDst = &pt;
-			info.psize = &szWindow;
-			info.hdcSrc = hdcSrc;
-			info.pptSrc = &ptSrc;
-			info.pblend = &bf;
-			info.dwFlags = ULW_ALPHA;
-			info.prcDirty = fullPaint ? nullptr : &rcDirty;
-			using UpdateLayeredWindowIndirectFn = BOOL(WINAPI*)(HWND, const UPDATELAYEREDWINDOWINFO*);
-			static UpdateLayeredWindowIndirectFn updateIndirect = reinterpret_cast<UpdateLayeredWindowIndirectFn>(
-				::GetProcAddress(::GetModuleHandleW(L"user32.dll"), "UpdateLayeredWindowIndirect"));
-			presentOk = updateIndirect ? updateIndirect(m_hWnd, &info) : FALSE;
-			if (!presentOk) {
-				// Some drivers reject the dirty-region form; fall back to the whole
-				// window so content is still correct.
-				presentOk = ::UpdateLayeredWindow(m_hWnd, NULL, &pt, &szWindow, hdcSrc, &ptSrc, 0, &bf, ULW_ALPHA);
-			}
-		}
-	}
-	else {
-		// Direct GPU present: the backend copies the frame into its swap chain and
-		// calls Present(), so no GPU -> CPU readback and no GDI BitBlt happens for
-		// a normal (non-layered) window. The BitBlt remains the fallback when the
-		// backend or the runtime cannot provide a swap chain.
-		const bool presented = m_renderContext->PresentToWindow();
-		if (!presented) {
-			::BitBlt(ps.hdc, rcPaint.left, rcPaint.top, rcPaint.GetWidth(),
-						 rcPaint.GetHeight(), m_renderContext->GetPresentDC(), rcPaint.left, rcPaint.top, SRCCOPY);
-		}
+	// Presentation is the backend's responsibility: it knows whether the window
+	// is layered and which surface it has to commit.
+	if (m_renderContext)
+	{
+		int alpha = m_nAlpha;
+		if (alpha < 0) alpha = 0;
+		if (alpha > 255) alpha = 255;
+		m_renderContext->PresentToWindow(rcPaint, static_cast<BYTE>(alpha));
 	}
 
 	::EndPaint(m_hWnd, &ps);

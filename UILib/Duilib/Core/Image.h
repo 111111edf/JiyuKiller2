@@ -3,12 +3,19 @@
 
 #pragma once
 
-#include <GdiPlus.h>
-
-namespace ui 
+namespace ui
 {
 
-class UILIB_API ImageInfo
+/**
+ * Decoded image, stored as backend independent pixel frames.
+ *
+ * Decoding uses the Windows Imaging Component (WIC) and produces a plain
+ * top-down 32bpp BGRA buffer per frame (premultiplied), so render backends do
+ * not need any platform image handle. Animated GIF frames are composited onto
+ * the canvas with the GIF disposal rules, matching what the previous decoder
+ * produced.
+ */
+class UILIB_API ImageInfo : public IImageSource
 {
 public:
 	ImageInfo();
@@ -21,19 +28,34 @@ public:
 	void SetSvg(bool svg) { m_bSvg = svg; }
 	bool IsSvg() { return m_bSvg; }
 
-	void SetPropertyItem(Gdiplus::PropertyItem* pPropertyItem);
-
-	void PushBackHBitmap(HBITMAP hBitmap);
-	HBITMAP GetHBitmap(int nIndex);
-	int GetFrameCount();
+	/** Appends one decoded frame; the buffer is copied. */
+	void AddFramePixels(int width, int height, const BYTE* pixels, int stride);
+	/** Appends the delay (milliseconds) that belongs to the frame just added. */
+	void AddFrameDelay(int milliseconds);
+	virtual int GetFrameCount() const override;
 	bool IsGif();
-	int GetInterval(int nIndex); //毫秒为单位 
-	 
+	int GetInterval(int nIndex); //毫秒为单位
+
+	virtual int GetFrameWidth(int frame) const override;
+	virtual int GetFrameHeight(int frame) const override;
+	virtual int GetFrameStride(int frame) const override;
+	virtual const BYTE* GetFramePixels(int frame) const override;
+	virtual bool HasAlpha() const override { return m_bAlphaChannel; }
+
 	static std::unique_ptr<ImageInfo> LoadImage(const std::wstring& strImageFullPath);
 	static std::unique_ptr<ImageInfo> LoadImage(HGLOBAL hGlobal, const std::wstring& strImageFullPath);
 
 private:
-	static std::unique_ptr<ImageInfo> LoadImageByBitmap(std::unique_ptr<Gdiplus::Bitmap>& pGdiplusBitmap, const std::wstring& imageFullPath);
+	struct Frame
+	{
+		int width = 0;
+		int height = 0;
+		int stride = 0;
+		std::vector<BYTE> pixels;
+	};
+
+	static std::unique_ptr<ImageInfo> LoadImageFromFile(const std::wstring& strImageFullPath);
+	static std::unique_ptr<ImageInfo> LoadImageFromStream(IStream* stream, const std::wstring& strImageFullPath);
 
 public:
 	int nX;
@@ -44,8 +66,8 @@ private:
 	bool m_bAlphaChannel = false;
 	bool m_bCached = false;
 	bool m_bSvg = false;
-	std::unique_ptr<Gdiplus::PropertyItem> m_propertyItem;
-	std::vector<HBITMAP> m_vecBitmap;
+	std::vector<Frame> m_frames;
+	std::vector<int> m_frameDelays;
 };
 
 struct UILIB_API ImageAttribute
@@ -85,7 +107,6 @@ public:
 
 	bool IncrementCurrentFrame();
 	void SetCurrentFrame(int nCurrentFrame);
-	HBITMAP GetCurrentHBitmap();
 	int GetCurrentInterval();
 	int GetCurrentFrameIndex();
 	int GetCycledCount();

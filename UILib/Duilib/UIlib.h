@@ -99,26 +99,13 @@
 #include "Utils/OnScreenKeyboardManager.h"
 #include "Utils/Shadow.h"
 #include "Utils/BoxShadow.h"
-#include "Utils/GdiHepler.h"
 
 #include "Animation/AnimationPlayer.h"
 #include "Animation/AnimationManager.h"
 
 #include "Render/IRender.h"
-#include "Render/Bitmap.h"
-#include "Render/GDI+/Clip.h"
-#include "Render/GDI+/Render.h"
-#include "Render/GDI+/Pen.h"
-#include "Render/GDI+/Brush.h"
-#include "Render/GDI+/Matrix.h"
-#include "Render/GDI+/Path.h"
-#include "Render/GDI+/Factory.h"
-#include "Render/D3D11/D3D11Pen.h"
-#include "Render/D3D11/D3D11Brush.h"
-#include "Render/D3D11/D3D11Matrix.h"
-#include "Render/D3D11/D3D11Path.h"
-#include "Render/D3D11/D3D11Context.h"
-#include "Render/D3D11/D3D11Factory.h"
+#include "Render/ImageSource.h"
+#include "Render/RenderBackend.h"
 
 #include "Automation/UIAControlProvider.h"
 #if defined(ENABLE_UIAUTOMATION)

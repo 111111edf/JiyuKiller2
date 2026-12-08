@@ -49,10 +49,13 @@
 					<CustomButton name="BtnStartBySystem" dataid="FEATURE_STARTBYSYSTEM"
 								  titletextid="FEATURE_STARTBYSYSTEM" contenttextid="FEATURE_STARTBYSYSTEM_CONTENT"
 								  buttontextid="TITLE_RUN"/>
+					<CustomButton name="BtnPluginList" dataid="FEATURE_PLUGINLIST"
+								  titletextid="FEATURE_PLUGINLIST" contenttextid="FEATURE_PLUGINLIST_CONTENT"
+								  buttontextid="TITLE_ENTER"/>
 				</VListBox>
 				<!-- ==================== 程序设置 - 插件管理页 ==================== -->
 				<CustomTitleBar name="TitlePluginManage" dataid="FEATURE_PLUGINMANAGE_BACK"
-								titletextid="FEATURE_PLUGINMANAGE" backbutton="true" visible="false">
+								titletextid="FEATURE_PLUGINLIST" backbutton="true" visible="false">
 					<Control/>
 					<RichEdit class="Edit EditText" name="EDIT_SEARCHPLUGINBOX" width="200" height="26"
 							  autohscroll="true" valign="center" align="vcenter"/>

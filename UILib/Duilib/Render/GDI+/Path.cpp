@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#include "Render/GDI+/Path.h"
+#include "Render/GDI+/Pen.h"
+#include "Render/GDI+/Matrix.h"
 
 namespace ui {
 

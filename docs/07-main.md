@@ -86,6 +86,8 @@ UI 依赖：DuiLib + ui_components（+ Release 的 cef wrapper）
 
 FFmpeg 导入库两组相同：`avcodec` `avfilter` `avformat` `avutil` `libmfx` `libsharpyuv` `libwebp(decoder/demux/mux)` `swresample` `swscale`。延迟加载（8 配置一致）：`avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll`。`avfilter.lib` 虽在链接项里，但工程源码未检索到任何 `avfilter` API 调用（无 `#include <libavfilter/...>`、无 `avfilter_*` 符号），导入表通常不会包含 `avfilter-10.dll`；是否需要该 DLL 应以 `dumpbin /dependents` 或实际运行结果为准。系统库：`User32 Gdi32 Ole32 OleAut32 Ws2_32 Dwmapi Advapi32 Ntdll Iphlpapi Shell32 Comdlg32 Version Psapi netapi32 snmpapi`。
 
+**库镜像同步（重要）**：Main 按 `Lib\$(Platform)_d`/`Lib\$(Platform)` 链接，而不是直接链接 `UILib\Duilib\Lib`。修改 DuiLib 头文件布局后，必须把 `UILib\Duilib\Lib\Win32_d\DuiLib.lib` 复制到 `Lib\Win32_d\`（x64 同理），`ui_components` 也要同步；否则 Main 的对象文件/静态库对同一类使用不同布局，运行时会命中 `Run-Time Check Failure #0 - The value of ESP was not properly saved`，程序停在断言框，CPU 测量完全失真。
+
 生成事件（8 配置相同，`Pre/PostBuildEventUseInBuild=true`）：
 
 ```text
@@ -212,7 +214,7 @@ LoadWindow
 
 **`CustomListItem` 的行内输入框**：`DoEdit()` 里 `new RichEdit` 并插到 `Title` 的位置。`RichEdit` 的原生窗口是在控件挂进窗口时按 `m_lTwhStyle` 创建的（`RichEdit::DoInit`，`Control/RichEdit.cpp`），所以单行样式 `SetWinStyle(ES_LEFT | ES_AUTOHSCROLL)` **必须在 `AddAt` 之前**调用，否则会按默认的 `ES_MULTILINE` 创建成多行输入框（`SetWinStyle` 只改 `m_lTwhStyle`，不会改动已建好的原生窗口）。
 
-**视频预览的画面摆放**：`VideoPlayerControl::Paint` 先画控件背景（`bkcolor="TextDefault"` 黑底），再用 `CalcDestRect(m_rcItem, videosize, rcDest)` 算出画面矩形并 `StretchBlt`；画面保持 `videosize` 的宽高比、在控件内居中，至少铺满控件的一个方向，多余部分就是控件自身的黑边。**目标矩形在每次绘制时按当前控件矩形计算**，所以窗口缩放、列表滚动、分辨率变化都自然正确，不依赖 `WM_SIZE` 算边距（`WM_SIZE` 早于布局，那时 `GetWidth/GetHeight` 还是上一次的尺寸；且用容器 VBox 而不是画面父 HBox 的尺寸，会算出多余的黑框甚至把画面压成 0 尺寸——这正是"全黑/半黑/固定黑框"的来源）。`SetVideoDC`/`SetVideoSize` 变化时会 `Invalidate` 立即重绘。画面是 GDI 直接画进渲染上下文的 DIB，列表滚动后能否正确呈现还取决于 D3D11 后端的脏区登记（按设备坐标换算 `windowOrg`，见 `docs/04-duilib.md` §5.4），否则滚动后画面会被黑块覆盖。验证程序：`Temp/videopreview/build.cmd`（对 `CalcDestRect` 做用例 + 全量不变量扫描）；`Temp/videopreview/build_present.cmd`（D3D11 后端下滚动 0/40/120 的呈像检查）。
+**视频预览的画面摆放**：`VideoPlayerControl::Paint` 先画控件背景（`bkcolor="TextDefault"` 黑底），再用 `CalcDestRect(m_rcItem, videosize, rcDest)` 算出画面矩形；画面保持 `videosize` 的宽高比、在控件内居中，至少铺满控件的一个方向，多余部分就是控件自身的黑边。**目标矩形在每次绘制时按当前控件矩形计算**，所以窗口缩放、列表滚动、分辨率变化都自然正确，不依赖 `WM_SIZE` 算边距（`WM_SIZE` 早于布局，那时 `GetWidth/GetHeight` 还是上一次的尺寸；且用容器 VBox 而不是画面父 HBox 的尺寸，会算出多余的黑框甚至把画面压成 0 尺寸——这正是"全黑/半黑/固定黑框"的来源）。`SetVideoDC`/`SetVideoSize` 变化时会 `Invalidate` 立即重绘。外部解码器只提供 DC：控件先把画面 `StretchBlt` 到自己的私有 32bpp DIB，再通过后端无关的 `IRenderContext::DrawPixels` 上传给当前后端（D3D11 纹理 / GDI+ 位图），因此不再依赖渲染上下文的 DC 或 D3D11 的 DIB 脏区登记。验证程序：`Temp/videopreview/build.cmd`（对 `CalcDestRect` 做用例 + 全量不变量扫描）；`Temp/videopreview/build_present.cmd`。
 
 **设备列表项与数据**：每个显示项是 `CustomListItem`，用 `CustomItem::SetFlag/GetFlag` 关联它在 `DeviceInfodata` 中的索引（位置与索引始终一致，“添加设备”项恒在末尾）。扫描线程在 `OnHostAlive` 里入队数据并确定索引，`WM_ONFETCHDEVICE` 的 `wParam` 带的就是这个索引（不能等 UI 线程处理时再取 `size()-1`：UI 会批量处理消息，那时 `size()` 已经变了）。`MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs&)` 同时挂在两条回调上，用原始事件类型区分：`kEventKillFocus` → `CheckInputIPValid` 校验并回写 `DeviceInfodata[索引].ipaddr`；`kEventClick` → `DeviceListRemoveItem` 删除数据与显示项并重排后面项的索引。失效/取消返回 false，项与输入框都保留。
 

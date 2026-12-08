@@ -9,12 +9,14 @@ namespace ui
 class UILIB_API RenderFactory_D3D11 : public IRenderFactory
 {
 public:
+	virtual const wchar_t* GetName() const override;
+	virtual LayeredWindowMode GetLayeredWindowMode() const override;
+	virtual bool Probe() override;
+
 	virtual ui::IPen* CreatePen(DWORD color, int width = 1) override;
 	virtual ui::IBrush* CreateBrush(DWORD color) override;
-	virtual ui::IBrush* CreateBrush(HBITMAP bitmap) override;
 	virtual ui::IMatrix* CreateMatrix() override;
 	virtual ui::IPath* CreatePath() override;
-	virtual ui::IBitmap* CreateBitmap() override;
 	virtual ui::IRenderContext* CreateRenderContext() override;
 };
 

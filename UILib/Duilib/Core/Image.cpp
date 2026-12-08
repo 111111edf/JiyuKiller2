@@ -1,59 +1,352 @@
 #include "StdAfx.h"
 #include "Image.h"
 
+#include <wincodec.h>
+
+#pragma comment(lib, "windowscodecs.lib")
+
 namespace ui 
 {
 
-ImageInfo::ImageInfo()
+namespace
 {
 
+struct DecodedFrame
+{
+	int left = 0;
+	int top = 0;
+	int width = 0;
+	int height = 0;
+	int disposal = 0;
+	int delayMilliseconds = 0;
+	std::vector<BYTE> pixels; // top-down premultiplied BGRA
+};
+
+bool ReadMetadataUInt(IWICMetadataQueryReader* reader, const wchar_t* name, UINT& value)
+{
+	value = 0;
+	if (!reader)
+		return false;
+
+	PROPVARIANT property;
+	PropVariantInit(&property);
+	bool found = false;
+	if (SUCCEEDED(reader->GetMetadataByName(name, &property)))
+	{
+		if (property.vt == VT_UI2)
+		{
+			value = property.uiVal;
+			found = true;
+		}
+		else if (property.vt == VT_UI1)
+		{
+			value = property.bVal;
+			found = true;
+		}
+	}
+	PropVariantClear(&property);
+	return found;
+}
+
+bool DecodeFrame(IWICImagingFactory* factory, IWICBitmapFrameDecode* frame, DecodedFrame& decoded)
+{
+	UINT width = 0;
+	UINT height = 0;
+	frame->GetSize(&width, &height);
+	if (width == 0 || height == 0)
+		return false;
+
+	decoded.width = static_cast<int>(width);
+	decoded.height = static_cast<int>(height);
+
+	IWICMetadataQueryReader* reader = nullptr;
+	if (SUCCEEDED(frame->GetMetadataQueryReader(&reader)) && reader)
+	{
+		UINT value = 0;
+		if (ReadMetadataUInt(reader, L"/imgdesc/Left", value))
+			decoded.left = static_cast<int>(value);
+		if (ReadMetadataUInt(reader, L"/imgdesc/Top", value))
+			decoded.top = static_cast<int>(value);
+		if (ReadMetadataUInt(reader, L"/grctlext/Disposal", value))
+			decoded.disposal = static_cast<int>(value);
+		if (ReadMetadataUInt(reader, L"/grctlext/Delay", value))
+			decoded.delayMilliseconds = static_cast<int>(value) * 10;
+		reader->Release();
+	}
+
+	IWICFormatConverter* converter = nullptr;
+	if (FAILED(factory->CreateFormatConverter(&converter)) || !converter)
+		return false;
+	const HRESULT converted = converter->Initialize(frame, GUID_WICPixelFormat32bppPBGRA,
+		WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom);
+	if (FAILED(converted))
+	{
+		converter->Release();
+		return false;
+	}
+
+	decoded.pixels.resize(static_cast<size_t>(width) * height * 4);
+	const HRESULT copied = converter->CopyPixels(nullptr, width * 4,
+		static_cast<UINT>(decoded.pixels.size()), decoded.pixels.data());
+	converter->Release();
+	return SUCCEEDED(copied);
+}
+
+/** Source-over composite of premultiplied BGRA pixels. */
+void BlendPixel(BYTE* destination, const BYTE* source)
+{
+	const UINT sourceAlpha = source[3];
+	if (sourceAlpha == 255 || destination[3] == 0)
+	{
+		destination[0] = source[0];
+		destination[1] = source[1];
+		destination[2] = source[2];
+		destination[3] = source[3];
+		return;
+	}
+	if (sourceAlpha == 0)
+		return;
+
+	const UINT inverse = 255 - sourceAlpha;
+	destination[0] = static_cast<BYTE>(source[0] + destination[0] * inverse / 255);
+	destination[1] = static_cast<BYTE>(source[1] + destination[1] * inverse / 255);
+	destination[2] = static_cast<BYTE>(source[2] + destination[2] * inverse / 255);
+	destination[3] = static_cast<BYTE>(sourceAlpha + destination[3] * inverse / 255);
+}
+
+void ClearCanvasRect(std::vector<BYTE>& canvas, int canvasWidth, int canvasHeight,
+	const DecodedFrame& frame)
+{
+	for (int y = 0; y < frame.height; ++y)
+	{
+		const int cy = frame.top + y;
+		if (cy < 0 || cy >= canvasHeight)
+			continue;
+		for (int x = 0; x < frame.width; ++x)
+		{
+			const int cx = frame.left + x;
+			if (cx < 0 || cx >= canvasWidth)
+				continue;
+			::memset(canvas.data() + (static_cast<size_t>(cy) * canvasWidth + cx) * 4, 0, 4);
+		}
+	}
+}
+
+std::unique_ptr<ImageInfo> DecodeWithFactory(IWICImagingFactory* factory,
+	IWICBitmapDecoder* decoder, const std::wstring& strImageFullPath)
+{
+	UINT frameCount = 0;
+	if (FAILED(decoder->GetFrameCount(&frameCount)) || frameCount == 0)
+		return nullptr;
+
+	IWICBitmapFrameDecode* firstFrame = nullptr;
+	if (FAILED(decoder->GetFrame(0, &firstFrame)) || !firstFrame)
+		return nullptr;
+
+	UINT canvasWidth = 0;
+	UINT canvasHeight = 0;
+	firstFrame->GetSize(&canvasWidth, &canvasHeight);
+	firstFrame->Release();
+	if (canvasWidth == 0 || canvasHeight == 0)
+		return nullptr;
+
+	std::unique_ptr<ImageInfo> imageInfo(new ImageInfo);
+	std::vector<BYTE> canvas(static_cast<size_t>(canvasWidth) * canvasHeight * 4, 0);
+	std::vector<BYTE> previousCanvas;
+	DecodedFrame previous;
+
+	for (UINT i = 0; i < frameCount; ++i)
+	{
+		IWICBitmapFrameDecode* frame = nullptr;
+		if (FAILED(decoder->GetFrame(i, &frame)) || !frame)
+			return nullptr;
+
+		DecodedFrame decoded;
+		const bool decodedOk = DecodeFrame(factory, frame, decoded);
+		frame->Release();
+		if (!decodedOk)
+			return nullptr;
+
+		if (i > 0)
+		{
+			if (previous.disposal == 2)
+				ClearCanvasRect(canvas, canvasWidth, canvasHeight, previous);
+			else if (previous.disposal == 3)
+				canvas = previousCanvas;
+		}
+
+		if (decoded.disposal == 3)
+			previousCanvas = canvas;
+
+		for (int y = 0; y < decoded.height; ++y)
+		{
+			const int cy = decoded.top + y;
+			if (cy < 0 || cy >= static_cast<int>(canvasHeight))
+				continue;
+			for (int x = 0; x < decoded.width; ++x)
+			{
+				const int cx = decoded.left + x;
+				if (cx < 0 || cx >= static_cast<int>(canvasWidth))
+					continue;
+				const BYTE* source = decoded.pixels.data() +
+					(static_cast<size_t>(y) * decoded.width + x) * 4;
+				if (source[3] == 0)
+					continue;
+				BYTE* destination = canvas.data() +
+					(static_cast<size_t>(cy) * canvasWidth + cx) * 4;
+				BlendPixel(destination, source);
+			}
+		}
+
+		imageInfo->AddFramePixels(static_cast<int>(canvasWidth), static_cast<int>(canvasHeight),
+			canvas.data(), static_cast<int>(canvasWidth) * 4);
+		imageInfo->AddFrameDelay(decoded.delayMilliseconds);
+
+		previous = std::move(decoded);
+	}
+
+	imageInfo->nX = static_cast<int>(canvasWidth);
+	imageInfo->nY = static_cast<int>(canvasHeight);
+	imageInfo->sImageFullPath = strImageFullPath;
+
+	bool hasAlpha = false;
+	for (int frame = 0; frame < imageInfo->GetFrameCount() && !hasAlpha; ++frame)
+	{
+		const BYTE* pixels = imageInfo->GetFramePixels(frame);
+		const int stride = imageInfo->GetFrameStride(frame);
+		const int height = imageInfo->GetFrameHeight(frame);
+		for (int y = 0; y < height && !hasAlpha; ++y)
+		{
+			const BYTE* row = pixels + static_cast<size_t>(y) * stride;
+			for (int x = 0; x < imageInfo->GetFrameWidth(frame); ++x)
+			{
+				if (row[x * 4 + 3] != 255)
+				{
+					hasAlpha = true;
+					break;
+				}
+			}
+		}
+	}
+	imageInfo->SetAlpha(hasAlpha);
+
+	return imageInfo;
+}
+
+/** COM scope for decoding on threads that did not initialize COM themselves. */
+class ComScope
+{
+public:
+	ComScope()
+	{
+		hr_ = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+		owned_ = hr_ == S_OK;
+	}
+
+	~ComScope()
+	{
+		if (owned_)
+			::CoUninitialize();
+	}
+
+private:
+	HRESULT hr_ = E_FAIL;
+	bool owned_ = false;
+};
+
+bool CreateImagingFactory(IWICImagingFactory** factory)
+{
+	*factory = nullptr;
+	// CLSID_WICImagingFactory is the version independent class id available
+	// since Windows 7.
+	const HRESULT hr = ::CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+		CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory));
+	return SUCCEEDED(hr) && *factory != nullptr;
+}
+
+} // namespace
+
+ImageInfo::ImageInfo()
+{
 }
 
 ImageInfo::~ImageInfo()
 {
-	for (auto it = m_vecBitmap.begin(); it != m_vecBitmap.end(); it++) {
-		::DeleteObject(*it);
+}
+
+void ImageInfo::AddFramePixels(int width, int height, const BYTE* pixels, int stride)
+{
+	if (!pixels || width <= 0 || height <= 0 || stride < width * 4)
+		return;
+
+	Frame frame;
+	frame.width = width;
+	frame.height = height;
+	frame.stride = width * 4;
+	frame.pixels.resize(static_cast<size_t>(frame.stride) * height);
+	for (int y = 0; y < height; ++y)
+	{
+		::memcpy(frame.pixels.data() + static_cast<size_t>(y) * frame.stride,
+			pixels + static_cast<size_t>(y) * stride, static_cast<size_t>(frame.stride));
 	}
+	m_frames.push_back(std::move(frame));
 }
 
-void ImageInfo::SetPropertyItem(Gdiplus::PropertyItem* pPropertyItem)
+void ImageInfo::AddFrameDelay(int milliseconds)
 {
-	m_propertyItem.reset(pPropertyItem);
+	m_frameDelays.push_back(milliseconds);
 }
 
-void ImageInfo::PushBackHBitmap(HBITMAP hBitmap)
+int ImageInfo::GetFrameCount() const
 {
-	m_vecBitmap.push_back(hBitmap);
+	return static_cast<int>(m_frames.size());
 }
 
-HBITMAP ImageInfo::GetHBitmap(int nIndex)
+int ImageInfo::GetFrameWidth(int frame) const
 {
-	return m_vecBitmap[nIndex];
+	if (frame < 0 || frame >= static_cast<int>(m_frames.size()))
+		return 0;
+	return m_frames[frame].width;
 }
 
-int ImageInfo::GetFrameCount()
+int ImageInfo::GetFrameHeight(int frame) const
 {
-	return (int)m_vecBitmap.size();
+	if (frame < 0 || frame >= static_cast<int>(m_frames.size()))
+		return 0;
+	return m_frames[frame].height;
+}
+
+int ImageInfo::GetFrameStride(int frame) const
+{
+	if (frame < 0 || frame >= static_cast<int>(m_frames.size()))
+		return 0;
+	return m_frames[frame].stride;
+}
+
+const BYTE* ImageInfo::GetFramePixels(int frame) const
+{
+	if (frame < 0 || frame >= static_cast<int>(m_frames.size()))
+		return nullptr;
+	return m_frames[frame].pixels.data();
 }
 
 bool ImageInfo::IsGif()
 {
-	return m_vecBitmap.size() > 1;
+	return m_frames.size() > 1;
 }
 
 int ImageInfo::GetInterval(int nIndex)
 {
-	if (m_propertyItem == nullptr)
+	if (GetFrameCount() <= 1)
+		return 0;
+	if (nIndex < 0 || nIndex >= static_cast<int>(m_frameDelays.size()))
 		return 0;
 
-	if (nIndex >= (int)m_vecBitmap.size())
-		return 0;
-
-	int interval = ((long*)(m_propertyItem->value))[nIndex] * 10;
+	int interval = m_frameDelays[nIndex];
 	if (interval < 30) {
 		interval = 100;
 	}
-	else if (interval < 50)	{
+	else if (interval < 50) {
 		interval = 50;
 	}
 	return interval;
@@ -63,9 +356,7 @@ std::unique_ptr<ImageInfo> ImageInfo::LoadImage(const std::wstring& strImageFull
 {
 	if (SvgUtil::IsSvgFile(strImageFullPath))
 		return SvgUtil::LoadSvg(strImageFullPath);
-	
-	std::unique_ptr<Gdiplus::Bitmap> gdiplusBitmap(Gdiplus::Bitmap::FromFile(strImageFullPath.c_str()));
-	return LoadImageByBitmap(gdiplusBitmap, strImageFullPath);
+	return LoadImageFromFile(strImageFullPath);
 }
 
 std::unique_ptr<ImageInfo> ImageInfo::LoadImage(HGLOBAL hGlobal, const std::wstring& strImageFullPath)
@@ -78,101 +369,64 @@ std::unique_ptr<ImageInfo> ImageInfo::LoadImage(HGLOBAL hGlobal, const std::wstr
 
 	IStream* stream = NULL;
 	GlobalLock(hGlobal);
-	CreateStreamOnHGlobal(hGlobal, FALSE, &stream);
-	if (stream == NULL) {
+	if (FAILED(::CreateStreamOnHGlobal(hGlobal, FALSE, &stream)) || stream == nullptr)
+	{
 		GlobalUnlock(hGlobal);
 		return nullptr;
 	}
-	std::unique_ptr<Gdiplus::Bitmap> gdiplusBitmap(Gdiplus::Bitmap::FromStream(stream));
+	std::unique_ptr<ImageInfo> imageInfo = LoadImageFromStream(stream, strImageFullPath);
 	stream->Release();
 	GlobalUnlock(hGlobal);
-	return LoadImageByBitmap(gdiplusBitmap, strImageFullPath);
-}
-
-std::unique_ptr<ImageInfo> ImageInfo::LoadImageByBitmap(std::unique_ptr<Gdiplus::Bitmap>& pGdiplusBitmap, const std::wstring& strImageFullPath)
-{
-	Gdiplus::Status status;
-	status = pGdiplusBitmap->GetLastStatus();
-	//ASSERT(status == Gdiplus::Ok);
-	if (status != Gdiplus::Ok) {
-		return nullptr;
-	}
-
-	UINT nCount	= pGdiplusBitmap->GetFrameDimensionsCount();
-	std::unique_ptr<GUID[]> pDimensionIDs(new GUID[nCount]);
-	pGdiplusBitmap->GetFrameDimensionsList(pDimensionIDs.get(), nCount);
-	int iFrameCount = pGdiplusBitmap->GetFrameCount(&pDimensionIDs.get()[0]);
-
-	std::unique_ptr<ImageInfo> imageInfo(new ImageInfo);
-	if (iFrameCount > 1) {
-		int iSize = pGdiplusBitmap->GetPropertyItemSize(PropertyTagFrameDelay);
-		Gdiplus::PropertyItem* pPropertyItem = (Gdiplus::PropertyItem*)malloc(iSize);
-		status = pGdiplusBitmap->GetPropertyItem(PropertyTagFrameDelay, iSize, pPropertyItem);
-		ASSERT(status == Gdiplus::Ok);
-		if (status != Gdiplus::Ok) {
-			return nullptr;
-		}
-		imageInfo->SetPropertyItem(pPropertyItem);
-	}
-
-	for (int i = 0; i < iFrameCount; i++) {
-		status = pGdiplusBitmap->SelectActiveFrame(&Gdiplus::FrameDimensionTime, i);
-		ASSERT(status == Gdiplus::Ok);
-		if (status != Gdiplus::Ok) {
-			return nullptr;
-		}
-
-		HBITMAP hBitmap;
-		status = pGdiplusBitmap->GetHBITMAP(Gdiplus::Color(), &hBitmap);
-		ASSERT(status == Gdiplus::Ok);
-		if (status != Gdiplus::Ok) {
-			return nullptr;
-		}
-		imageInfo->PushBackHBitmap(hBitmap);
-	}
-
-	imageInfo->nX = pGdiplusBitmap->GetWidth();
-	imageInfo->nY = pGdiplusBitmap->GetHeight();
-	imageInfo->sImageFullPath = strImageFullPath;
-	Gdiplus::PixelFormat format = pGdiplusBitmap->GetPixelFormat();
-	imageInfo->SetAlpha((format & PixelFormatAlpha) != 0);
-
-	if ((format & PixelFormatIndexed) != 0) {
-		int nPalSize = pGdiplusBitmap->GetPaletteSize();
-		if (nPalSize > 0) {
-			Gdiplus::ColorPalette *palette = (Gdiplus::ColorPalette*)malloc(nPalSize);;
-			status = pGdiplusBitmap->GetPalette(palette, nPalSize);
-			if (status == Gdiplus::Ok) {
-				imageInfo->SetAlpha((palette->Flags & Gdiplus::PaletteFlagsHasAlpha) != 0);
-			}
-			free(palette);
-		}
-	}
-
-	if (format == PixelFormat32bppARGB) {
-		for (int nFrameIndex = 0; nFrameIndex < iFrameCount; nFrameIndex++) {
-			HBITMAP hBitmap = imageInfo->GetHBitmap(nFrameIndex);
-			BITMAP bm;
-			::GetObject(hBitmap, sizeof(bm), &bm);
-			LPBYTE imageBits = (LPBYTE)bm.bmBits;
-			for (int i = 0; i < bm.bmHeight; ++i) {
-				for (int j = 0; j < bm.bmWidthBytes; j += 4) {
-					int x = i * bm.bmWidthBytes + j;
-					if (imageBits[x + 3] != 255) {
-						imageInfo->SetAlpha(true);
-						return imageInfo;
-					}
-				}
-			}
-		}
-
-		imageInfo->SetAlpha(false);
-		return imageInfo;
-	}
-
 	return imageInfo;
 }
 
+std::unique_ptr<ImageInfo> ImageInfo::LoadImageFromFile(const std::wstring& strImageFullPath)
+{
+	ComScope com;
+	IWICImagingFactory* factory = nullptr;
+	if (!CreateImagingFactory(&factory))
+		return nullptr;
+
+	IWICBitmapDecoder* decoder = nullptr;
+	const HRESULT opened = factory->CreateDecoderFromFilename(strImageFullPath.c_str(), nullptr,
+		GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder);
+	if (FAILED(opened) || !decoder)
+	{
+		factory->Release();
+		return nullptr;
+	}
+
+	std::unique_ptr<ImageInfo> imageInfo = DecodeWithFactory(factory, decoder, strImageFullPath);
+	decoder->Release();
+	factory->Release();
+	return imageInfo;
+}
+
+std::unique_ptr<ImageInfo> ImageInfo::LoadImageFromStream(IStream* stream,
+	const std::wstring& strImageFullPath)
+{
+	if (!stream)
+		return nullptr;
+
+	ComScope com;
+	IWICImagingFactory* factory = nullptr;
+	if (!CreateImagingFactory(&factory))
+		return nullptr;
+
+	IWICBitmapDecoder* decoder = nullptr;
+	const HRESULT opened = factory->CreateDecoderFromStream(stream, nullptr,
+		WICDecodeMetadataCacheOnLoad, &decoder);
+	if (FAILED(opened) || !decoder)
+	{
+		factory->Release();
+		return nullptr;
+	}
+
+	std::unique_ptr<ImageInfo> imageInfo = DecodeWithFactory(factory, decoder, strImageFullPath);
+	decoder->Release();
+	factory->Release();
+	return imageInfo;
+}
 ImageAttribute::ImageAttribute()
 {
 	Init();
@@ -327,14 +581,6 @@ bool Image::IncrementCurrentFrame()
 void Image::SetCurrentFrame(int nCurrentFrame)
 {
 	m_nCurrentFrame = nCurrentFrame;
-}
-
-HBITMAP Image::GetCurrentHBitmap()
-{
-	if (!imageCache) {
-		return NULL;
-	}
-	return imageCache->GetHBitmap(m_nCurrentFrame);
 }
 
 int Image::GetCurrentInterval()

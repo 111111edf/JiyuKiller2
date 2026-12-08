@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#include "Render/D3D11/D3D11Path.h"
+#include "Render/D3D11/D3D11Pen.h"
+#include "Render/D3D11/D3D11Matrix.h"
 
 // The legacy backend relies on the lowercase min/max macros from windows.h.
 // The D3D11 backend uses std::min/std::max, so remove them locally.
@@ -163,7 +166,7 @@ void Path_D3D11::AddCurve(const CPoint* points, int count)
 		currentPoint_ = first;
 	}
 
-	// GDI+ AddCurve builds a cardinal spline with tension 0.5. Convert every
+	// The reference AddCurve builds a cardinal spline with tension 0.5. Convert every
 	// span to a cubic bezier and flatten it.
 	for (int i = 0; i + 1 < count; ++i)
 	{
@@ -223,7 +226,7 @@ void Path_D3D11::AddArc(int x, int y, int width, int height, float startAngle, f
 	if (points.empty())
 		return;
 
-	// GDI+ AddArc appends to the current figure and connects the current point
+	// The reference AddArc appends to the current figure and connects the current point
 	// to the arc start; only a path without a current figure starts a new one.
 	if (!hasCurrentPoint_)
 	{

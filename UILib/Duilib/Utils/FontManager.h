@@ -2,9 +2,7 @@
 #define UI_UTILS_FONTMANAGER_H_
 
 #pragma once
-namespace Gdiplus{
-	class PrivateFontCollection;
-}
+
 namespace ui 
 {
 

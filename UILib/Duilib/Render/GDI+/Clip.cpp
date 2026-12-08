@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "Render/GDI+/Clip.h"
 
 namespace ui {
 

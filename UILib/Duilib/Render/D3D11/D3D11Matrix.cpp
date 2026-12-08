@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "Render/D3D11/D3D11Matrix.h"
 
 // The legacy backend relies on the lowercase min/max macros from windows.h.
 // The D3D11 backend uses std::min/std::max, so remove them locally.

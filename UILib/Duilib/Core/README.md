@@ -83,7 +83,7 @@ pControl->SetBorderColor(L"#80281E60");
 
 ## 字体查找与缺失字体
 
-字体通过 `GlobalManager::AddFont` 注册到全局字体表，`AddFont(..., bDefault=true)` 的那一项同时成为默认字体 id。
+字体通过 `GlobalManager::AddFont` 注册到全局字体表，`AddFont(..., bDefault=true)` 的那一项同时成为默认字体 id。`bBold` 直接使用 `FW_BOLD`；旧实现从 `DEFAULT_GUI_FONT` 的 400 再加 700，得到非法的 1100。DirectWrite 的 `CreateTextFormat` 对字重再做 1..999 兜底，因此 `systebold_*`/`arial_bold_*` 等粗体标题不会再消失。
 
 | 接口 | 缺失字体 id 时的行为 |
 | --- | --- |
@@ -97,15 +97,20 @@ pControl->SetBorderColor(L"#80281E60");
   `Startup` 之前或皮肤没有默认字体时该 id 为空，查找同样只是未命中。
 - 查不到时必须返回空指针，不能解引用 `std::map::end()`：旧实现只在调试版断言，发布版会把 map 节点头当
   `TFontInfo*` 读出来，`GetFont` 随后从该“对象”里取出一个垃圾 `HFONT`，调用方用这个句柄选入 DC 时随机崩溃。
-- 调用方负责回退：D3D11 后端的 `DrawText`/`MeasureText` 与 GDI+ 后端在 `GetFont` 返回 `NULL` 时使用
-  `DEFAULT_GUI_FONT`；`RichEdit` 依次尝试自身字体 id、当前字体 id 和空 id。
+- 调用方负责回退：D3D11 后端通过 `GetFontSpec()` 取 `FontSpec`（缺失时返回内置默认描述），GDI+ 后端在
+  `GetFont` 返回 `NULL` 时使用 `DEFAULT_GUI_FONT`；`RichEdit` 依次尝试自身字体 id、当前字体 id 和空 id。
 - 主题 XML 中的字体 id 写错只会退化为默认字体绘制；不崩溃，也不在调试版弹断言。
 
 ## 窗口呈现路径
 
-- `Window::Paint` 渲染完成后优先调用 `IRenderContext::PresentToWindow()`（D3D11 后端 = DXGI swap chain 直接呈现）；返回 false 才回退到 HDC 呈现（分层窗口走 `UpdateLayeredWindow`，其它情况走 `BitBlt`）。
-- 分层窗口与非分层窗口因此走两条不同的呈现路径：前者保留 DIB 读回（Win7 没有带 alpha 的合成 swap chain），后者完全由 GPU 呈现，不再读回。
-- `Window::Init` 通过 `IRenderContext::SetHostWindow(m_hWnd)` 把上下文绑定到窗口，swap chain 由后端按需创建/重建（尺寸变化时 `ResizeBuffers`）。
+- `Window::Paint` 渲染完成后调用 `IRenderContext::PresentToWindow(dirty, alpha)`；呈现方式完全由窗口选中的后端决定（D3D11 窗口交换链 / D3D11 DComp / GDI+），通用层不再调用 `UpdateLayeredWindow`/`BitBlt`。
+- 普通窗口使用 D3D11（`CreateSwapChainForHwnd` 窗口交换链直接呈现）；分层窗口在 Win8+ 使用 D3D11 + DirectComposition（`WS_EX_NOREDIRECTIONBITMAP`），DComp 不可用时才回退 GDI+（`WS_EX_LAYERED`/`UpdateLayeredWindow`）。窗口创建时按工厂报告的 `LayeredWindowMode` 选择样式；开关关闭时请求被拒绝，按普通窗口创建。
+- 无重定向表面的分层窗口不会产生系统更新区域，`Window::Invalidate()` 另行累积 `m_pendingPaintRect` 供 `Paint()` 消费；否则首帧后重绘会被跳过。
+- D3D11 窗口直接渲染到轮换的交换链后缓冲。flip 模型通过 `GetBackBufferAge()==2` 补绘上一帧脏区；Win7 `DISCARD` 返回 `RequiresFullRepaint()==true`，整窗重绘。这样既避免控件显隐后鼠标移动露出上上帧，也不退化为每帧全窗绘制。
+- `Control::UpdatePaintBounds()` 缓存自身+后代+阴影/位移的绘制包围盒，`Box/ScrollableBox::PaintChild` 先用脏区裁剪；只有布局、`SetPos`、`SetRenderOffset` 或根尺寸变化才重算，减少每帧控件树遍历/虚绘制调用。
+- RichEdit 的 `TxInvalidateRect` 改为失效**整个控件矩形**，而不是只失效文本更新子矩形。桥接每次从当前后缓冲读取整个控件背景再 `TxDraw`；若只重绘子矩形，其余区域可能是上上帧内容，输入时会出现部分文本闪烁。控件通常很小，整控件重绘的代价可控。
+- `Box::Remove`/`RemoveAt`/`RemoveAll` 在移除控件前失效其旧矩形，并在结构变化后失效父容器。否则列表过滤到空时，被移除项的文字会残留在轮换后缓冲中，下一次局部重绘时闪一下。
+- `Window::Init` 通过 `IRenderContext::SetHostWindow(m_hWnd)` 把上下文绑定到窗口，交换链由后端按需创建/重建（尺寸变化时 `ResizeBuffers`）。
 
 ## 分层窗口的重绘与缩放不变量
 
@@ -117,7 +122,5 @@ pControl->SetBorderColor(L"#80281E60");
 ## 控件的缓存渲染上下文
 
 - `Control::Paint` 的两条缓存路径（`IsUseCache()` 与 `IsAlpha()`）共用 `GetRenderContext()` 创建的离屏上下文，缓存内容由 `m_bCacheDirty` 控制：只有尺寸变化（`Resize` 返回 true）、属性/内容变化（`Invalidate` → `SetCacheDirty(true)`）才重绘缓存。
-- 上下文跨帧保留，不每帧销毁：销毁会连带释放 DIB、GPU 渲染目标，并在 `ReleaseD3D` 里做一次 `ClearState`+`Flush`（打断 GPU 流水线），使缓存收益归零。控件销毁（窗口析构/换肤重建）时随控件一起释放；不按可见性释放，避免显隐动画把上下文创建/销毁变成每帧开销。
-- 合成缓存时使用 `GetPresentDC()`（只读）而不是 `GetDC()`；后者会把缓存 DIB 标记为被 GDI 修改，导致下一次绘制整窗回传纹理。
-
-
+- 缓存上下文来自窗口的渲染工厂（`Window::GetRenderFactory()`），保证与合成它的主上下文属于同一后端。上下文跨帧保留，不每帧销毁；控件销毁（窗口析构/换肤重建）时随控件一起释放。
+- 合成缓存统一调用 `IRenderContext::DrawCachedContent()`，由后端直接完成纹理四边形（D3D11）或 `AlphaBlend`（GDI+）；不再通过 `GetPresentDC()` 取 DC。

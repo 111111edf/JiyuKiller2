@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "Render/GDI+/Pen.h"
 
 namespace ui {
 

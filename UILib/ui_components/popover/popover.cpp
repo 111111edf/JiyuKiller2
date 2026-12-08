@@ -18,9 +18,9 @@ PopoverArrow::PopoverArrow(int nPlacement) :
   m_nPlacement(nPlacement),
   m_rcArea({ 0,0,0,0 })
 {
-  m_pPath = ui::GlobalManager::CreatePath();
-  m_pPen = ui::GlobalManager::CreatePen(0xFFFFFFFF, 1);
-  m_pBrush = ui::GlobalManager::CreateBrush(0xFFFFFFFF);
+  // Render resources are created lazily from the window's factory: the window
+  // (and therefore the backend) does not exist yet while the control is being
+  // constructed.
 }
 
 PopoverArrow::~PopoverArrow()
@@ -175,6 +175,14 @@ void PopoverArrow::CalcTrianglePoints()
 
 void PopoverArrow::PaintBkColor(ui::IRenderContext* pRender)
 {
+  if (!m_pPath || !m_pPen || !m_pBrush) {
+    ui::IRenderFactory* factory = GetWindow() ? GetWindow()->GetRenderFactory() : nullptr;
+    if (!factory)
+      return;
+    if (!m_pPath) m_pPath.reset(factory->CreatePath());
+    if (!m_pPen) m_pPen.reset(factory->CreatePen(0xFFFFFFFF, 1));
+    if (!m_pBrush) m_pBrush.reset(factory->CreateBrush(0xFFFFFFFF));
+  }
 
   CalcTrianglePoints();
 

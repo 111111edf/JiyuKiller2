@@ -698,6 +698,9 @@ public:
 	virtual CSize EstimateSize(CSize szAvailable) override;
 	virtual CSize EstimateText(CSize szAvailable);
 	virtual void SetPos(UiRect rc) override;
+	virtual void Invalidate() override;
+	/** The windowless text services changed their content/selection. */
+	void MarkTextSurfaceDirty() { m_textSurfaceDirty = true; }
 	virtual UINT GetControlFlags() const override;
 	virtual void HandleMessage(EventArgs& event) override;
 	void OnSetCursor(EventArgs& event);
@@ -1019,6 +1022,30 @@ protected:
 	std::map<UINT, nbase::WeakCallbackFlag> m_timeFlagMap;
 	std::vector<LinkInfo> m_linkInfo;
 	Image m_sFocusedImage;
+
+	/**
+	 * Private offscreen surface used only to let the windowless text services
+	 * render with their device context API. Its pixels are handed to the active
+	 * render backend through IRenderContext::DrawPixels.
+	 */
+	struct TextSurface
+	{
+		HDC dc = NULL;
+		HBITMAP bitmap = NULL;
+		HGDIOBJ oldBitmap = NULL;
+		BYTE* bits = nullptr;
+		int width = 0;
+		int height = 0;
+
+		~TextSurface() { Release(); }
+		bool Ensure(int w, int h);
+		void Release();
+	};
+	TextSurface m_textSurface;
+	bool m_textSurfaceValid = false;
+	bool m_textSurfaceDirty = true;
+	int m_textSurfaceWidth = 0;
+	int m_textSurfaceHeight = 0;
 };
 
 //判断是否是字节： 可打印字符（0x20-0x7e）

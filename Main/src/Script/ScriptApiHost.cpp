@@ -1,5 +1,5 @@
 // Core/main/main.h 先于其它头包含：它内部的 <windows.h> 需要完整模式（含 objidl），
-// 否则某些 Base 头定义 WIN32_LEAN_AND_MEAN 后会让 <gdiplus.h> 缺少 IStream/PROPID。
+// 否则某些 Base 头定义 WIN32_LEAN_AND_MEAN 后会让依赖 IStream/PROPID 的系统头无法编译。
 #include "Core/main/main.h"
 
 #include "ScriptApiHost.h"

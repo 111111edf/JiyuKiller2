@@ -561,19 +561,18 @@ BOOL CTxtWinHost::TxSetScrollPos (INT fnBar, INT nPos, BOOL fRedraw)
 
 void CTxtWinHost::TxInvalidateRect(LPCRECT prc, BOOL fMode)
 {
+	(void)prc;
+	(void)fMode;
 	if (!m_re->GetWindow())
 		return;
 
-	CPoint scrollOffset = m_re->GetScrollOffset();
-    if( prc == NULL ) {
-		UiRect newRcClient = rcClient;
-		newRcClient.Offset(-scrollOffset.x, -scrollOffset.y);
-        m_re->GetWindow()->Invalidate(newRcClient);
-        return;
-    }
-    UiRect rc = *prc;
-	rc.Offset(-scrollOffset.x, -scrollOffset.y);
-    m_re->GetWindow()->Invalidate(rc);
+	// The bridge reads the full control background back from the current
+	// back buffer before TxDraw. If only the text-range sub-rect were
+	// invalidated, the rest of that surface could still contain the frame
+	// before last and make parts of the text flash. Invalidate the whole
+	// RichEdit instead; it is small and keeps the sampled surface coherent.
+	m_re->MarkTextSurfaceDirty();
+	m_re->Invalidate();
 }
 
 void CTxtWinHost::TxViewChange(BOOL fUpdate) 
@@ -1207,9 +1206,60 @@ RichEdit::RichEdit() :
 
 RichEdit::~RichEdit()
 {
+    m_textSurface.Release();
     if( m_pTwh ) {
         m_pTwh->Release();
     }
+}
+
+bool RichEdit::TextSurface::Ensure(int w, int h)
+{
+	if (w <= 0 || h <= 0)
+		return false;
+	if (bits && width == w && height == h)
+		return true;
+
+	Release();
+	dc = ::CreateCompatibleDC(NULL);
+	if (!dc)
+		return false;
+
+	BITMAPINFO bmi = { 0 };
+	bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+	bmi.bmiHeader.biWidth = w;
+	bmi.bmiHeader.biHeight = -h;
+	bmi.bmiHeader.biPlanes = 1;
+	bmi.bmiHeader.biBitCount = 32;
+	bmi.bmiHeader.biCompression = BI_RGB;
+
+	void* pixels = nullptr;
+	bitmap = ::CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &pixels, NULL, 0);
+	if (!bitmap || !pixels)
+	{
+		Release();
+		return false;
+	}
+	oldBitmap = ::SelectObject(dc, bitmap);
+	bits = static_cast<BYTE*>(pixels);
+	width = w;
+	height = h;
+	return true;
+}
+
+void RichEdit::TextSurface::Release()
+{
+	if (dc && oldBitmap)
+		::SelectObject(dc, oldBitmap);
+	if (bitmap)
+		::DeleteObject(bitmap);
+	if (dc)
+		::DeleteDC(dc);
+	dc = NULL;
+	bitmap = NULL;
+	oldBitmap = NULL;
+	bits = nullptr;
+	width = 0;
+	height = 0;
 }
 
 bool RichEdit::IsWantTab()
@@ -2335,6 +2385,12 @@ CSize RichEdit::EstimateText(CSize szAvailable)
   return szAvailable;
 }
 
+void RichEdit::Invalidate()
+{
+    m_textSurfaceDirty = true;
+    __super::Invalidate();
+}
+
 void RichEdit::SetPos(UiRect rc)
 {
     Control::SetPos(rc);
@@ -2670,21 +2726,105 @@ void RichEdit::Paint(IRenderContext* pRender, const UiRect& rcPaint)
     if( m_pTwh ) {
         UiRect rc;
         m_pTwh->GetControlRect(&rc);
-        // Remember wparam is actually the hdc and lparam is the update
-        // rect because this message has been preprocessed by the window.
-        m_pTwh->GetTextServices()->TxDraw(
-            DVASPECT_CONTENT,  		// Draw Aspect
-            /*-1*/0,				// Lindex
-            NULL,					// Info for drawing optimazation
-            NULL,					// target device information
-            pRender->GetDC(),			        // Draw device HDC
-            NULL, 				   	// Target device HDC
-            (RECTL*)&rc,			// Bounding client rectangle
-            NULL, 		            // Clipping rectangle for metafiles
-            (UiRect*)&rcPaint,		// Update rectangle
-            NULL, 	   				// Call back function
-            NULL,					// Call back parameter
-            0);				        // What view of the object
+
+        // The windowless text services only draw through a device context. Draw
+        // into a private surface that starts with the current frame content and
+        // hand the pixels to the backend; no backend ever exposes its target.
+        const int surfaceWidth = rc.GetWidth();
+        const int surfaceHeight = rc.GetHeight();
+        const bool sameSize = m_textSurfaceValid &&
+            surfaceWidth == m_textSurfaceWidth && surfaceHeight == m_textSurfaceHeight;
+        const bool interactive = GetWindow() && GetWindow()->IsInteractiveResize();
+        if (surfaceWidth > 0 && surfaceHeight > 0) {
+            const UiRect surfaceRect(rc.left, rc.top, rc.left + surfaceWidth, rc.top + surfaceHeight);
+
+            // Reuse the rendered surface while nothing changed. During an
+            // interactive resize, stretch the previous frame until the drag
+            // ends; re-rendering the text on every WM_SIZE is far more costly
+            // than a temporary scale.
+            if (m_textSurfaceValid && !m_textSurfaceDirty && sameSize) {
+                pRender->DrawPixels(surfaceRect, UiRect(), m_textSurface.bits,
+                    surfaceWidth, surfaceHeight, surfaceWidth * 4, true);
+            }
+            else if (m_textSurfaceValid && interactive && !sameSize) {
+                pRender->DrawPixels(surfaceRect,
+                    UiRect(0, 0, m_textSurfaceWidth, m_textSurfaceHeight),
+                    m_textSurface.bits, m_textSurfaceWidth, m_textSurfaceHeight,
+                    m_textSurfaceWidth * 4, true);
+            }
+            else if (m_textSurface.Ensure(surfaceWidth, surfaceHeight)) {
+                const CPoint origin = pRender->GetWindowOrg();
+                const UiRect deviceRect(surfaceRect.left - origin.x, surfaceRect.top - origin.y,
+                    surfaceRect.right - origin.x, surfaceRect.bottom - origin.y);
+
+                // An opaque control background does not have to be read back
+                // from the GPU (which would stall until the previous draws
+                // finish): fill the surface with that exact color instead.
+                // Transparent or image-backed backgrounds still need the
+                // current frame pixels.
+                const DWORD backgroundColor = GetWindowColor(GetBkColor());
+                const bool opaqueBackground = (backgroundColor >> 24) == 0xFF;
+                if (opaqueBackground) {
+                    const BYTE blue = static_cast<BYTE>(backgroundColor);
+                    const BYTE green = static_cast<BYTE>(backgroundColor >> 8);
+                    const BYTE red = static_cast<BYTE>(backgroundColor >> 16);
+                    const DWORD pixel = (0xFFu << 24) | (red << 16) | (green << 8) | blue;
+                    for (int i = 0; i < surfaceWidth * surfaceHeight; ++i)
+                        reinterpret_cast<DWORD*>(m_textSurface.bits)[i] = pixel;
+                }
+                else if (!pRender->ReadPixels(deviceRect, m_textSurface.bits, surfaceWidth * 4)) {
+                    ::memset(m_textSurface.bits, 0,
+                        static_cast<size_t>(surfaceWidth) * surfaceHeight * 4);
+                }
+                // The text services are opaque controls in this UI. Marking the
+                // surface opaque also makes "GDI zeroed the alpha" detectable
+                // below, including for pure black text.
+                for (int i = 0; i < surfaceWidth * surfaceHeight; ++i)
+                    m_textSurface.bits[i * 4 + 3] = 255;
+
+                RECTL rcLocal = { 0, 0, surfaceWidth, surfaceHeight };
+                RECT rcUpdate = { rcPaint.left - rc.left, rcPaint.top - rc.top,
+                    rcPaint.right - rc.left, rcPaint.bottom - rc.top };
+                if (rcUpdate.left < 0) rcUpdate.left = 0;
+                if (rcUpdate.top < 0) rcUpdate.top = 0;
+                if (rcUpdate.right > surfaceWidth) rcUpdate.right = surfaceWidth;
+                if (rcUpdate.bottom > surfaceHeight) rcUpdate.bottom = surfaceHeight;
+                if (rcUpdate.right < rcUpdate.left) rcUpdate.right = rcUpdate.left;
+                if (rcUpdate.bottom < rcUpdate.top) rcUpdate.bottom = rcUpdate.top;
+
+                m_pTwh->GetTextServices()->TxDraw(
+                    DVASPECT_CONTENT,  		// Draw Aspect
+                    /*-1*/0,				// Lindex
+                    NULL,					// Info for drawing optimazation
+                    NULL,					// target device information
+                    m_textSurface.dc,		// Draw device
+                    NULL, 				   	// Target device
+                    &rcLocal,				// Bounding client rectangle
+                    NULL, 		            // Clipping rectangle for metafiles
+                    &rcUpdate,				// Update rectangle
+                    NULL, 	   				// Call back function
+                    NULL,					// Call back parameter
+                    0);				        // What view of the object
+
+                // GDI text rendering zeroes the alpha channel of every pixel it
+                // touches. The pixels still hold the blended color, so restoring
+                // alpha for touched pixels keeps the text visible when the
+                // surface is composited by the backend.
+                for (int i = 0; i < surfaceWidth * surfaceHeight; ++i)
+                {
+                    BYTE* pixel = m_textSurface.bits + i * 4;
+                    if (pixel[3] == 0)
+                        pixel[3] = 255;
+                }
+
+                m_textSurfaceValid = true;
+                m_textSurfaceDirty = false;
+                m_textSurfaceWidth = surfaceWidth;
+                m_textSurfaceHeight = surfaceHeight;
+                pRender->DrawPixels(surfaceRect, UiRect(), m_textSurface.bits,
+                    surfaceWidth, surfaceHeight, surfaceWidth * 4, true);
+            }
+        }
 
         if( m_bVScrollBarFixing ) {
             LONG lWidth = rc.right - rc.left + m_pVerticalScrollBar->GetFixedWidth();

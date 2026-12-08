@@ -1,4 +1,5 @@
- #include "stdafx.h"
+﻿#include "StdAfx.h"
+#include "Render/GDI+/Bitmap.h"
 
 namespace ui
 {
@@ -21,7 +22,7 @@ HBITMAP GdiBitmap::CreateDIBBitmap(HDC hdc, int width, int height, bool flipBItm
 	return ::CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, pBits, NULL, 0);
 }
 
-GdiBitmap::GdiBitmap() 
+GdiBitmap::GdiBitmap()
 {
 	m_hBitmap = NULL;
 	m_nWidth = 0;
@@ -84,16 +85,12 @@ bool GdiBitmap::Init(HDC hSrcDC, int width, int height, bool flipBItmap,
 		m_pPiexl = LPBYTE(info.bmBits);
 		if (m_pPiexl == NULL)
 		{
-			// The section exists but exposes no bits: unusable as a mirror.
 			CleanUp();
 			return false;
 		}
 		return true;
 	}
 
-	// A DIB allocation can legitimately fail (out of memory, an absurd size);
-	// the caller reports the failure and the render context stays without a
-	// surface instead of asserting.
 	return false;
 }
 
@@ -113,7 +110,6 @@ void GdiBitmap::Clear(const UiRect& rcDirty)
 	if (nRight <= nLeft || nBottom <= nTop)
 		return;
 
-	// Only the logical rect is ever presented; the capacity area is left alone.
 	const size_t rowBytes = static_cast<size_t>(nRight - nLeft) * 4;
 	for (int y = nTop; y < nBottom; ++y)
 	{
@@ -133,60 +129,17 @@ bool GdiBitmap::SetLogicalSize(int width, int height)
 	return true;
 }
 
-HBITMAP GdiBitmap::DetachBitmap()
+BYTE* GdiBitmap::GetBits() const
 {
-	// The caller expects a bitmap that matches GetWidth()/GetHeight(). When the
-	// allocation is larger than the logical rect, copy that rect into an exact
-	// size DIB so the detached handle keeps the documented size.
-	if (m_hBitmap != NULL && m_pPiexl != NULL &&
-		(m_nStride != m_nWidth || m_nCapacityHeight != m_nHeight))
-	{
-		HDC dc = ::CreateCompatibleDC(NULL);
-		if (dc != NULL)
-		{
-			LPVOID pBmpBits = NULL;
-			HBITMAP exact = CreateDIBBitmap(dc, m_nWidth, m_nHeight, m_bFlip, &pBmpBits);
-			if (exact != NULL && pBmpBits != NULL)
-			{
-				const size_t rowBytes = static_cast<size_t>(m_nWidth) * 4;
-				for (int y = 0; y < m_nHeight; ++y)
-				{
-					::memcpy(static_cast<BYTE*>(pBmpBits) + static_cast<size_t>(y) * rowBytes,
-						m_pPiexl + static_cast<size_t>(y) * m_nStride * 4, rowBytes);
-				}
-				::DeleteObject(m_hBitmap);
-				m_hBitmap = exact;
-				m_nStride = m_nWidth;
-				m_nCapacityHeight = m_nHeight;
-			}
-			else if (exact != NULL)
-			{
-				::DeleteObject(exact);
-			}
-			::DeleteDC(dc);
-		}
-	}
-
-	HBITMAP hBitmap = m_hBitmap;
-	m_hBitmap = NULL;
-	CleanUp();
-
-	return hBitmap;
-}
-
-BYTE* GdiBitmap::GetBits()
-{
-	// NULL when there is no surface: the bitmap may not be initialized yet, the
-	// allocation may have failed, or the handle was detached. Callers check it.
 	return m_pPiexl;
 }
 
-int GdiBitmap::GetWidth()
+int GdiBitmap::GetWidth() const
 {
 	return m_nWidth;
 }
 
-int GdiBitmap::GetHeight()
+int GdiBitmap::GetHeight() const
 {
 	return m_nHeight;
 }
@@ -201,16 +154,13 @@ void GdiBitmap::ClearAlpha(const UiRect& rcDirty, int alpha)
 	int nBottom = MIN(rcDirty.bottom, m_nHeight);
 	int nLeft = MAX(rcDirty.left, 0);
 	int nRight = MIN(rcDirty.right, m_nWidth);
-	if (nRight > nLeft)	{
+	if (nRight > nLeft) {
 		if (alpha == 0) {
-			// Fast path used at the start of every layered paint: clear the whole
-			// pixel (the DIB is subsequently fully repainted).
 			for (int i = nTop; i < nBottom; ++i) {
 				::memset(pBmpBits + static_cast<size_t>(i) * m_nStride + nLeft, 0, (nRight - nLeft) * 4);
 			}
 		}
 		else {
-			// Only touch the alpha channel; RGB must stay premultiplied as-is.
 			for (int i = nTop; i < nBottom; ++i) {
 				BYTE* row = reinterpret_cast<BYTE*>(pBmpBits + static_cast<size_t>(i) * m_nStride);
 				for (int j = nLeft; j < nRight; ++j) {
@@ -223,8 +173,9 @@ void GdiBitmap::ClearAlpha(const UiRect& rcDirty, int alpha)
 
 void GdiBitmap::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding, int alpha)
 {
-	// 此函数适用于GDI等API渲染位图，导致丢失alpha通道的情况，可以把alpha通道补回来
-	// 但是渲染位图时，还有GDI+、AlphaBlend等API给位图设置了半透明的alpha通道时，可能导致没法正确的修正alpha通道
+	// GDI does not maintain the alpha channel of a 32bpp DIB. This restores it
+	// for controls that drew through GDI: untouched pixels keep "alpha", pixels
+	// GDI painted have their alpha reset to 0.
 	if (m_pPiexl == NULL)
 		return;
 
@@ -241,11 +192,8 @@ void GdiBitmap::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPaddin
 			if (((j >= rcShadowPadding.left && j < m_nWidth - rcShadowPadding.right)
 				|| (i >= rcShadowPadding.top && i < m_nHeight - rcShadowPadding.bottom))) {
 
-				// ClearAlpha时，把alpha通道设置为某个值
-				// 如果此值没有变化，则证明上面没有绘制任何内容，把alpha设为0
 				if (alpha != 0 && *a == alpha)
 					*a = 0;
-				// 如果此值变为0，则证明上面被类似DrawText等GDI函数绘制过导致alpha被设为0，此时alpha设为255
 				else if (*a == 0)
 					*a = 255;
 			}
@@ -255,7 +203,6 @@ void GdiBitmap::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPaddin
 
 void GdiBitmap::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding)
 {
-	// 无论什么情况，都把此区域的alphaa通道设置为255
 	if (m_pPiexl == NULL)
 		return;
 
@@ -271,17 +218,16 @@ void GdiBitmap::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPaddin
 
 			if (((j >= rcShadowPadding.left && j < m_nWidth - rcShadowPadding.right)
 				|| (i >= rcShadowPadding.top && i < m_nHeight - rcShadowPadding.bottom))) {
-					*a = 255;
+				*a = 255;
 			}
 		}
 	}
 }
 
-HBITMAP GdiBitmap::GetBitmap()
+HBITMAP GdiBitmap::GetBitmap() const
 {
-	// NULL when there is no surface (not initialized, allocation failed or the
-	// handle was detached). The render contexts expose this as-is.
 	return m_hBitmap;
 }
 
-}
+} // namespace ui
+

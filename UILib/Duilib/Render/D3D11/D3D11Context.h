@@ -9,12 +9,12 @@ namespace ui
 {
 
 /**
- * Pure D3D11 render context.
+ * D3D11 render context.
  *
- * Content is rendered into an offscreen D3D11 texture (optionally MSAA) and
- * copied into a 32bpp DIB whenever the HDC/HBITMAP contract is used. This keeps
- * Window::Paint (UpdateLayeredWindow / BitBlt) and GDI interop in controls
- * working unchanged while all duilib drawing is executed by D3D11.
+ * All drawing, text and image composition happens on the GPU; the context
+ * presents an ordinary window through its own DXGI swap chain. Layered
+ * (per-pixel alpha) windows are not presented here: the backend reports
+ * LayeredWindowMode::None and the window layer picks a backend that can.
  */
 class UILIB_API RenderContext_D3D11 : public IRenderContext
 {
@@ -22,24 +22,28 @@ public:
 	RenderContext_D3D11();
 	virtual ~RenderContext_D3D11();
 
-	virtual HDC GetDC() override;
-	virtual HDC GetPresentDC() override;
 	virtual void SetHostWindow(HWND hWnd) override;
-	virtual bool PresentToWindow() override;
+	virtual bool PresentToWindow(const UiRect& dirtyRect, BYTE windowAlpha) override;
 	virtual bool DrawCachedContent(const UiRect& dst, IRenderContext* source,
 		const UiRect& src, BYTE alpha) override;
-	virtual bool Resize(int width, int height, bool flipBItmap = true) override;
+
+	virtual bool Resize(int width, int height) override;
 	virtual void SetInteractiveResize(bool bInteractive) override;
 
 	/** MSAA sample count of the current targets (1 when MSAA is disabled). */
 	UINT TargetSampleCount() const;
+
 	virtual void Clear(const UiRect& rcDirty = UiRect()) override;
 	virtual bool SupportsPartialClear() const override;
+	virtual bool RequiresFullRepaint() const override;
+	virtual int GetBackBufferAge() const override;
 	virtual std::unique_ptr<IRenderContext> Clone() override;
 
-	virtual HBITMAP DetachBitmap() override;
-	virtual BYTE* GetBits() override;
-	virtual HBITMAP GetBitmap() override;
+	virtual bool ReadPixels(const UiRect& rc, BYTE* destination, int destinationStride) const override;
+	virtual bool DrawPixels(const UiRect& rcDest, const UiRect& rcSource,
+		const BYTE* pixels, int width, int height, int stride,
+		bool alphaChannel, BYTE uFade = 255) override;
+
 	virtual int	GetWidth() override;
 	virtual int GetHeight() override;
 	virtual void ClearAlpha(const UiRect& rcDirty, int alpha = 0) override;
@@ -60,14 +64,13 @@ public:
 	virtual void SetRoundClip(const UiRect& rc, int width, int height) override;
 	virtual void ClearClip() override;
 
-	virtual HRESULT BitBlt(int x, int y, int cx, int cy, HDC hdcSrc, int xSrc = 0, int yScr = 0, DWORD rop = SRCCOPY) override;
-	virtual bool StretchBlt(int xDest, int yDest, int widthDest, int heightDest, HDC hdcSrc, int xSrc, int yScr, int widthSrc, int heightSrc, DWORD rop = SRCCOPY) override;
-	virtual bool AlphaBlend(int xDest, int yDest, int widthDest, int heightDest, HDC hdcSrc, int xSrc, int yScr, int widthSrc, int heightSrc, BYTE uFade = 255) override;
-
-	virtual void DrawImage(const UiRect& rcPaint, HBITMAP hBitmap, bool bAlphaChannel,
+	virtual void DrawImage(const UiRect& rcPaint, const IImageSource* image, int frame,
+		bool bAlphaChannel,
 		const UiRect& rcImageDest, const UiRect& rcImageSource, UiRect rcCorners,
 		bool bBitmapDpiScale = false, BYTE uFade = 255,
 		bool xtiled = false, bool ytiled = false, bool fullxtiled = true, bool fullytiled = true, int nTiledMargin = 0) override;
+	virtual void DrawImageRotated(const UiRect& rcPaint, const IImageSource* image, int frame,
+		const UiRect& rcDest, float angleDegrees, bool bAlphaChannel, BYTE uFade = 255) override;
 
 	virtual void DrawColor(const UiRect& rc, DWORD dwColor, BYTE uFade = 255) override;
 	virtual void DrawColor(const UiRect& rc, const std::wstring& colorStr, BYTE uFade = 255) override;

@@ -118,17 +118,23 @@ public:
 	static IRenderFactory* GetRenderFactory();
 
 	/**
-	 * @brief 选择渲染后端。必须在 Startup 之前调用。
-	 * @param[in] backend 后端类型，D3D11/Auto 初始化失败时会自动回退 GDI+
+	 * @brief 设置渲染选项。必须在 Startup 之前调用。
+	 * @param[in] options 渲染选项（例如是否允许逐像素透明的分层窗口）
 	 * @return 无
 	 */
-	static void SetRenderBackend(RenderBackendType backend);
+	static void SetRenderOptions(const RenderOptions& options);
 
 	/**
-	 * @brief 获取当前实际生效的渲染后端
-	 * @return 后端类型
+	 * @brief 获取当前渲染选项
+	 * @return 渲染选项
 	 */
-	static RenderBackendType GetRenderBackend();
+	static const RenderOptions& GetRenderOptions();
+
+	/**
+	 * @brief 获取当前窗口的渲染工厂（由窗口按分层能力选择）
+	 * @return 渲染工厂指针，进程生命周期内有效
+	 */
+	static IRenderFactory* GetRenderFactoryForWindow(bool layered);
 
 	/**
 	 * @brief 资源(字体/图片)世代号，资源表发生删除时递增，供后端缓存失效使用
@@ -288,6 +294,13 @@ public:
 	 * @return 返回字体的 TFontInfo 信息
 	 */
 	static TFontInfo* GetTFontInfo(const std::wstring& strFontId);
+
+	/**
+	 * @brief 根据字体ID返回后端无关的字体描述
+	 * @param[in] strFontId 字体ID
+	 * @return 字体描述；字体ID不存在时返回默认字体描述
+	 */
+	static const FontSpec& GetFontSpec(const std::wstring& strFontId);
 
 	/**
 	 * @brief 根据字体ID返回一个字体对象
@@ -534,9 +547,8 @@ private:
 	static void CreateRenderFactory();
 
 private:
-	static std::unique_ptr<IRenderFactory> m_renderFactory;
-	static RenderBackendType m_requestedRenderBackend;
-	static RenderBackendType m_activeRenderBackend;
+	static IRenderFactory* m_renderFactory;
+	static RenderOptions m_renderOptions;
 	static std::atomic<unsigned int> m_resourceGeneration;
 	class ImageCacheKeyCompare
 	{
