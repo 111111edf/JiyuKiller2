@@ -134,7 +134,16 @@ void CefControl::Paint(IRenderContext* pRender, const UiRect& rcPaint)
 	if (dc_cef_.IsValid() && browser_handler_.get() && browser_handler_->GetBrowser().get())
 	{
 		// 绘制cef PET_VIEW类型的位图
-		BitBlt(pRender->GetDC(), m_rcItem.left, m_rcItem.top, m_rcItem.GetWidth(), m_rcItem.GetHeight(), dc_cef_.GetDC(), 0, 0, SRCCOPY);
+		const int viewWidth = (std::min)(dc_cef_.GetWidth(), m_rcItem.GetWidth());
+		const int viewHeight = (std::min)(dc_cef_.GetHeight(), m_rcItem.GetHeight());
+		if (viewWidth > 0 && viewHeight > 0)
+		{
+			pRender->DrawPixels(UiRect(m_rcItem.left, m_rcItem.top,
+				m_rcItem.left + viewWidth, m_rcItem.top + viewHeight),
+				UiRect(0, 0, viewWidth, viewHeight),
+				dc_cef_.GetBits(), dc_cef_.GetWidth(), dc_cef_.GetHeight(),
+				dc_cef_.GetWidth() * 4, true);
+		}
 
 		// 绘制cef PET_POPUP类型的位图
 		if (!rect_popup_.IsEmpty() && dc_cef_popup_.IsValid())
@@ -155,7 +164,12 @@ void CefControl::Paint(IRenderContext* pRender, const UiRect& rcPaint)
 				paint_buffer_y = -rect_popup_.y;
 			}
 
-			BitBlt(pRender->GetDC(), m_rcItem.left + paint_x, m_rcItem.top + paint_y, rect_popup_.width, rect_popup_.height, dc_cef_popup_.GetDC(), paint_buffer_x, paint_buffer_y, SRCCOPY);
+			pRender->DrawPixels(UiRect(m_rcItem.left + paint_x, m_rcItem.top + paint_y,
+				m_rcItem.left + paint_x + rect_popup_.width, m_rcItem.top + paint_y + rect_popup_.height),
+				UiRect(paint_buffer_x, paint_buffer_y,
+					paint_buffer_x + rect_popup_.width, paint_buffer_y + rect_popup_.height),
+				dc_cef_popup_.GetBits(), dc_cef_popup_.GetWidth(), dc_cef_popup_.GetHeight(),
+				dc_cef_popup_.GetWidth() * 4, true);
 		}
 	}
 }

@@ -373,6 +373,8 @@ bool MainWindow::InitElements() {
 	AttachItemEvent(Find<Box>(_ContentHacker), EVENT(HandleAdvanceItemClick, CtrlEventArgs&));
 
 	/* 标题栏事件（返回按钮） */
+	if (auto* TitleSelectProcess = Find<CustomTitleBar>(_TitlePluginManage))
+		TitleSelectProcess->SetEvent(EVENT(HandleSettingItemClick, CtrlEventArgs&));
 	if (auto* TitleSelectProcess = Find<CustomTitleBar>(_TitleSelectProcess))
 		TitleSelectProcess->SetEvent(EVENT(HandleBasicItemClick, CtrlEventArgs&));
 	
@@ -411,7 +413,7 @@ bool MainWindow::InitElements() {
 	for (Page* Page_ : { SettingPage, BasicPage, HackerPage }) Page_->SetVisible(false);
 	
 	RefushDisplayPID();
-	pPageManager->SelectPage(StrBasicPage);
+	pPageManager->SelectPage(StrSettingPage);
 	BasicPage->SelectChildPage(0);
 	return true;
 }
@@ -460,6 +462,18 @@ bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 	else if (DataID == _hKeyShow) {
 		if (!AsCtrl<CustomhKeyPanel>(args, TypeCustomhKeyPanel)) return false;
 		if (auto* HidePanel = GetControl<CustomhKeyPanel>(_hKeyHidePanel)) HidePanel->KillFocus();
+		return true;
+	}
+	else if (DataID == _PluginListBtn) {
+		if (SettingPage->GetChildPageCount() < 2) return false;
+		SettingPage->SelectChildPage(1);
+		return true;
+	}
+	else if (DataID == _PluginListBack) {
+		if (args.EventFrom != TypeCustomTitleBar) return false;
+		if (!args.Msg || !args.Msg->pSender || args.Msg->pSender->GetName() != L"BackButton") return false;
+		if (SettingPage->GetChildPageCount() < 1) return false;
+		SettingPage->SelectChildPage(0);
 		return true;
 	}
 	return false;
@@ -588,7 +602,7 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 			Title->SetText(L"教师端将只显示下列进程。");
 		return ret;
 	}
-	else if (DataID == L"FEATURE_SELECTPROCESS_BACK") {
+	else if (DataID == _SelProcListBack) {
 		if (args.EventFrom != TypeCustomTitleBar) return false;
 		if (!args.Msg || !args.Msg->pSender || args.Msg->pSender->GetName() != L"BackButton") return false;
 		if (BasicPage->GetChildPageCount() < 1) return false;
@@ -1150,12 +1164,36 @@ bool MainWindow::FetchProcess() {
 }
 spImageInfo MainWindow::AddCachedIcon(const std::wstring& path, HBITMAP hbm) {
 	if (!hbm || path.empty()) return nullptr;
+
+	BITMAP bm = { 0 };
+	if (!::GetObject(hbm, sizeof(bm), &bm) || bm.bmWidth <= 0 || bm.bmHeight <= 0) {
+		::DeleteObject(hbm);
+		return nullptr;
+	}
+
+	BITMAPINFO bmi = { 0 };
+	bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+	bmi.bmiHeader.biWidth = bm.bmWidth;
+	bmi.bmiHeader.biHeight = -bm.bmHeight;
+	bmi.bmiHeader.biPlanes = 1;
+	bmi.bmiHeader.biBitCount = 32;
+	bmi.bmiHeader.biCompression = BI_RGB;
+
+	std::vector<BYTE> pixels(static_cast<size_t>(bm.bmWidth) * bm.bmHeight * 4);
+	HDC screen = ::GetDC(NULL);
+	const int lines = ::GetDIBits(screen, hbm, 0, static_cast<UINT>(bm.bmHeight),
+		pixels.data(), &bmi, DIB_RGB_COLORS);
+	::ReleaseDC(NULL, screen);
+	::DeleteObject(hbm);
+	if (lines == 0)
+		return nullptr;
+
 	spImageInfo imageInfo = std::make_shared<ImageInfo>();
 	imageInfo->sImageFullPath = path;
-	imageInfo->nX = GetSystemMetrics(SM_CXICON);
-	imageInfo->nY = imageInfo->nX;
+	imageInfo->nX = bm.bmWidth;
+	imageInfo->nY = bm.bmHeight;
 	imageInfo->SetAlpha(true);
-	imageInfo->PushBackHBitmap(hbm);
+	imageInfo->AddFramePixels(bm.bmWidth, bm.bmHeight, pixels.data(), bm.bmWidth * 4);
 	GlobalManager::AddImageCached(imageInfo);
 	return imageInfo;
 }

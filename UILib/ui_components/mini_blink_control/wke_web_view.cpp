@@ -58,7 +58,16 @@ void WkeWebView::Paint(ui::IRenderContext* pRender, const ui::UiRect& rcPaint) {
     return;
   }
 
-  BitBlt(pRender->GetDC(), m_rcItem.left, m_rcItem.top, m_rcItem.GetWidth(), m_rcItem.GetHeight(), m_web_view_dc->GetDC(), 0, 0, SRCCOPY);
+  const int viewWidth = (std::min)(m_web_view_dc->GetWidth(), m_rcItem.GetWidth());
+  const int viewHeight = (std::min)(m_web_view_dc->GetHeight(), m_rcItem.GetHeight());
+  if (viewWidth > 0 && viewHeight > 0)
+  {
+    pRender->DrawPixels(ui::UiRect(m_rcItem.left, m_rcItem.top,
+      m_rcItem.left + viewWidth, m_rcItem.top + viewHeight),
+      ui::UiRect(0, 0, viewWidth, viewHeight),
+      m_web_view_dc->GetBits(), m_web_view_dc->GetWidth(), m_web_view_dc->GetHeight(),
+      m_web_view_dc->GetWidth() * 4, true);
+  }
 }
 
 void WkeWebView::SetWindow(ui::Window* pManager, ui::Box* pParent, bool bInit) {

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -173,8 +173,14 @@
     <ClCompile Include="Render\IRender.cpp">
       <Filter>Source Files\Render</Filter>
     </ClCompile>
-    <ClCompile Include="Render\Bitmap.cpp">
+    <ClCompile Include="Render\ImageSource.cpp">
       <Filter>Source Files\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\Backends\BuiltInBackends.cpp">
+      <Filter>Source Files\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="Render\GDI+\Bitmap.cpp">
+      <Filter>Source Files\Render\GDI+</Filter>
     </ClCompile>
     <ClCompile Include="Render\D3D11\D3D11Brush.cpp">
       <Filter>Source Files\Render\D3D11</Filter>
@@ -285,9 +291,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Utils\BoxShadow.cpp">
-      <Filter>Source Files\Utils</Filter>
-    </ClCompile>
-    <ClCompile Include="Utils\GdiHepler.cpp">
       <Filter>Source Files\Utils</Filter>
     </ClCompile>
   </ItemGroup>
@@ -424,10 +427,19 @@
     <ClInclude Include="Render\GDI+\Clip.h">
       <Filter>Header Files\Render\GDI+</Filter>
     </ClInclude>
-    <ClInclude Include="Render\Bitmap.h">
+    <ClInclude Include="Render\ImageSource.h">
       <Filter>Header Files\Render</Filter>
     </ClInclude>
+    <ClInclude Include="Render\RenderBackend.h">
+      <Filter>Header Files\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\GDI+\Bitmap.h">
+      <Filter>Header Files\Render\GDI+</Filter>
+    </ClInclude>
     <ClInclude Include="Render\D3D11\D3D11Brush.h">
+      <Filter>Header Files\Render\D3D11</Filter>
+    </ClInclude>
+    <ClInclude Include="Render\D3D11\D3D11Composition.h">
       <Filter>Header Files\Render\D3D11</Filter>
     </ClInclude>
     <ClInclude Include="Render\D3D11\D3D11Context.h">
@@ -539,9 +551,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Utils\BoxShadow.h">
-      <Filter>Header Files\Utils</Filter>
-    </ClInclude>
-    <ClInclude Include="Utils\GdiHepler.h">
       <Filter>Header Files\Utils</Filter>
     </ClInclude>
   </ItemGroup>

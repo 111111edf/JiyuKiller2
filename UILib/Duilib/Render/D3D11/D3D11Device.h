@@ -5,6 +5,7 @@
 
 #include <d3d11.h>
 #include <dxgi.h>
+#include "Render/D3D11/D3D11Composition.h"
 #include <memory>
 #include <mutex>
 #include <string>
@@ -76,6 +77,8 @@ struct D3D11Pipeline
 	ID3D11BlendState* blendPremultiplied = nullptr;
 	ID3D11BlendState* blendDisabled = nullptr;
 	ID3D11BlendState* blendNoColor = nullptr;
+	/** Writes the destination alpha only; used by the window alpha fixes. */
+	ID3D11BlendState* blendAlphaOnly = nullptr;
 	ID3D11RasterizerState* rasterizer = nullptr;
 
 	ID3D11DepthStencilState* depthDisabled = nullptr;
@@ -92,10 +95,9 @@ struct D3D11Pipeline
 /**
  * Process wide D3D11 device and pipeline owner.
  *
- * The device is deliberately not tied to a swap chain: duilib renders into an
- * offscreen texture and copies the result into a DIB so the existing
- * IRenderContext HDC contract keeps working. A single device is shared by every
- * render context of the process.
+ * The device is deliberately not tied to a swap chain: every render context
+ * owns an offscreen render target and presents it through its own swap chain.
+ * A single device is shared by every render context of the process.
  */
 class D3D11Device
 {
@@ -122,6 +124,19 @@ public:
 	void SetFrameConstants(const D3D11FrameConstants& constants);
 	void SetDrawConstants(const D3D11DrawConstants& constants);
 	void SetPassConstants(const D3D11PassConstants& constants);
+
+	/**
+	 * True when this system exposes DirectComposition for the device, i.e. the
+	 * backend can present a per-pixel alpha window without a redirection
+	 * surface. Windows 7 has no DirectComposition and returns false.
+	 */
+	bool SupportsComposition();
+
+	/**
+	 * Creates a DirectComposition device for the rendering device. The caller
+	 * owns the returned object. Returns NULL when composition is unavailable.
+	 */
+	IDCompositionDevice* CreateCompositionDevice();
 
 	/** For diagnostics: last initialization error. */
 	const std::wstring& GetLastError() const { return lastError_; }
@@ -165,6 +180,9 @@ private:
 	D3D11DrawConstants lastDrawConstants_{};
 	bool drawConstantsValid_ = false;
 	unsigned int stateSerial_ = 0;
+
+	bool compositionChecked_ = false;
+	bool compositionSupported_ = false;
 };
 
 } // namespace ui

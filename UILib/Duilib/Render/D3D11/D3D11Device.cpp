@@ -10,6 +10,7 @@
 #include "Render/D3D11/D3D11Text.h"
 #include "Base/win32/platform_string_util.h"
 #include <d3dcompiler.h>
+#include <dcomp.h>
 #include <cstring>
 
 #pragma comment(lib, "d3d11.lib")
@@ -55,6 +56,20 @@ void SafeRelease(T*& pointer)
 		pointer->Release();
 		pointer = nullptr;
 	}
+}
+
+using DCompositionCreateDeviceFn = HRESULT(WINAPI*)(IDXGIDevice*, REFIID, void**);
+
+DCompositionCreateDeviceFn LoadDCompositionCreateDevice()
+{
+	static DCompositionCreateDeviceFn function = []() -> DCompositionCreateDeviceFn {
+		HMODULE module = ::LoadLibraryW(L"dcomp.dll");
+		if (!module)
+			return nullptr;
+		return reinterpret_cast<DCompositionCreateDeviceFn>(
+			::GetProcAddress(module, "DCompositionCreateDevice"));
+	}();
+	return function;
 }
 
 bool CreateConstantBuffer(ID3D11Device* device, UINT size, ID3D11Buffer** buffer)
@@ -133,6 +148,52 @@ void D3D11Device::Shutdown()
 	ready_ = false;
 	attempted_ = false;
 	sampleCount_ = 1;
+	compositionChecked_ = false;
+	compositionSupported_ = false;
+}
+
+bool D3D11Device::SupportsComposition()
+{
+	{
+		std::lock_guard<std::mutex> lock(mutex_);
+		if (compositionChecked_)
+			return compositionSupported_;
+		compositionChecked_ = true;
+	}
+
+	IDCompositionDevice* compositionDevice = CreateCompositionDevice();
+	if (!compositionDevice)
+		return false;
+
+	compositionDevice->Release();
+	{
+		std::lock_guard<std::mutex> lock(mutex_);
+		compositionSupported_ = true;
+	}
+	return true;
+}
+
+IDCompositionDevice* D3D11Device::CreateCompositionDevice()
+{
+	if (!Initialize())
+		return nullptr;
+
+	DCompositionCreateDeviceFn createDevice = LoadDCompositionCreateDevice();
+	if (!createDevice || !device_)
+		return nullptr;
+
+	IDXGIDevice* dxgiDevice = nullptr;
+	if (FAILED(device_->QueryInterface(__uuidof(IDXGIDevice),
+		reinterpret_cast<void**>(&dxgiDevice))) || !dxgiDevice)
+		return nullptr;
+
+	IDCompositionDevice* compositionDevice = nullptr;
+	const HRESULT result = createDevice(dxgiDevice, __uuidof(IDCompositionDevice),
+		reinterpret_cast<void**>(&compositionDevice));
+	dxgiDevice->Release();
+	if (FAILED(result))
+		return nullptr;
+	return compositionDevice;
 }
 
 bool D3D11Device::CreateDevice()
@@ -329,6 +390,18 @@ bool D3D11Device::CreatePipeline()
 		return false;
 	}
 
+	blendDescription.RenderTarget[0].BlendEnable = TRUE;
+	blendDescription.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+	blendDescription.RenderTarget[0].DestBlend = D3D11_BLEND_ZERO;
+	blendDescription.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+	blendDescription.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+	blendDescription.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA;
+	if (FAILED(device_->CreateBlendState(&blendDescription, &pipeline_.blendAlphaOnly)))
+	{
+		SetError(L"CreateBlendState failed");
+		return false;
+	}
+
 	D3D11_RASTERIZER_DESC rasterizerDescription{};
 	rasterizerDescription.FillMode = D3D11_FILL_SOLID;
 	rasterizerDescription.CullMode = D3D11_CULL_NONE;
@@ -425,6 +498,7 @@ void D3D11Device::ReleasePipeline()
 	SafeRelease(p.blendPremultiplied);
 	SafeRelease(p.blendDisabled);
 	SafeRelease(p.blendNoColor);
+	SafeRelease(p.blendAlphaOnly);
 	SafeRelease(p.rasterizer);
 	SafeRelease(p.depthDisabled);
 	SafeRelease(p.stencilMarkInvert);

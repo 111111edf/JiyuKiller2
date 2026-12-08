@@ -83,7 +83,7 @@ protected:
 	DWORD			m_dwBackgroundColor;
 	DWORD			m_dwForegroundColor;
 	DWORD			m_dwGradientColor;
-	Gdiplus::Image*	m_pIndicator;   //此类目前维护资源管理
+	std::shared_ptr<ImageInfo> m_indicator;
 	std::wstring	m_sIndicatorImage;
 
 };

@@ -3,7 +3,7 @@
 #include <zmouse.h>
 #include <shlwapi.h>
 #include "Utils/UnZip.h"
-#include "Render/D3D11/D3D11Device.h"
+#include "Render/RenderBackend.h"
 
 namespace ui 
 {
@@ -80,74 +80,23 @@ DWORD GlobalManager::m_dwDefaultLinkFontColor = 0xFF0000FF;
 DWORD GlobalManager::m_dwDefaultLinkHoverFontColor = 0xFFD3215F;
 DWORD GlobalManager::m_dwDefaultSelectedBkColor = 0xFFBAE4FF;
 bool GlobalManager::m_bAutomationEnabled = false;
-std::unique_ptr<IRenderFactory> GlobalManager::m_renderFactory;
-RenderBackendType GlobalManager::m_requestedRenderBackend = RenderBackendType::D3D11;
-RenderBackendType GlobalManager::m_activeRenderBackend = RenderBackendType::D3D11;
+IRenderFactory* GlobalManager::m_renderFactory = nullptr;
+RenderOptions GlobalManager::m_renderOptions;
 std::atomic<unsigned int> GlobalManager::m_resourceGeneration{ 0 };
 DWORD GlobalManager::m_dwUiThreadId = 0;
 
-static ULONG_PTR g_gdiplusToken;
-static Gdiplus::GdiplusStartupInput g_gdiplusStartupInput;
+static HRESULT g_comInitResult = E_FAIL;
 static HZIP g_hzip = NULL;
 const std::wstring kLanguageFileName = L"gdstrings.ini";
 
-namespace {
-
-/**
- * Runs a minimal draw/readback cycle so an unusable D3D11 setup (no device,
- * missing shader compiler, broken render target) falls back to GDI+ instead of
- * producing a black window.
- */
-bool ProbeD3D11Backend()
-{
-	D3D11Device& device = D3D11Device::Instance();
-	if (!device.Initialize())
-		return false;
-
-	bool usable = false;
-	{
-		RenderContext_D3D11 context;
-		if (context.Resize(8, 8, true))
-		{
-			context.Clear();
-			context.DrawColor(UiRect(0, 0, 8, 8), 0xFFFF0000, 255);
-
-			BYTE* bits = context.GetBits();
-			if (bits && context.GetWidth() == 8 && context.GetHeight() == 8)
-			{
-				// Premultiplied BGRA: opaque red.
-				usable = bits[0] <= 4 && bits[1] <= 4 && bits[2] >= 250 && bits[3] >= 250;
-			}
-		}
-	}
-
-	if (!usable)
-		device.Shutdown();
-
-	return usable;
-}
-
-} // namespace
-
 void GlobalManager::CreateRenderFactory()
 {
-	bool useD3D11 = false;
-	if (m_requestedRenderBackend != RenderBackendType::GdiPlus)
-		useD3D11 = ProbeD3D11Backend();
-
-	if (useD3D11)
-	{
-		m_renderFactory = std::make_unique<RenderFactory_D3D11>();
-		m_activeRenderBackend = RenderBackendType::D3D11;
-	}
-	else
-	{
-		m_renderFactory = std::make_unique<RenderFactory_GdiPlus>();
-		m_activeRenderBackend = RenderBackendType::GdiPlus;
-	}
+	// The backend layer probes its candidates and returns the factory that is
+	// actually usable; the UI layer only sees the abstraction.
+	m_renderFactory = RenderBackendRegistry::GetDefaultFactory();
 }
 
-void GlobalManager::SetRenderBackend(RenderBackendType backend)
+void GlobalManager::SetRenderOptions(const RenderOptions& options)
 {
 	// The backend is process wide; switching after Startup would leave existing
 	// windows with incompatible pen/path objects.
@@ -155,12 +104,18 @@ void GlobalManager::SetRenderBackend(RenderBackendType backend)
 	if (m_renderFactory != nullptr)
 		return;
 
-	m_requestedRenderBackend = backend;
+	m_renderOptions = options;
+	RenderBackendRegistry::SetOptions(options);
 }
 
-RenderBackendType GlobalManager::GetRenderBackend()
+const RenderOptions& GlobalManager::GetRenderOptions()
 {
-	return m_renderFactory ? m_activeRenderBackend : m_requestedRenderBackend;
+	return m_renderOptions;
+}
+
+IRenderFactory* GlobalManager::GetRenderFactoryForWindow(bool layered)
+{
+	return RenderBackendRegistry::GetFactoryForWindow(layered);
 }
 
 unsigned int GlobalManager::GetResourceGeneration()
@@ -173,7 +128,17 @@ void GlobalManager::Startup(const std::wstring& strResourcePath, const CreateCon
 {
 	m_dwUiThreadId = GetCurrentThreadId();
 
+	// WIC (image decoding) needs COM on the UI thread. The application may have
+	// initialized it already; both success codes are valid and must be balanced.
+	g_comInitResult = ::CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+
+	RenderBackendRegistry::SetOptions(m_renderOptions);
 	CreateRenderFactory();
+	// With layered windows disabled the render path must not use GDI at all, so
+	// there is no fallback: startup fails rather than silently going black.
+	ASSERT(m_renderFactory != nullptr);
+	if (!m_renderFactory)
+		return;
 	GlobalManager::SetResourcePath(strResourcePath + theme);
 	m_createControlCallback = callback;
 
@@ -200,7 +165,6 @@ void GlobalManager::Startup(const std::wstring& strResourcePath, const CreateCon
 		MutiLanSupport::GetInstance()->LoadStringTable(GetLanguagePath() + L"\\" + kLanguageFileName);
 	}
 
-	GdiplusStartup(&g_gdiplusToken, &g_gdiplusStartupInput, NULL);
 	// Boot Windows Common Controls (for the ToolTip control)
 	::InitCommonControls();
 }
@@ -212,10 +176,13 @@ void GlobalManager::Shutdown()
 		CloseZip(g_hzip);
 		g_hzip = NULL;
 	}
-	m_renderFactory.reset();
-	D3D11Device::Instance().Shutdown();
+	m_renderFactory = nullptr;
+	RenderBackendRegistry::Shutdown();
 	RemoveAllFonts();
-	Gdiplus::GdiplusShutdown(g_gdiplusToken);
+	if (g_comInitResult == S_OK || g_comInitResult == S_FALSE) {
+		::CoUninitialize();
+	}
+	g_comInitResult = E_FAIL;
 }
 
 void GlobalManager::EnableAutomation(bool bEnabled)
@@ -316,13 +283,14 @@ void GlobalManager::ReloadLanguage(const std::wstring& languagePath, bool invali
 
 ui::IRenderFactory* GlobalManager::GetRenderFactory()
 {
-	return m_renderFactory.get();
+	return m_renderFactory;
 }
 
 std::unique_ptr<ui::IRenderContext> GlobalManager::CreateRenderContext()
 {
 	std::unique_ptr<ui::IRenderContext> p;
-	p.reset(m_renderFactory->CreateRenderContext());
+	if (m_renderFactory)
+		p.reset(m_renderFactory->CreateRenderContext());
 	return p;
 }
 
@@ -529,11 +497,15 @@ HFONT GlobalManager::AddFont(const std::wstring& strFontId, const std::wstring& 
 	_tcscpy(lf.lfFaceName, fontName.c_str());
 	lf.lfCharSet = DEFAULT_CHARSET;
 	lf.lfHeight = -DpiManager::GetInstance()->ScaleInt(nSize);
-	if (bBold) lf.lfWeight += FW_BOLD;
+	// DEFAULT_GUI_FONT is already normal weight; adding FW_BOLD produced 1100,
+	// an invalid LOGFONT/DirectWrite weight that made bold text disappear.
+	if (bBold) lf.lfWeight = FW_BOLD;
 	if (bUnderline) lf.lfUnderline = TRUE;
 	if (bStrikeout) lf.lfStrikeOut = TRUE;
 	if (bItalic) lf.lfItalic = TRUE;
 	if (nWeight) lf.lfWeight = nWeight;
+	if (lf.lfWeight < 1) lf.lfWeight = FW_NORMAL;
+	if (lf.lfWeight > 999) lf.lfWeight = 999;
 	HFONT hFont = ::CreateFontIndirect(&lf);
 	if (hFont == NULL) return NULL;
 
@@ -548,6 +520,13 @@ HFONT GlobalManager::AddFont(const std::wstring& strFontId, const std::wstring& 
 	pFontInfo->bStrikeout = bStrikeout;
 	pFontInfo->bItalic = bItalic;
 	::ZeroMemory(&pFontInfo->tm, sizeof(pFontInfo->tm));
+
+	pFontInfo->spec.family = fontName;
+	pFontInfo->spec.pixelSize = DpiManager::GetInstance()->ScaleInt(nSize);
+	pFontInfo->spec.weight = lf.lfWeight;
+	pFontInfo->spec.italic = bItalic;
+	pFontInfo->spec.underline = bUnderline;
+	pFontInfo->spec.strikeout = bStrikeout;
 
 	m_mCustomFonts.insert(std::make_pair(strNewFontId, pFontInfo));
 
@@ -575,6 +554,22 @@ TFontInfo* GlobalManager::GetTFontInfo(const std::wstring& strFontId)
 		return nullptr;
 
 	return iter->second;
+}
+
+const FontSpec& GlobalManager::GetFontSpec(const std::wstring& strFontId)
+{
+	static const FontSpec kDefault = []() {
+		FontSpec spec;
+		spec.family = L"Microsoft YaHei";
+		spec.pixelSize = 12;
+		spec.weight = FW_NORMAL;
+		return spec;
+	}();
+
+	TFontInfo* pFontInfo = GetTFontInfo(strFontId);
+	if (!pFontInfo)
+		return kDefault;
+	return pFontInfo->spec;
 }
 
 HFONT GlobalManager::GetFont(const std::wstring& strFontId)

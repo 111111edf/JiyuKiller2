@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="12.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -354,11 +354,13 @@
     <ClCompile Include="Core\Define.cpp" />
     <ClCompile Include="Core\Image.cpp" />
     <ClCompile Include="Core\Placeholder.cpp" />
-    <ClCompile Include="Render\Bitmap.cpp" />
+    <ClCompile Include="Render\Backends\BuiltInBackends.cpp" />
+    <ClCompile Include="Render\GDI+\Bitmap.cpp" />
     <ClCompile Include="Render\GDI+\Brush.cpp" />
     <ClCompile Include="Render\GDI+\Clip.cpp" />
     <ClCompile Include="Render\GDI+\Factory.cpp" />
     <ClCompile Include="Render\IRender.cpp" />
+    <ClCompile Include="Render\ImageSource.cpp" />
     <ClCompile Include="Render\D3D11\D3D11Brush.cpp" />
     <ClCompile Include="Render\D3D11\D3D11Context.cpp" />
     <ClCompile Include="Render\D3D11\D3D11Device.cpp" />
@@ -383,7 +385,6 @@
     <ClCompile Include="Utils\BoxShadow.cpp" />
     <ClCompile Include="Utils\DpiManager.cpp" />
     <ClCompile Include="Utils\FontManager.cpp" />
-    <ClCompile Include="Utils\GdiHepler.cpp" />
     <ClCompile Include="Utils\MultiLangSupport.cpp" />
     <ClCompile Include="Utils\OnScreenKeyboardManager.cpp" />
     <ClCompile Include="Utils\Shadow.cpp" />
@@ -435,7 +436,9 @@
     <ClInclude Include="Core\Image.h" />
     <ClInclude Include="Control\CircleProgress.h" />
     <ClInclude Include="Core\Placeholder.h" />
-    <ClInclude Include="Render\Bitmap.h" />
+    <ClInclude Include="Render\ImageSource.h" />
+    <ClInclude Include="Render\RenderBackend.h" />
+    <ClInclude Include="Render\GDI+\Bitmap.h" />
     <ClInclude Include="Render\GDI+\Brush.h" />
     <ClInclude Include="Render\GDI+\Clip.h" />
     <ClInclude Include="Render\GDI+\Factory.h" />
@@ -445,6 +448,7 @@
     <ClInclude Include="Render\GDI+\Pen.h" />
     <ClInclude Include="Render\GDI+\Render.h" />
     <ClInclude Include="Render\D3D11\D3D11Brush.h" />
+    <ClInclude Include="Render\D3D11\D3D11Composition.h" />
     <ClInclude Include="Render\D3D11\D3D11Context.h" />
     <ClInclude Include="Render\D3D11\D3D11Device.h" />
     <ClInclude Include="Render\D3D11\D3D11Factory.h" />
@@ -460,7 +464,6 @@
     <ClInclude Include="Utils\BoxShadow.h" />
     <ClInclude Include="Utils\DpiManager.h" />
     <ClInclude Include="Utils\FontManager.h" />
-    <ClInclude Include="Utils\GdiHepler.h" />
     <ClInclude Include="Utils\Macros.h" />
     <ClInclude Include="Utils\MultiLangSupport.h" />
     <ClInclude Include="Utils\OnScreenKeyboardManager.h" />

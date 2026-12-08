@@ -79,16 +79,8 @@ std::unique_ptr<ui::ImageInfo> SvgUtil::LoadImageBySvg(void *data, const std::ws
 	w *= scale;
 	h *= scale;
 
-	unsigned char* pBmpBits = NULL;
-	HDC hdc = GetDC(NULL);
-	HBITMAP hBitmap = GdiBitmap::CreateDIBBitmap(hdc, w, h, true, (LPVOID*)&pBmpBits);
-	ReleaseDC(NULL, hdc);
-
-	if (!hBitmap) {
-		DWORD err = GetLastError();
-		ASSERT(FALSE);
-		return nullptr;
-	}
+	std::vector<BYTE> pixels(static_cast<size_t>(w) * h * 4, 0);
+	unsigned char* pBmpBits = pixels.data();
 	nsvgRasterize(rast.get(), svg.get(), 0, 0, scale, pBmpBits, w, h, w * 4);
 
 	// nanosvg内部已经做过alpha预乘，这里只做R和B的交换
@@ -116,7 +108,7 @@ std::unique_ptr<ui::ImageInfo> SvgUtil::LoadImageBySvg(void *data, const std::ws
 	imageInfo->sImageFullPath = strImageFullPath;
 	imageInfo->SetAlpha(true);
 	imageInfo->SetSvg(true);
-	imageInfo->PushBackHBitmap(hBitmap);
+	imageInfo->AddFramePixels(w, h, pixels.data(), w * 4);
 	return imageInfo;
 }
 
