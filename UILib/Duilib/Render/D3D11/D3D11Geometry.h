@@ -50,7 +50,7 @@ void FlattenQuadratic(const Vec2& p0, const Vec2& p1, const Vec2& p2, std::vecto
 /**
  * Appends an elliptical arc.
  * Angles are in degrees, 0 points to +X, positive sweep goes clockwise on screen
- * (GDI+ convention). The start point is appended only when includeStart is true.
+ * (the reference path convention). The start point is appended only when includeStart is true.
  */
 void FlattenArc(const Vec2& center, float radiusX, float radiusY, float startAngle, float sweepAngle,
 	bool includeStart, std::vector<Vec2>& out);

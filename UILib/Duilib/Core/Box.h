@@ -114,6 +114,7 @@ public:
 	virtual void HandleMessageTemplate(EventArgs& msg) override;
 	virtual void SetReceivePointerMsg(bool bRecv) override;
 	virtual void PaintChild(IRenderContext* pRender, const UiRect& rcPaint) override;
+	virtual void UpdatePaintBounds() override;
 	virtual void SetVisible_(bool bVisible) override;
 	virtual void SetInternVisible(bool bVisible = true) override;
 	virtual void SetEnabled(bool bEnabled) override;

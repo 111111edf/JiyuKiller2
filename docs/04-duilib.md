@@ -27,7 +27,7 @@
 
 ### 1.2 本仓库可见的定制点
 
-- **D3D11 后端**：`Render/D3D11/` 新增 GPU 渲染路径，默认启用；`GlobalManager` 启动时做 8×8 自检，失败自动回退 GDI+（`Core/GlobalManager.cpp:101-147`）。
+- **D3D11 后端**：`Render/D3D11/` 提供纯 GPU 渲染路径，默认用于普通窗口；分层窗口在 Windows 8+ 走 DirectComposition，DComp 不可用（如 Win7）时才回退 GDI+。选择逻辑集中在 `Render/Backends/BuiltInBackends.cpp`，通用层只调用 `RenderBackendRegistry`（`Core/GlobalManager.cpp`）。
 - **窗口重绘不变量**：分层窗口在 `WM_SIZE`/`WM_EXITSIZEMOVE` 主动 `Invalidate`，每次 `Paint` 前把根控件同步到客户区（`Core/README.md`）。
 - **交互式缩放**：拖动边框期间用 16ms 定时器合并 `WM_SIZE`，并通知后端临时关闭 MSAA（`Core/Window.cpp:1117-1135`）。
 - **平滑滚动/触摸惯性**：`ScrollableBox` 统一滚轮、滚动条、键盘、`WM_TOUCH`、`WM_POINTER` 的滚动动画（`Core/README.md`）。
@@ -63,8 +63,8 @@ Main.exe / Main.cpl
 | 输出 | Debug：`$(SolutionDir)Lib\$(Platform)_d`；Release：`$(SolutionDir)Lib\$(Platform)`；文件名均为 `DuiLib.lib` |
 | 中间目录 | `$(SolutionDir)Temp\DuiLib\$(Configuration)_$(Platform)\` |
 | 包含目录 | `.\;..\;..\..\`（Duilib、UILib、仓库根） |
-| 库依赖 | 显式：`comctl32 gdiplus msimg32 winmm imm32 shlwapi`；`#pragma`：`d3d11 dxgi dwrite`，UIA 开启时 `uiautomationcore` |
-| 文件规模 | 75 个 `.cpp`、84 个 `.h`（工程项统计） |
+| 库依赖 | 显式：`comctl32 gdiplus msimg32 winmm imm32 shlwapi windowscodecs`；`#pragma`：`d3d11 dxgi dwrite`，UIA 开启时 `uiautomationcore` |
+| 文件规模 | 76 个 `.cpp`、85 个 `.h`（工程项统计） |
 
 工程仍是 `ToolsVersion="12.0"` 并导入 `UpgradeFromVC60.props`，但实际配置已改为 v143。未定义 `UILIB_DLL`，所以 `UILIB_API` 为空，`UIlib.cpp` 的 `DllMain` 不产生导出语义。**CRT**：Debug 为 `/MTd`、Release 已统一为 `/MT`（原先 Release 为 `/MD`，与 Main 的 `/MT` 冲突，已修正）；四个配置现在都能与 Main 的静态 CRT 直接链接。
 
@@ -75,7 +75,7 @@ Main.exe / Main.cpl
 | `Core/` | 窗口、控件基类、容器、XML 构建、全局资源 | `Window.*`、`Control.*`、`Box.*`、`WindowBuilder.*`、`GlobalManager.*`、`Markup.*` |
 | `Control/` | 具体控件；部分为头文件模板 | `Button.h`、`Label.h`、`CheckBox.h`、`List.*`、`RichEdit.*`、`Combo.*`、`TreeView.*`、`Menu.*` |
 | `Box/` | 布局容器实现 | `HBox.*`、`VBox.*`、`TileBox.*`、`TabBox.*`、`ChildBox.*` |
-| `Render/` | 后端无关接口 + GDI+/D3D11 实现 + SVG 光栅化 | `IRender.h`、`Bitmap.*`、`GDI+/*`、`D3D11/*`、`nanosvg*.h` |
+| `Render/` | 后端无关接口 + 后端组装 + GDI+/D3D11 实现 + SVG 光栅化 | `IRender.h`、`ImageSource.*`、`RenderBackend.h`、`Backends/*`、`GDI+/*`、`D3D11/*`、`nanosvg*.h` |
 | `Utils/` | 窗口基类、DPI、多语言、字体、字符串、ZIP、阴影、定时器 | `WinImplBase.*`、`DpiManager.*`、`MultiLangSupport.*`、`StringUtil.*`、`UnZip.*`、`TimerManager.*` |
 | `Animation/`、`Automation/` | 属性动画；UIAutomation Provider | `AnimationManager.*`；`UIA*Provider.*` |
 | `docs/` | 控件/容器/工具说明（部分为上游文档） | `SUMMARY.md`、`GETTING-STARTED.md`、`GLOBAL.md`、`Controls/*.md` |
@@ -86,7 +86,7 @@ Main.exe / Main.cpl
 
 ### 5.1 窗口与消息循环
 
-`Window::Create()` 注册窗口类（类名来自 `GetWindowClassName()`），按 `isLayeredWindow` 决定是否加 `WS_EX_LAYERED`，创建后统一去掉 `WS_CAPTION`（`Core/Window.cpp:253-271`）。Main 创建主窗口时传 `false`，所以主窗口是普通窗口，走 `BitBlt` 呈现；其它窗口可走分层窗口 `UpdateLayeredWindow` 路径。
+`Window::Create()` 注册窗口类（类名来自 `GetWindowClassName()`），按 `isLayeredWindow` 向 `RenderBackendRegistry` 请求对应能力的工厂：`Composition` 加 `WS_EX_NOREDIRECTIONBITMAP`（DirectComposition），`AlphaComposition` 加 `WS_EX_LAYERED`（GDI+ 回退），都不支持时按普通窗口创建。创建后统一去掉 `WS_CAPTION`（`Core/Window.cpp`）。Main 创建主窗口时传 `false`，主窗口是普通窗口，由 D3D11 窗口交换链直接呈现；分层窗口（菜单/阴影等）优先由 D3D11 + DComp 呈现。
 
 消息链是 `__WndProc` → `Window::HandleMessage` → `DoHandlMessage`（依次执行 `m_aMessageFilters`，处理 WM_PAINT/WM_SIZE/鼠标/触摸/键盘），未处理则 `CallWindowProc`；`WindowImplBase::HandleMessage` 先把 WM_CREATE/WM_CLOSE/WM_SIZE 等分派到 `OnCreate/OnClose/OnSize`，未命中再调用 `Window::HandleMessage`。
 
@@ -125,26 +125,42 @@ Main.exe / Main.cpl
 
 ### 5.4 绘制与渲染后端
 
-`Startup()` 调用 `CreateRenderFactory()`：`D3D11`（默认）或 `Auto` 先跑 8×8 D3D11 清屏/读回自检，失败改用 `RenderFactory_GdiPlus`；`GdiPlus` 强制旧后端。`SetRenderBackend()` 必须在 `Startup()` 之前调用，否则断言并忽略。`Window::Init()` 通过 `GlobalManager::CreateRenderContext()` 为每个窗口创建 `IRenderContext`。
+`Startup()` 通过 `RenderBackendRegistry` 取得默认工厂；`SetRenderOptions()` 必须在 `Startup()` 之前调用，用于开关分层窗口（`MainThread.cpp` 的 `kEnableLayeredWindows`）。
+
+渲染抽象是后端无关的：`IRender.h` 不出现 `HDC`、`HBITMAP`、`BitBlt` 等平台渲染类型。文字由 `FontSpec` 描述，图片由 `IImageSource`（32bpp BGRA 像素帧）描述，呈现由 `PresentToWindow()` 负责。
 
 ```text
-Window::Paint()（Core/Window.cpp:1972-2187）
+Window::Paint()
   → 取脏矩形（首次布局为空则整窗）→ 同步根控件到客户区 → Resize
   → ClearAlpha/Clear → AutoClip → root Paint/PaintChild → alpha 修补
-  → 分层窗口 UpdateLayeredWindowIndirect（失败回退 UpdateLayeredWindow）
-     或非分层窗口 BitBlt
+  → PresentToWindow(dirty, alpha)
+        D3D11：交换链 Present
+        GDI+：分层窗口 UpdateLayeredWindowIndirect / 普通窗口 BitBlt
 ```
 
-D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x MSAA 回退、32bpp DIB 镜像、256px 容量复用、`ID3D11DeviceContext1::ClearView` 局部清空、交互式缩放关闭 MSAA。`IRender.h` 统一接口包括 `GetDC/GetBitmap/GetBits`、`Resize`、`Clear`、`SupportsPartialClear`、`SetClip/SetRoundClip/ClearClip`、`BitBlt/StretchBlt/AlphaBlend`、`Save/Restore`、`DetachBitmap`。
+选择规则：
 
-**GDI 包装的脏区必须按设备坐标登记**：`BitBlt/StretchBlt/AlphaBlend` 的入参是逻辑坐标，GDI 实际以 `windowOrg` 为窗口原点绘制，写到的 DIB 像素是 `逻辑矩形 - windowOrg`；而 DIB→纹理上传按 `dibDirtyRect`（设备坐标）拷贝。所以这三个包装用 `Impl::MarkDibModifiedLogical()` 换算后再登记（`Render/D3D11/D3D11Context.cpp`）。滚动容器（`ScrollableBox::PaintChild` 用 `OffsetWindowOrg` 平移原点）里直接往 `GetDC()` 画的控件（视频预览、RichEdit、CEF/wke）都依赖这一点；漏掉换算会在滚动后把错误区域上传到纹理，表现为画面上边缘残留旧像素、画面下方出现黑块。
+- 普通窗口使用 D3D11；D3D11 自检失败时，分层开关打开则回退 GDI+，关闭则启动失败。
+- 分层窗口需要逐像素 alpha：开关打开时优先 D3D11 + DirectComposition（`LayeredWindowMode::Composition`，Win8+）；DComp 不可用时回退 GDI+（`AlphaComposition`）；开关关闭时该请求被拒绝，窗口按普通窗口创建并使用 D3D11。
+- 分层窗口没有重定向表面，`GetUpdateRect` 恒为空：`Window::Invalidate()` 会累积 `m_pendingPaintRect`，`Paint()` 用它代替系统更新区域。否则首帧后不再重绘，动画/透明度/菜单内容都会停在旧帧。
+- 非分层窗口使用 `CreateSwapChainForHwnd` 的窗口交换链，直接渲染到 `GetBuffer(0)` 的后缓冲；不做内容纹理到后缓冲的拷贝，也不做 GPU→CPU 回读。窗口路径为单采样，避免 MSAA 容量与后缓冲尺寸不一致；缓存上下文仍保留 MSAA。
+- 交换链后缓冲会轮换且没有 buffer-age 跟踪，局部重绘会在未覆盖区域露出上上帧内容：`IRenderContext::RequiresFullRepaint()` 让 D3D11 窗口每帧整窗重绘，修复“控件显隐后移动鼠标闪烁”；GDI+ 持久表面仍可局部更新。
+- 分层窗口同样直接渲染到 `CreateSwapChainForComposition` 的后缓冲，窗口整体透明度由 `IDCompositionEffectGroup` 施加，不再重绘/拷贝全屏四边形。
+- Win7 没有 DirectComposition，逐像素透明的分层窗口（菜单/阴影）仍只能回退 GDI+；主窗口、按钮、普通控件与缩放路径使用 D3D11 直接后缓冲，不再经过 GDI。
+- 每个窗口持有自己的工厂与 `IRenderContext`；控件缓存上下文、控件内创建的画笔/路径也来自该窗口的工厂，因此同进程内两种后端的窗口可以并存。
+
+D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x MSAA 回退、256px 容量复用、`ID3D11DeviceContext1::ClearView` 局部清空、交互式缩放关闭 MSAA、DirectWrite 文字、纹理图片、staging 读回。`IRenderContext` 的关键接口是 `Resize`、`Clear`、`SupportsPartialClear`、`ReadPixels`、`DrawPixels`、`DrawImage`/`DrawImageRotated`、`DrawCachedContent`、`SetClip/SetRoundClip/ClearClip`、`Save/Restore`、`PresentToWindow`。
+
+`D3D11/` 目录内不出现任何 GDI/GDI+ 调用；旧实现里的 DIB 镜像、`GetDC`/`BitBlt` 互操作、GDI 字体度量与 `ExtTextOut` 字形抓取都已移除。无窗口 RichEdit、CEF/wke、视频等平台绘制改为在控件自己的私有位图上完成后通过 `DrawPixels` 上传，属于下一轮去除的过渡桥接。
+
+RichEdit 桥接的 CPU 优化：不透明背景直接填充私有表面，不再每帧 `ReadPixels`（避免 `Map` 等待 GPU）；文本表面缓存，文本/选区/尺寸变化才重绘；交互式拖拽缩放期间拉伸上一帧，松手后再重绘。实测 Release 下动画回调约 0.5% 单核、手动重绘约 1–2% 单核、按钮/整窗重绘约 1% 单核，合成/缩放约 7–12% 单核（12 逻辑核时任务管理器总量约 0.6–1.0%）。
 
 ### 5.5 资源、主题与颜色
 
 `GlobalManager::Startup(resourcePath, callback, bAdaptDpi, theme=L"themes\\default", language=L"lang\\zh_CN")` 把 `resourcePath + theme` 设为资源根，随后 `LoadGlobalResource()` 读取 `global.xml`。启动前可调用 `OpenResZip()` 把 `Style.zip` 设为资源包，之后 XML、图片、语言文件优先从 ZIP 读取；`GetResPath()` 先按“资源根 + 窗口资源目录”找，再退回资源根。
 
 - `global.xml` 的 `<Font>` 注册字体（`default="true"` 成为默认字体 id）、`<TextColor>` 注册颜色名、`<Class>` 注册通用样式（属性串需 XML 转义）；`<FontResource>` 可加载外部字体。
-- 图片按 scale 自动尝试 `name@150.png` 这类 DPI 变体（`GetDpiImageFullPath`），按路径 `shared_ptr` 缓存；删除缓存项递增 `GetResourceGeneration()`，供 D3D11 纹理/字形缓存失效。
+- 图片按 scale 自动尝试 `name@150.png` 这类 DPI 变体（`GetDpiImageFullPath`），按路径 `shared_ptr` 缓存；解码使用 WIC（PNG/JPEG/GIF 等），GIF 按 disposal/offset/transparency 合成完整画布帧。删除缓存项递增 `GetResourceGeneration()`，供 D3D11 纹理/字形缓存失效。
 - 颜色解析顺序：窗口名称表 → 全局名称表 → `#AARRGGBB`/`#RRGGBB`；非法值按 0（全透明）处理，调试版断言。字体 id 缺失时 `GetFont()` 返回 `NULL`，绘制回退 `DEFAULT_GUI_FONT`，不会崩溃。
 
 ### 5.6 DPI 与多语言
@@ -166,6 +182,13 @@ D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x
   - hot 淡化：`SetStateColor/SetStateImage/SetForeStateImage(kControlStateHot)` 自动 `SetFadeHot(true)`；绘制端只在 Normal/Hot 状态按 `m_nHotAlpha` 混合 hot 图/色。
   - 按下淡化：对应状态写入时自动 `SetFadePush(true)`（`kAnimationPush`）；`ButtonDown` 直接 `SetPushedAlpha(255)` 保证按下立即生效，`ButtonUp`/`CancelMouseDown` 归零。`m_bIsMouseDowned` 期间绘制端（`Image.cpp` 的 `StateImage`/`StateColorMap`，含 `selected*` 子表）按 `m_nPushedAlpha` 在 normal ↔ pushed 之间混合，所以"按住后拖出控件"会平滑回到普通外观、拖回再恢复按下外观。
   - `ButtonDown` 同时把 `m_nHotAlpha` 归零并停掉 hot 动画（按下期间不使用 hot 混合），避免拖出后残留悬停外观。
+- 动画定时器按显示帧节奏运行：`AnimationPlayerBase::StartTimer` 旧实现用 `总时长 / 值域` 作为间隔，常见的 0..255 / 250ms 淡化整数除法得到 1ms，每秒触发上千次回调，每次都让整个 D3D11 窗口重绘，这是 Main 悬停/滚动条动画 CPU 异常的主因。现在所有运行中的动画共用一个 33ms（约 30fps）驱动定时器，数值仍按 QPC 实际时间计算，动画时长和终点不变；`Stop()`/析构会从驱动中移除。
+- `SetAlpha`/`SetHotAlpha` 在值未变化时直接返回，避免动画起止的重复失效。回归测试用 Main 实际使用的 9 宫格按钮图集（normal/hot/pushed 三态）驱动 0→255→0，并校验按钮中心像素确实变化/恢复；250ms/0..255 动画只产生 5–20 次回调（实测 6 次）。
+- 控件树绘制增加脏区裁剪：`Control::UpdatePaintBounds` 缓存“自身 + 后代 + 阴影/位移”包围盒，`Box/ScrollableBox::PaintChild` 在调用虚绘制前先用它和脏区求交；滚动容器在滚动/偏移非零时保守地不做裁剪，避免内容坐标与窗口坐标混用。
+- RichEdit 的 `TxInvalidateRect` 改为整控件失效：桥接从当前后缓冲读取整个控件背景后再 `TxDraw`，只失效文本子矩形会让其余部分保留上上帧内容，输入时出现部分文本闪烁；输入路径新增 `WM_CHAR` 回归。
+- `Box::Remove`/`RemoveAll` 移除控件前失效其旧矩形，并在结构变化后失效父容器；列表过滤到无匹配项时会一次性移除全部行，修复旧行文字残留在后缓冲导致的闪烁。
+- 包围盒只在布局变化、控件 `SetPos`、`SetRenderOffset` 或根尺寸变化时重算，不再每帧遍历整棵树；主窗口开关 hover 的实际绘制区域由整窗降到 `44x72`。
+- Main Release 实测开关点位 `(556,109)/(554,154)/(550,205)` 以 100–800ms 间隔往返：100ms 间隔约 4.2% 单核，200–800ms 约 0–2.6% 单核，空闲 0%；12 逻辑核任务管理器总量 <0.5%。
   - 窗口失焦（`WM_KILLFOCUS`）时对正在按下的控件调用 `Control::CancelMouseDown()`（回到普通态并撤销按下外观）；`IsNeedButtonUpWhenKillFocus()` 的控件仍走补发 `ButtonUp` 的旧路径。
 
 ## 6. 关键类与接口
@@ -175,14 +198,14 @@ D3D11 细节见 `Render/README.md`：离屏 `B8G8R8A8_UNORM`、8x→4x→2x→1x
 | `ui::Window` | `Core/Window.h` | `Create`、`AttachDialog`、`FindControl(name)`、`FindSubControlByPoint/Name/Class`、`SendNotify`、`Paint`、`Invalidate`、`GetRenderContext`、`AddMessageFilter`、`SetFocus` | 窗口与控件树中枢 |
 | `ui::WindowImplBase` | `Utils/WinImplBase.h` | 纯虚 `GetSkinFolder/GetSkinFile/GetWindowClassName`；可重写 `InitWindow`、`CreateControl`、`OnClose/OnSize/OnNcHitTest/...`、`HandleMessage` | 应用窗口基类；`OnFinalMessage` 中 `delete this` |
 | `ui::WindowBuilder` | `Core/WindowBuilder.h` | `Create(STRINGorID, callback, Window*, Box*, Box*)`、`GetMarkup`、`GetLastErrorMessage` | XML → 控件树；`_Parse`/`CreateControlByClass` 为私有 |
-| `ui::GlobalManager` | `Core/GlobalManager.h` | `Startup`、`Shutdown`、`SetRenderBackend`、`GetRenderBackend`、`CreateRenderContext/Pen/Brush/Matrix/Path`、`AddFont/GetFont`、`AddClass/AddTextColor`、`ReloadSkin`、`OpenResZip`、`CreateBox/FillBox` | 全局资源与渲染工厂 |
+| `ui::GlobalManager` | `Core/GlobalManager.h` | `Startup`、`Shutdown`、`SetRenderOptions`、`GetRenderOptions`、`GetRenderFactoryForWindow`、`GetFontSpec`、`CreateRenderContext/Pen/Brush/Matrix/Path`、`AddFont/GetFont`、`AddClass/AddTextColor`、`ReloadSkin`、`OpenResZip`、`CreateBox/FillBox` | 全局资源与渲染工厂 |
 | `ui::Control` | `Core/Control.h` | `SetAttribute`、`SetPos/GetPos`、`SetMargin`、`SetFixedWidth/Height`、`SetVisible`、`SetEnabled`、`SetAlpha`、`EstimateSize`、`Paint`、`HandleMessageTemplate`、`Attach*` | 控件基类，继承 `PlaceHolder` |
 | `ui::Box` | `Core/Box.h` | `Add/AddAt/Remove/RemoveAt/RemoveAll`、`GetItemAt/GetCount/GetItemIndex`、`SetPadding`、`SetChildMargin`、`GetLayout`、`FindSubControl`、`SetAutoDestroyChild` | 容器，默认拥有并销毁子控件 |
 | `ui::ScrollableBox` | `Core/Box.h` | `SetScrollPos`、`GetScrollRange`、`LineUp/LineDown`、`PageUp/PageDown`、`SmoothScrollTo/By`、`GetVerticalScrollBar`、`EnsureVisible` | 可滚动容器 |
 | `ui::ListBox` | `Control/List.h` | `GetCurSel`、`SelectItem`、`Add/AddAt/Remove/RemoveAt`、`GetItemAt/GetCount`、`Previous/Next`、`ActiveItem`、`AttachSelect`、`SetScrollSelect` | 列表；布局由构造参数决定 |
 | `ui::ListContainerElement` | `Control/List.h` | `GetOwner/SetOwner`、`GetIndex/SetIndex`、`AttachDoubleClick`、`AttachReturn` | 列表项，继承 `OptionTemplate<Box>` |
 | `ui::RichEdit` | `Control/RichEdit.h` | `SetText/GetText`、`SetTextId`、`SetReadOnly`、`SetLimitText`、`SetWordWrap`、`SetFont`、`SetTextColor`、`SetSel/GetSel`、`ReplaceSel`、`AppendText`、`SetCaretPos` | 基于 RichEdit 原生窗口；XML 支持 `caretpos="x,y"` |
-| `ui::IRenderContext`/`IRenderFactory` | `Render/IRender.h` | `GetDC`、`Resize`、`Clear`、`SupportsPartialClear`、`SetClip`、`BitBlt/StretchBlt/AlphaBlend`、`DetachBitmap`；工厂 `CreatePen/Brush/Path/Bitmap/RenderContext` | 后端无关绘制接口 |
+| `ui::IRenderContext`/`IRenderFactory` | `Render/IRender.h` | `Resize`、`Clear`、`SupportsPartialClear`、`ReadPixels`、`DrawPixels`、`DrawImage`/`DrawImageRotated`、`DrawCachedContent`、`SetClip`、`PresentToWindow`；工厂 `CreatePen/Brush/Path/Matrix/RenderContext` | 后端无关绘制接口（无 HDC/HBITMAP） |
 
 `MainWindow.h` 的 `Find<T>` 只是对 `FindControl(Name)` 包一层 `dynamic_cast`；`AddControl<T>` 用它取控件后登记进 `ControlMap Controls`（并校验类型），`GetControl<T>` 只查这张表，三者职责见 `docs/07-main.md` §7。事件挂接（`AttachClick` 等）见 §7。
 
@@ -193,6 +216,9 @@ Main 通过 `$(ProjectDir)..\UILib` 包含根使用 `#include "Duilib/UIlib.h"`�
 ```cpp
 // Main/src/App/MainThread.cpp
 GlobalManager::OpenResZip(MAKEINTRESOURCE(IDR_THEME), L"THEME", "", g_hInstance);
+ui::RenderOptions options;
+options.enableLayeredWindows = kEnableLayeredWindows;          // 关闭后渲染路径不使用 GDI 呈现
+GlobalManager::SetRenderOptions(options);
 GlobalManager::Startup(L"", CreateControlCallback(), false);   // 默认 themes\default / lang\zh_CN
 MutiLanSupport::GetInstance()->LoadStringTable(
     GlobalManager::GetZipData(L"lang/zh_CN.ini"));             // Main 自己载入扁平语言文件
@@ -227,12 +253,13 @@ msbuild "机房工具箱2.0.sln" /t:DuiLib /p:Configuration=Release /p:Platform=
 
 | 验证程序 | 内容 | 运行方式 |
 | --- | --- | --- |
-| `Temp/render_test/` | 颜色/裁剪/路径/文字/图片/阴影/MSAA/缩放/GDI 互操作；`startup_test.cpp` 验证后端选择；`window_test.cpp` 验证呈现链路 | 已有 `render_test*.exe`、`startup_test.exe`、`window_test.exe`；源码可独立编译 |
+| `Temp/render_test/smoke.cpp`、`window_smoke.cpp` | 两端像素级冒烟：颜色/图片/旋转/缓存合成/alpha/文字/Clone；真实窗口（D3D11、分层、GDI+）与 RichEdit 桥接、WIC 图片解码 | 见 `Temp/render_test/README.md` 的 cl 命令 |
+| `Temp/render_test/image_compare.cpp` | WIC 与历史 GDI+ 解码逐帧对比（PNG/GIF） | 传入图片路径运行 |
 | `Temp/colortest/` | 6/8 位颜色、名称/字面量、`SetBkColor/SetStateColor/SetBorderColor` 像素级校验 | `build.cmd`（Debug x86，依赖 `Lib\Win32_d`） |
 | `Temp/carettest/` | RichEdit `caretpos` XML 属性 | `build.cmd`（Debug x64，依赖 `Lib\x64_d`） |
 | `Temp/d3dprobe/` | D3D11/DirectWrite 字体与设备探针 | `dwriteprobe.exe`、`fonts.exe` |
 
-排查绘制问题可设 `DUILIB_PAINT_TRACE=1`，`Window::Paint()` 会向工作目录的 `duilib_paint_trace.log` 追加 client/context 尺寸、脏矩形、根控件 rect、present 结果。D3D11 不可用时 `GlobalManager` 自动回退 GDI+；也可在 `Startup` 前调用 `SetRenderBackend(ui::RenderBackendType::GdiPlus)` 强制旧后端对比。
+排查绘制问题可设 `DUILIB_PAINT_TRACE=1`，`Window::Paint()` 会向工作目录的 `duilib_paint_trace.log` 追加 client/context 尺寸、脏矩形、根控件 rect、present 结果。D3D11 自检失败时是否回退 GDI+ 由 `RenderOptions::enableLayeredWindows` 决定；需要固定某一后端做对比时，用 `RenderBackendRegistry::SetFactoryOverride()` 传入具体工厂（仅测试/工具使用）。
 
 ## 9. 注意事项
 
@@ -257,13 +284,13 @@ msbuild "机房工具箱2.0.sln" /t:DuiLib /p:Configuration=Release /p:Platform=
 | `docs/GLOBAL.md` 颜色值示例写 `0xFFFFFFFF` | `ColorUtil::ParseColor` 只接受 `#` 前缀的 6/8 位十六进制，`0x...` 解析失败按 0 处理 |
 | `docs/GETTING-STARTED.md` 说默认语言是 `resources\lang\zh_CN` 并加载其中的语言表 | `GlobalManager` 固定查找 `lang\zh_CN\gdstrings.ini`；Main 实际用 `lang/zh_CN.ini` 手动加载 |
 | `README.md` 称“整合 Google base 基础类库” | 工程只包含 Base 头文件，没有 Base 的 `ProjectReference`；nbase 符号由 Main 链接 `base_d.lib`/`Base.lib` |
-| `Render/README.md` 提到 `Temp/d3d11_resize_probe/` | 当前仓库没有该目录，现有 `Temp/d3dprobe/` |
+| 旧版 `Render/README.md` 描述的 DIB 镜像/`GetDC` 契约 | 已改为后端无关接口：D3D11 纯纹理、DirectWrite 文字、交换链呈现；GDI+ 内部保留 DIB/HDC |
 | `UILib/Duilib/Lib/` 像输出目录 | 工程 `OutDir` 是 `$(SolutionDir)Lib\...`；该目录只有旧的 `Win32`/`x64` 库，`x64_d` 为空 |
 
 ## 10. 参考文件
 
 - `UILib/Duilib/DuiLib.vcxproj`、`DuiLib.vcxproj.filters`、`UIlib.h`：工程配置、源码清单、总头文件与 `UILIB_API`/UIA 开关。
-- `UILib/Duilib/Core/README.md`、`Render/README.md`：滚动/触摸惯性、颜色/字体约定、分层窗口重绘；D3D11 结构、MSAA、DIB 镜像。`docs/SUMMARY.md`、`GETTING-STARTED.md`、`GLOBAL.md` 为上游文档（差异见 §9.2）。
+- `UILib/Duilib/Core/README.md`、`Render/README.md`：滚动/触摸惯性、颜色/字体约定、分层窗口重绘；渲染抽象、后端选择、D3D11（纹理/MSAA/DirectWrite/交换链）与 GDI+（DIB/分层呈现）实现。`docs/SUMMARY.md`、`GETTING-STARTED.md`、`GLOBAL.md` 为上游文档（差异见 §9.2）。
 - `UILib/Duilib/Core/Window.h/.cpp`、`Control.h`、`Box.h`、`WindowBuilder.cpp`、`GlobalManager.h/.cpp`：窗口/控件/容器/XML/资源核心实现。
 - `UILib/Duilib/Utils/WinImplBase.h/.cpp`、`Control/List.h`、`RichEdit.h`、`Render/IRender.h`：窗口基类、列表/富文本/渲染接口。
 - `Main/src/App/MainThread.cpp`、`MainWindow.h/.cpp`、`Main/src/Controls/CustomItemFactory.cpp`、`CustomItems.h`：Main 集成点。

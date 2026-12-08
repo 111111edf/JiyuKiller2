@@ -52,7 +52,6 @@
 
 #include "UIlib.h"
 #include <olectl.h>
-#include <GdiPlus.h>
 
 #define lengthof(x) (sizeof(x)/sizeof(*x))
 #define MAX max

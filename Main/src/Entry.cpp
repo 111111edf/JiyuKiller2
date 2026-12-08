@@ -41,18 +41,15 @@ int LoadWindow(IN PWSTR lpCmdLine) {
 #ifdef _CPL_MODE
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
 	switch (ul_reason_for_call) {
-		case DLL_PROCESS_ATTACH:
-			break;
-		case DLL_THREAD_ATTACH:
-			break;
-		case DLL_THREAD_DETACH:
-			break;
-		case DLL_PROCESS_DETACH:
-			break;
+		case DLL_PROCESS_ATTACH: break;
+		case DLL_THREAD_ATTACH: break;
+		case DLL_THREAD_DETACH: break;
+		case DLL_PROCESS_DETACH: break;
 	}
 	return TRUE;
 }
-extern "C" EXPORTS BOOL APIENTRY CPlApplet(HWND hWndCPL, UINT uMsg, LPARAM lParam1, LPARAM lParam2) {
+EXTERN_C_START
+EXPORTS BOOL APIENTRY CPlApplet(HWND hWndCPL, UINT uMsg, LPARAM lParam1, LPARAM lParam2) {
 	switch (uMsg) {
 		case CPL_NEWINQUIRE: {
 			LPNEWCPLINFO lpCplInfo = (LPNEWCPLINFO)lParam2;
@@ -71,6 +68,7 @@ extern "C" EXPORTS BOOL APIENTRY CPlApplet(HWND hWndCPL, UINT uMsg, LPARAM lPara
 	}
 	return TRUE;
 }
+EXTERN_C_END
 #else
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ PWSTR lpCmdLine, _In_ int nCmdShow) {
 #ifdef _DEBUG

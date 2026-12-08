@@ -10,7 +10,7 @@ namespace ui
  * 2D affine matrix using row vectors:
  *   x' = x * m11 + y * m21 + dx
  *   y' = x * m12 + y * m22 + dy
- * Translate/Scale/Rotate prepend to the current transform, matching GDI+
+ * Translate/Scale/Rotate prepend to the current transform, matching the reference transform order.
  * Matrix semantics (the new operation is applied to coordinates first).
  */
 class UILIB_API Matrix_D3D11 : public IMatrix

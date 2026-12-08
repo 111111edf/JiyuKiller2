@@ -45,6 +45,7 @@ enum PageID {
 #define _TitlePluginManage			L"TitlePluginManage"
 #define _EditSearchPluginBox		L"EDIT_SEARCHPLUGINBOX"
 #define _PluginList					L"PluginList"
+#define _PluginListBack				L"FEATURE_PLUGINMANAGE_BACK"
 
 // —— 基本功能页 ——
 #define _TitleBasic					L"TitleBasic"
@@ -76,6 +77,7 @@ enum PageID {
 #define _BtnAutoSelect				L"BTN_AUTOSELECT"
 #define _SearchProcessBox			L"EDIT_SEARCHPROCESSBOX"
 #define _SelProcList				L"SelectProcessList"
+#define _SelProcListBack			L"FEATURE_SELECTPROCESS_BACK"
 
 // —— 高级功能页 ——
 #define _TitleHacker				L"TitleHacker"
@@ -129,6 +131,7 @@ enum PageID {
 #define _hKeyHide					L"FEATURE_HKEYHIDE"
 #define _hKeyShow					L"FEATURE_HKEYSHOW"
 #define _StartBySYSTEM				L"FEATURE_STARTBYSYSTEM"
+#define _PluginListBtn				L"FEATURE_PLUGINLIST"
 
 #define _FeatureOpenProcess			L"FEATURE_SELECTPROCESS"
 #define _OnFulScreenWindowShow		L"FEATURE_ONFULSCREENWINDOWSHOW"

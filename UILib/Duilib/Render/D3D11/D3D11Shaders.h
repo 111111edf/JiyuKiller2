@@ -113,7 +113,7 @@ float4 PSSolid(VSOutput input, float4 screenPosition : SV_Position) : SV_Target
 
 float4 PSTexture(VSOutput input, float4 screenPosition : SV_Position) : SV_Target
 {
-    // Source textures are BGRA with premultiplied alpha (GDI+ HBITMAP layout).
+    // Source textures are BGRA with premultiplied alpha.
     float4 color = g_texture.Sample(g_sampler, input.uv);
     color *= g_params.x;
     color *= ClipCoverage(screenPosition.xy);
@@ -160,7 +160,7 @@ float4 PSShadowRing(float4 screenPosition : SV_Position) : SV_Target
     }
 
     float coverage = outerCoverage * (1.0 - innerCoverage);
-    // Approximate the GDI+ path gradient: transparent in the center, full color
+    // Approximate the reference path gradient: transparent in the center, full color
     // at 70% of the way to the outer edge. This also makes bExclude=false a soft
     // shadow instead of a solid filled rectangle.
     float2 halfLength = max(outerHalf, float2(1.0, 1.0));

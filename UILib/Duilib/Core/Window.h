@@ -34,6 +34,8 @@ typedef struct tagTFontInfo
 	bool bStrikeout;
 	bool bItalic;
 	TEXTMETRIC tm;
+	/** Backend independent description resolved by the active render factory. */
+	FontSpec spec;
 } TFontInfo;
 
 // MessageFilter interface
@@ -865,6 +867,12 @@ public:
 	IRenderContext* GetRenderContext() const;
 
 	/**
+	 * @brief 获取本窗口使用的渲染工厂（与窗口的透明/分层能力匹配）
+	 * @return 渲染工厂指针，进程生命周期内有效
+	 */
+	IRenderFactory* GetRenderFactory() const { return m_renderFactory; }
+
+	/**
 	 * @brief 发出重绘消息
 	 * @param[in] rcItem 重绘范围
 	 * @return 无
@@ -897,6 +905,9 @@ public:
 	 */
 	bool SetRenderTransparent(bool bCanvasTransparent);
 	bool IsLayeredWindow();
+	/** True while the user is dragging a window border. */
+	bool IsInteractiveResize() const { return m_bInteractiveResize; }
+	void MarkPaintBoundsDirty() { m_bPaintBoundsDirty = true; }
 
 	/**
 	 * @brief 初始化布局
@@ -975,6 +986,7 @@ protected:
 
 	HDC m_hDcPaint;
 	std::unique_ptr<IRenderContext> m_renderContext;
+	IRenderFactory* m_renderFactory = nullptr;
 	bool m_bIsLayeredWindow;
 	int m_nAlpha;
 	CPoint m_renderOffset;
@@ -1000,6 +1012,17 @@ protected:
 	bool m_bResizeArrangePending;
 	/** A WM_PAINT post is already queued for this layered window. */
 	bool m_bPaintPosted;
+	/**
+	 * Dirty rect accumulated from Invalidate() for layered windows. Windows
+	 * without a redirection surface (DirectComposition) do not report an update
+	 * region, so Paint() consumes this instead.
+	 */
+	UiRect m_pendingPaintRect;
+	bool m_bPendingPaintFull;
+	/** Damage painted in the previous frame; redrawn again for buffer age 2. */
+	UiRect m_lastPaintRect;
+	/** A control moved/offset itself; paint bounds must be recomputed. */
+	bool m_bPaintBoundsDirty = false;
 	bool m_bIsArranged;
 	bool m_bFocusNeeded;
 	bool m_bMouseTracking;

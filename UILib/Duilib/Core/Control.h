@@ -47,7 +47,7 @@ public:
 
 	/**
 	 * @brief 设置背景颜色（ARGB 颜色值）
-	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB）
 	 * @return 无
 	 */
 	void SetBkColor(DWORD dwArgb);
@@ -71,7 +71,7 @@ public:
 	/**
 	 * @brief 设置某个状态下的字体颜色（ARGB 颜色值）
 	 * @param[in] stateType 要设置何种状态下的颜色值，参考 ControlStateType 枚举
-	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB）
 	 * @return 无
 	 */
 	void SetStateColor(ControlStateType stateType, DWORD dwArgb);
@@ -125,7 +125,7 @@ public:
 
 	/**
 	* @brief 设置loading背景色（ARGB 颜色值）
-	* @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	* @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB）
 	* @return 无
 	*/
 	void SetLoadingBkColor(DWORD dwArgb);
@@ -209,7 +209,7 @@ public:
 
 	/**
 	 * @brief 设置边框颜色（ARGB 颜色值）
-	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB，与 GDI+ Color 相同）
+	 * @param[in] dwArgb 32 位 ARGB 颜色值（0xAARRGGBB）
 	 * @return 无
 	 */
 	void SetBorderColor(DWORD dwArgb);
@@ -784,6 +784,9 @@ public:
 	* @return 无
 	*/
 	virtual void PaintChild(IRenderContext* pRender, const UiRect& rcPaint) {};
+	/** Recompute the own+descendant paint bounds used for dirty-rect culling. */
+	virtual void UpdatePaintBounds();
+	const UiRect& GetPaintBounds() const { return m_rcPaintBounds; }
 
 	/**
 	* @brief 设置是否对绘制范围做剪裁限制
@@ -1123,6 +1126,8 @@ protected:
 	CSize m_cxyBorderRound;
 	UiRect m_rcMargin;
 	UiRect m_rcPaint;
+	/** Union of this control and visible descendants in window coordinates. */
+	UiRect m_rcPaintBounds;
 	UiRect m_rcBorderSize;
 	CursorType m_cursorType;	// 影响控件的鼠标形状
 	ControlStateType m_uButtonState;

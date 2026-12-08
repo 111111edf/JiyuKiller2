@@ -1,17 +1,88 @@
 #include "StdAfx.h"
 #include "AnimationPlayer.h"
+#include <set>
 
 namespace ui 
 {
+
+namespace
+{
+
+// All running animations share one 60Hz timer. A TimerManager timer per player
+// made a vertical sweep over a list start dozens or hundreds of independent
+// timers, each invalidating/repainting the whole window.
+constexpr int kAnimationFrameIntervalMs = 33;
+
+} // namespace
+
+class AnimationDriver : public nbase::SupportWeakCallback
+{
+public:
+	static AnimationDriver& Instance()
+	{
+		// Intentionally leaked: players may be static-destroyed after this.
+		static AnimationDriver* instance = new AnimationDriver();
+		return *instance;
+	}
+
+	void Add(AnimationPlayerBase* player)
+	{
+		if (!player)
+			return;
+		const bool inserted = players_.insert(player).second;
+		if (!timerStarted_)
+		{
+			timerStarted_ = true;
+			TimerManager::GetInstance()->AddCancelableTimer(timerFlag_.GetWeakFlag(),
+				nbase::Bind(&AnimationDriver::Tick, this), kAnimationFrameIntervalMs,
+				TimerManager::REPEAT_FOREVER);
+		}
+		(void)inserted;
+	}
+
+	void Remove(AnimationPlayerBase* player)
+	{
+		if (!player)
+			return;
+		players_.erase(player);
+		if (players_.empty() && timerStarted_)
+		{
+			timerStarted_ = false;
+			timerFlag_.Cancel();
+		}
+	}
+
+private:
+	void Tick()
+	{
+		// Callbacks can stop/complete/start other players, so iterate a snapshot.
+		std::vector<AnimationPlayerBase*> snapshot(players_.begin(), players_.end());
+		for (AnimationPlayerBase* player : snapshot)
+		{
+			if (player->m_bPlaying)
+				player->Play();
+		}
+	}
+
+	std::set<AnimationPlayerBase*> players_;
+	nbase::WeakCallbackFlag timerFlag_;
+	bool timerStarted_ = false;
+};
 
 AnimationPlayerBase::AnimationPlayerBase() : m_bFirstRun(true), m_animationType(0)
 {
 	Init();
 }
 
+AnimationPlayerBase::~AnimationPlayerBase()
+{
+	AnimationDriver::Instance().Remove(this);
+}
+
 void AnimationPlayerBase::Reset()
 {
 	m_weakFlagOwner.Cancel();
+	AnimationDriver::Instance().Remove(this);
 	Init();
 }
 
@@ -40,6 +111,8 @@ void AnimationPlayerBase::Start()
 void AnimationPlayerBase::Stop()
 {
 	m_weakFlagOwner.Cancel();
+	m_bPlaying = false;
+	AnimationDriver::Instance().Remove(this);
 }
 
 void AnimationPlayerBase::Continue()
@@ -78,14 +151,12 @@ void AnimationPlayerBase::StartTimer()
 		return;
 	}
 
-	m_elapseMillSeconds = m_totalMillSeconds / abs(m_endValue - m_startValue);
-	if (m_elapseMillSeconds == 0) {
-		m_elapseMillSeconds = 1;
-	}
-
+	// One tick per value unit would be sub-millisecond for common 0..255 / 250ms
+	// fades. The shared driver ticks every display frame; values still come from
+	// the QPC elapsed time, so duration and end value are unchanged.
+	m_elapseMillSeconds = kAnimationFrameIntervalMs;
 	Play();
-	auto playCallback = nbase::Bind(&AnimationPlayerBase::Play, this);
-	TimerManager::GetInstance()->AddCancelableTimer(m_weakFlagOwner.GetWeakFlag(), playCallback, m_elapseMillSeconds, TimerManager::REPEAT_FOREVER);
+	AnimationDriver::Instance().Add(this);
 }
 
 void AnimationPlayerBase::Play()
@@ -132,6 +203,7 @@ void AnimationPlayerBase::Complete()
 
 	m_weakFlagOwner.Cancel();
 	m_bPlaying = false;
+	AnimationDriver::Instance().Remove(this);
 }
 
 AnimationPlayer::AnimationPlayer()

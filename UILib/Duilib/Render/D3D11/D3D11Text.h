@@ -14,6 +14,18 @@ namespace ui
 {
 
 class D3D11Device;
+struct D3D11TextRunCollector;
+
+/** Backend independent font description resolved by the context. */
+struct D3D11TextFormat
+{
+	std::wstring family;
+	float emSize = 12.0f;
+	int weight = 400;
+	bool italic = false;
+	bool underline = false;
+	bool strikeout = false;
+};
 
 /** One rasterized glyph inside a D3D11 alpha atlas. */
 struct D3D11Glyph
@@ -29,17 +41,20 @@ struct D3D11Glyph
 	int height = 0;
 };
 
-struct D3D11TextChar
+/** One positioned glyph. Coordinates are relative to the text layout origin. */
+struct D3D11TextGlyph
 {
-	wchar_t ch = 0;
-	wchar_t low = 0; // low surrogate for a supplementary-plane cluster, otherwise 0
+	int face = -1;
+	uint16_t index = 0;
 	float x = 0.0f;
+	float baseline = 0.0f;
 };
 
 struct D3D11TextLine
 {
-	std::vector<D3D11TextChar> chars;
+	std::vector<D3D11TextGlyph> glyphs;
 	float width = 0.0f;
+	float baseline = 0.0f;
 };
 
 struct D3D11TextLayout
@@ -50,16 +65,20 @@ struct D3D11TextLayout
 	float lineHeight = 0.0f;
 	float ascent = 0.0f;
 	float descent = 0.0f;
+	float underlineOffset = 0.0f;
+	float underlineThickness = 1.0f;
+	float strikeoutOffset = 0.0f;
+	float strikeoutThickness = 1.0f;
 	bool underline = false;
 	bool strikeout = false;
 };
 
 /**
- * Glyph rasterizer and line breaker for the D3D11 backend.
+ * Text layout and glyph rasterizer for the D3D11 backend.
  *
- * DirectWrite rasterizes glyph coverage for smooth edges. GDI supplies the
- * advances and line breaking, plus a small fixed tracking (about 1px) so
- * adjacent glyphs keep a little breathing room.
+ * Layout, font fallback, wrapping, trimming and measurement are all done by
+ * DirectWrite; the alpha atlas is filled from IDWriteGlyphRunAnalysis. No platform
+ * font API is involved.
  */
 class D3D11TextEngine
 {
@@ -70,22 +89,24 @@ public:
 	bool Initialize();
 	void Shutdown();
 
-	/** Drops cached fonts and glyphs; called when the font table changes. */
+	/** Drops cached fonts, formats and glyphs; called when fonts change. */
 	void Invalidate();
 
 	/**
-	 * Lays out text into lines.
-	 * @param maxWidth wrap width in pixels; <= 0 disables wrapping.
-	 * @param ellipsis apply end ellipsis to a line that does not fit.
+	 * Lays out text into positioned glyphs.
+	 * @param maxWidth wrap/trim width in pixels; <= 0 disables wrapping.
+	 * @param ellipsis apply end ellipsis when the text does not fit.
 	 */
-	bool Layout(const std::wstring& text, HFONT font, UINT style, int maxWidth,
-		bool ellipsis, bool lineLimit, D3D11TextLayout& layout);
+	bool Layout(const std::wstring& text, const D3D11TextFormat& format, UINT style,
+		int maxWidth, bool ellipsis, bool lineLimit, D3D11TextLayout& layout);
 
-	bool GetGlyph(HFONT font, wchar_t ch, wchar_t low, D3D11Glyph& glyph);
+	bool GetGlyph(int face, uint16_t glyphIndex, D3D11Glyph& glyph);
 
 	ID3D11ShaderResourceView* AtlasView(int page) const;
 
 private:
+	friend struct D3D11TextRunCollector;
+
 	struct FontEntry;
 	struct AtlasPage;
 
@@ -93,17 +114,18 @@ private:
 	struct LayoutCacheKey
 	{
 		std::wstring text;
-		HFONT font = NULL;
+		std::wstring family;
+		float emSize = 0.0f;
+		int weight = 0;
+		bool italic = false;
+		bool underline = false;
+		bool strikeout = false;
 		UINT style = 0;
 		int maxWidth = 0;
 		bool ellipsis = false;
 		bool lineLimit = false;
 
-		bool operator==(const LayoutCacheKey& other) const
-		{
-			return font == other.font && style == other.style && maxWidth == other.maxWidth &&
-				ellipsis == other.ellipsis && lineLimit == other.lineLimit && text == other.text;
-		}
+		bool operator==(const LayoutCacheKey& other) const;
 	};
 
 	struct LayoutCacheKeyHash
@@ -117,40 +139,26 @@ private:
 		uint64_t lastUsed = 0;
 	};
 
-	bool LayoutUncached(const std::wstring& text, HFONT font, UINT style, int maxWidth,
-		bool ellipsis, bool lineLimit, D3D11TextLayout& layout);
+	bool LayoutUncached(const std::wstring& text, const D3D11TextFormat& format, UINT style,
+		int maxWidth, bool ellipsis, bool lineLimit, D3D11TextLayout& layout);
 	void ClearLayoutCache();
-
-	FontEntry* GetFontEntry(HFONT font);
-	void DestroyFontEntry(FontEntry* entry);
 	void CheckResourceGeneration();
-	bool MeasureString(const std::wstring& text, FontEntry& font, std::vector<int>& extents, int& width);
-	bool RasterizeGlyph(FontEntry& font, wchar_t ch, wchar_t low, D3D11Glyph& glyph);
-	bool RasterizeGlyphDWrite(FontEntry& font, wchar_t ch, wchar_t low, D3D11Glyph& glyph);
+
+	int RegisterFace(IDWriteFontFace* face, float emSize);
+	FontEntry* GetFontEntry(int face);
+	void DestroyFontEntry(FontEntry* entry);
+	bool RasterizeGlyph(FontEntry& font, uint16_t glyphIndex, D3D11Glyph& glyph);
 	bool AddGlyphCoverage(const BYTE* coverage, int width, int height,
 		int offsetX, int offsetY, D3D11Glyph& glyph);
-	bool EnsureCaptureSurface(int width, int height);
 	AtlasPage* CreateAtlasPage();
 
 private:
-	HDC measureDc_ = NULL;
-	HDC captureDc_ = NULL;
-	HBITMAP captureBitmap_ = NULL;
-	HGDIOBJ captureOldBitmap_ = NULL;
-	BYTE* captureBits_ = NULL;
-	int captureWidth_ = 0;
-	int captureHeight_ = 0;
-
 	IDWriteFactory* dwriteFactory_ = nullptr;
-	IDWriteGdiInterop* dwriteGdiInterop_ = nullptr;
+	std::vector<std::unique_ptr<FontEntry>> faces_;
 
-	std::unordered_map<HFONT, FontEntry*> fonts_;
 	std::vector<AtlasPage*> pages_;
 	unsigned int generation_ = 0;
 
-	// Line layouts are pure functions of the key; a static UI re-lays out the
-	// same text on every frame, so caching them removes the GDI measurement and
-	// the per-line substring/vector churn from the paint path.
 	std::unordered_map<LayoutCacheKey, LayoutCacheEntry, LayoutCacheKeyHash> layoutCache_;
 	uint64_t layoutTick_ = 0;
 };

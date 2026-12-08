@@ -9,11 +9,13 @@ namespace ui
 typedef std::function<void (int)> PlayCallback;
 typedef std::function<void (void)> CompleteCallback;
 
+class AnimationDriver;
+
 class UILIB_API AnimationPlayerBase : public nbase::SupportWeakCallback
 {
 public:
 	AnimationPlayerBase();
-	~AnimationPlayerBase() { }
+	~AnimationPlayerBase();
 
 	void SetAnimationType(int type) { m_animationType = type; };
 	int GetAnimationType() const { return m_animationType; };
@@ -40,6 +42,7 @@ public:
 	virtual int GetCurrentValue() = 0;
 
 private:
+	friend class AnimationDriver;
 	void Play();
 	void ReverseAllValue();
 	void Complete();

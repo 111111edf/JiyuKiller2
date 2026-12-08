@@ -3,16 +3,25 @@
 using namespace ui;
 /// 视频画面控件 XML 标签
 #define DUI_CTR_VIDEO_PLAYER	L"VideoPlayer"
-/// 把外部 HDC 上的画面拉伸绘制到控件区域的控件。
+/// 把外部画面绘制到控件区域的控件。
 /// 画面按视频宽高比在控件内居中显示，多余部分留黑（letterbox / pillarbox），
 /// 目标矩形在每次绘制时按当前控件矩形计算，不依赖窗口尺寸变化通知。
 class VideoPlayerControl : public Control {
 	void* framedata = nullptr;
 	HDC videoDC = NULL;
 	SIZE videosize = { 0, 0 };
+	HDC frameDC = NULL;
+	HBITMAP frameBitmap = NULL;
+	HGDIOBJ frameOldBitmap = NULL;
+	BYTE* frameBits = nullptr;
+	SIZE frameSize = { 0, 0 };
+	bool EnsureFrameSurface(int width, int height);
+	void ReleaseFrameSurface();
 protected:
 	virtual void Paint(IRenderContext* pRender, const UiRect& rcPaint) override;
 public:
+	VideoPlayerControl() = default;
+	virtual ~VideoPlayerControl() { ReleaseFrameSurface(); }
 	virtual std::wstring GetType() const override { return DUI_CTR_VIDEO_PLAYER; }
 	void SetVideoDC(HDC videodc);
 	void SetVideoSize(SIZE size);
