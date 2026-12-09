@@ -29,6 +29,20 @@
 #include "logger/LiteLog.hpp"
 
 namespace {
+	// 调节边框（可拖动改变窗口大小的边框）落在客户区之外的非客户区里：
+	// WM_NCCALCSIZE 把客户区四边内缩留出这条边，WM_NCHITTEST 在同一条边里返回 HT*。
+	// 这样边框不压住界面内容，也不会抢走贴着窗口边缘的控件（如右上角关闭按钮）的点击。
+	constexpr int kResizeBorder = 7;     // 左边/右边/下边宽度
+	constexpr int kResizeBorderTop = 1;  // 上边只留 1px，与标题栏分隔线同宽
+	// 第一轮 WM_NCCALCSIZE 早于 InitWindow（此时成员 Winver 还没赋值），单独缓存系统版本
+	DWORD SystemVersion() {
+		static const DWORD version = win32::GetWindowsVer();
+		return version;
+	}
+	// 实际留出的边框宽度：Win8.1 及更早的系统由窗口自绘边框，多算 1px 系统边框
+	int ResizeBorderWidth() {
+		return kResizeBorder + ((SystemVersion() <= 9908) ? 0 : 0);
+	}
 	void RemoveZero(std::wstring& Src) {
 		size_t pos = Src.find_first_not_of(L'0');
 		if (pos == std::wstring::npos) Src.clear();
@@ -188,13 +202,16 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		}
 		case WM_NCCALCSIZE: {
 			if (wParam != TRUE) break;
-			if (IsZoomed(m_hWnd)) break;
+			if (IsZoomed(m_hWnd)) break; // 最大化时没有调节边框，客户区占满整窗
+			// 客户区四边内缩，留出的非客户区就是调节边框的位置（本窗口接管计算，
+			// 不再交给 DefWindowProc 重新算一遍，否则内缩会被覆盖掉）
 			NCCALCSIZE_PARAMS* pParams = (NCCALCSIZE_PARAMS*)lParam;
-			pParams->rgrc[0].left += (7 + ((Winver <= 9908) ? 1 : 0));
-			pParams->rgrc[0].top += 1;
-			pParams->rgrc[0].right -= (7 + ((Winver <= 9908) ? 1 : 0));
-			pParams->rgrc[0].bottom -= (7 + ((Winver <= 9908) ? 1 : 0));
-			break;
+			const int iBorder = ResizeBorderWidth();
+			pParams->rgrc[0].left += iBorder;
+			pParams->rgrc[0].top += kResizeBorderTop;
+			pParams->rgrc[0].right -= iBorder;
+			pParams->rgrc[0].bottom -= iBorder;
+			return 0;
 		}
 		case WM_NCHITTEST: {
 			if (IsZoomed(m_hWnd)) break;
@@ -203,11 +220,12 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			GetWindowRect(m_hWnd, &rc);
 			if (!PtInRect(&rc, pt)) break; // 鼠标不在窗口内部
 
-			const int iSizingWidth = 7; // “调节区”的厚度（单位：像素）
-			const bool bLeft = pt.x < rc.left + iSizingWidth, bRight = pt.x >= rc.right - iSizingWidth;
-			const bool bTop = pt.y < rc.top + iSizingWidth, bBottom = pt.y >= rc.bottom - iSizingWidth;
+			// 落在 WM_NCCALCSIZE 留出的那条非客户区边框上：宽度与内缩量保持一致
+			const int iBorder = ResizeBorderWidth();
+			const bool bLeft = pt.x < rc.left + iBorder, bRight = pt.x >= rc.right - iBorder;
+			const bool bTop = pt.y < rc.top + kResizeBorderTop, bBottom = pt.y >= rc.bottom - iBorder;
 
-			// 落在左右调节区时，再按上下区分四角（角优先于边）
+			// 落在左右调节边框时，再按上下区分四角（角优先于边）
 			if (bLeft || bRight) {
 				return bLeft ? (bTop ? HTTOPLEFT : bBottom ? HTBOTTOMLEFT : HTLEFT)
 							 : (bTop ? HTTOPRIGHT : bBottom ? HTBOTTOMRIGHT : HTRIGHT);
@@ -220,15 +238,17 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			break;
 		}
 		case WM_NCPAINT: {
-			if (Winver > 9908) break;
+			// 新系统的非客户区由 DWM 合成；旧系统没有 DWM 边框，自己把调节边框涂黑
+			if (SystemVersion() > 9908) break;
 			RECT rc{ 0 };
 			GetWindowRect(m_hWnd, &rc); // 整个窗口的矩形（窗口 DC 的原点就在窗口左上角）
 			const int width = rc.right - rc.left;
 			const int height = rc.bottom - rc.top;
-			PatBlt(hWindowdc, 0, 0, width, 7, PATCOPY);          // 上边框 1px
-			PatBlt(hWindowdc, 0, height - 8, width, 8, PATCOPY); // 下边框 7px
-			PatBlt(hWindowdc, 0, 0, 8, height, PATCOPY);         // 左边框 7px
-			PatBlt(hWindowdc, width - 8, 0, 8, height, PATCOPY); // 右边框 7px
+			const int band = ResizeBorderWidth();
+			PatBlt(hWindowdc, 0, 0, width, kResizeBorderTop, PATCOPY);           // 上边框 1px
+			PatBlt(hWindowdc, 0, height - band, width, band, PATCOPY);           // 下边框
+			PatBlt(hWindowdc, 0, 0, band, height, PATCOPY);                      // 左边框
+			PatBlt(hWindowdc, width - band, 0, band, height, PATCOPY);           // 右边框
 			return 0;
 		}
 		case WM_ADDPROCESSITEM: {
@@ -433,7 +453,10 @@ bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 	if (!Ctrl) return false;
 	const std::wstring DataID = Ctrl->GetDataID();
 	if (DataID == _DontCaptureScreen) {
-		return WithSwitch(args, [](bool v) { Main::SetDontCapture(v); return true; });
+		return WithSwitch(args, [this](bool v) {
+			Main::SetDontCapture(v);
+			return true;
+		});
 	}
 	else if (DataID == _AllowOnTop) {
 		return WithSwitch(args, [](bool v) { Main::SetSelfAllowTop(v); return true; });

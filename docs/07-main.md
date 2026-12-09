@@ -162,9 +162,9 @@ LoadWindow
 
 | 消息 | 处理 |
 | --- | --- |
-| `WM_NCCALCSIZE` | 非最大化时四边内缩 7px（≤Win8.1 再 +1px）、顶边 1px |
-| `WM_NCHITTEST` | 7px 调节区，四角优先，返回 `HTTOPLEFT`… |
-| `WM_NCPAINT` | 仅 `Winver <= 9908` 时 `PatBlt` 手绘边框 |
+| `WM_NCCALCSIZE` | 非最大化时客户区四边内缩，留出**客户区之外**的调节边框：左右下 `kResizeBorder`（7px，≤Win8.1 再 +1px 系统边框）、顶边 1px；本窗口返回 0 接管，不交给 `DefWindowProc` 重算 |
+| `WM_NCHITTEST` | 只在上面留出的那条非客户区边框里返回 `HTLEFT`…（四角优先），宽度与内缩量共用 `ResizeBorderWidth()`，因此边框不进入客户区、不抢贴边控件（如右上角关闭按钮）的点击 |
+| `WM_NCPAINT` | 仅旧系统（`SystemVersion() <= 9908`）用 `PatBlt` 把这条边框涂黑；新系统该非客户区由 DWM 合成 |
 | `WM_NCACTIVATE` | `Winver > 9908` 时切换 `_Title` 的 `bkcolor`（`ThemeTransparent14/10`） |
 | `WM_DISPLAYCHANGE` | 屏幕/分辨变化：`ReLoadModifyVideoStreamTargetSize` 重建共享帧，再把新的 `pShareProps` 尺寸 `SetVideoSize` 给预览控件 |
 | `WM_SIZE` | 不处理（预览的 letterbox/pillarbox 由 `VideoPlayerControl` 绘制时按视频宽高比计算，见下） |
