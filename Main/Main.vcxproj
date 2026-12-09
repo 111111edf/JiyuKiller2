@@ -287,6 +287,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -294,7 +295,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>
       </ModuleDefinitionFile>
@@ -327,6 +328,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -334,7 +336,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
     </Link>
@@ -438,6 +440,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -445,7 +448,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>
       </ModuleDefinitionFile>
@@ -478,6 +481,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions</EnableEnhancedInstructionSet>
+      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -485,7 +489,7 @@
       <AdditionalLibraryDirectories>..\Lib\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ManifestFile>$(ProjectDir)resources\$(ProjectName).manifest</ManifestFile>
       <SetChecksum>true</SetChecksum>
-      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;CommCtrlBoxes.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
+      <AdditionalDependencies>Core.lib;Media.lib;dsound.lib;avcodec.lib;avfilter.lib;avformat.lib;avutil.lib;Base.lib;DuiLib.lib;libcef_dll_wrapper.lib;libmfx.lib;libsharpyuv.lib;libwebp.lib;libwebpdecoder.lib;libwebpdemux.lib;libwebpmux.lib;swresample.lib;swscale.lib;ui_components.lib;libInjecter.lib;zlib.lib;User32.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Ws2_32.lib;Dwmapi.lib;Advapi32.lib;Ntdll.lib;Iphlpapi.lib;Shell32.lib;Comdlg32.lib;Version.lib;Psapi.lib;netapi32.lib;snmpapi.lib</AdditionalDependencies>
       <DelayLoadDLLs>avcodec-61.dll;avformat-61.dll;avutil-59.dll;swscale-8.dll;swresample-5.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <ModuleDefinitionFile>Main.def</ModuleDefinitionFile>
     </Link>

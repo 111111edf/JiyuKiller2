@@ -144,6 +144,7 @@ Window::Paint()
 - 分层窗口需要逐像素 alpha：开关打开时优先 D3D11 + DirectComposition（`LayeredWindowMode::Composition`，Win8+）；DComp 不可用时回退 GDI+（`AlphaComposition`）；开关关闭时该请求被拒绝，窗口按普通窗口创建并使用 D3D11。
 - 分层窗口没有重定向表面，`GetUpdateRect` 恒为空：`Window::Invalidate()` 会累积 `m_pendingPaintRect`，`Paint()` 用它代替系统更新区域。否则首帧后不再重绘，动画/透明度/菜单内容都会停在旧帧。
 - 非分层窗口使用 `CreateSwapChainForHwnd` 的窗口交换链，直接渲染到 `GetBuffer(0)` 的后缓冲；不做内容纹理到后缓冲的拷贝，也不做 GPU→CPU 回读。窗口路径为单采样，避免 MSAA 容量与后缓冲尺寸不一致；缓存上下文仍保留 MSAA。
+- 防截屏（`SetWindowDisplayAffinity`）会切换 DWM 合成该窗口的路径：受保护路径不应用自定义非客户区的偏移，整窗画面会偏 `(-left,-top)` 直到窗口尺寸变化。D3D11 后端在 `EnsureSwapChain()` 里每帧比对 `GetWindowDisplayAffinity()`：受保护时把交换链缓冲扩到整窗、界面内容按非客户区厚度平移绘制（边框留黑）来抵消这份错位，亲和性/缓冲尺寸与建链时不一致则重建交换链；不发送窗口调整消息，也不修改 `WM_NCCALCSIZE`。带偏移的缓冲每帧整窗重绘，关闭后恢复 flip 脏区补绘。
 - 交换链后缓冲会轮换且没有 buffer-age 跟踪，局部重绘会在未覆盖区域露出上上帧内容：`IRenderContext::RequiresFullRepaint()` 让 D3D11 窗口每帧整窗重绘，修复“控件显隐后移动鼠标闪烁”；GDI+ 持久表面仍可局部更新。
 - 分层窗口同样直接渲染到 `CreateSwapChainForComposition` 的后缓冲，窗口整体透明度由 `IDCompositionEffectGroup` 施加，不再重绘/拷贝全屏四边形。
 - Win7 没有 DirectComposition，逐像素透明的分层窗口（菜单/阴影）仍只能回退 GDI+；主窗口、按钮、普通控件与缩放路径使用 D3D11 直接后缓冲，不再经过 GDI。

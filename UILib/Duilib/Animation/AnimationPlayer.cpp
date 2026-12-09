@@ -11,7 +11,7 @@ namespace
 // All running animations share one 60Hz timer. A TimerManager timer per player
 // made a vertical sweep over a list start dozens or hundreds of independent
 // timers, each invalidating/repainting the whole window.
-constexpr int kAnimationFrameIntervalMs = 33;
+constexpr int kAnimationFrameIntervalMs = 16;
 
 } // namespace
 

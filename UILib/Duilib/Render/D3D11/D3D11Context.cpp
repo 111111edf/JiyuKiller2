@@ -197,6 +197,42 @@ std::vector<Vertex> BuildRotatedQuadVertices(const UiRect& dest, float angleDegr
 	return { topLeft, topRight, bottomRight, topLeft, bottomRight, bottomLeft };
 }
 
+// Display affinity（防截屏）的 API 只在 Win7+ 存在，而本工程的 _WIN32_WINNT 是
+// XP，头文件里没有声明这些常量与函数，只能自己补上并运行时取入口。
+#ifndef WDA_NONE
+#define WDA_NONE 0x00000000
+#endif
+#ifndef WDA_MONITOR
+#define WDA_MONITOR 0x00000001
+#endif
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
+using GetWindowDisplayAffinityFn = BOOL(WINAPI*)(HWND, DWORD*);
+
+GetWindowDisplayAffinityFn DisplayAffinityEntry()
+{
+	static const GetWindowDisplayAffinityFn entry = []() -> GetWindowDisplayAffinityFn {
+		HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
+		if (!user32)
+			return nullptr;
+		return reinterpret_cast<GetWindowDisplayAffinityFn>(
+			::GetProcAddress(user32, "GetWindowDisplayAffinity"));
+	}();
+	return entry;
+}
+
+// 窗口当前的显示亲和性；系统或进程不支持这项能力时按 WDA_NONE 处理。
+DWORD QueryDisplayAffinity(HWND window)
+{
+	GetWindowDisplayAffinityFn entry = DisplayAffinityEntry();
+	DWORD affinity = WDA_NONE;
+	if (!entry || !window || !entry(window, &affinity))
+		return WDA_NONE;
+	return affinity;
+}
+
 } // namespace
 
 struct RenderContext_D3D11::Impl
@@ -252,6 +288,18 @@ struct RenderContext_D3D11::Impl
 	int swapWidth = 0;
 	int swapHeight = 0;
 	bool swapFlipModel = false;
+	// 建链时的显示亲和性。DWM 在切换亲和性时不发任何消息，只能每帧查询后与它比对
+	DWORD swapAffinity = WDA_NONE;
+
+	// 受保护内容窗口的绘制补偿：DWM 的受保护路径不应用自定义非客户区（WM_NCCALCSIZE
+	// 内缩）的偏移，会按“整窗”合成交换链缓冲。所以缓冲要盖住整个窗口，界面内容按
+	// 非客户区厚度平移，把这份错位抵消掉。
+	int bufferWidth = 0;   // 交换链缓冲尺寸：未受保护时等于客户区，受保护时等于整窗
+	int bufferHeight = 0;
+	int drawOffsetX = 0;   // 界面内容在缓冲里的平移量：受保护时等于非客户区的左/上厚度
+	int drawOffsetY = 0;
+	int swapOffsetX = 0;   // 当前交换链是按哪个偏移建的（与现状不一致就重建）
+	int swapOffsetY = 0;
 
 	// Per-pixel alpha presentation through DirectComposition (Windows 8+).
 	bool compositionMode = false;
@@ -312,6 +360,10 @@ struct RenderContext_D3D11::Impl
 	bool PresentToWindow(BYTE windowAlpha);
 	bool EnsureSwapChain();
 	bool EnsureCompositionSwapChain();
+	/** 窗口当前是否处于显示亲和性（防截屏）保护下 */
+	bool IsCaptureProtected() const;
+	/** 计算缓冲尺寸与内容偏移（受保护时 = 整窗缓冲 + 非客户区厚度平移） */
+	void QueryDrawOffset(int& offsetX, int& offsetY, int& targetWidth, int& targetHeight) const;
 	/** Ordinary windows render straight into the swap-chain back buffer. */
 	bool UsesBackBuffer() const;
 	/** Acquires the current back buffer once per presented frame. */
@@ -514,8 +566,9 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 	if (!d3dDevice)
 		return false;
 
-	const int capacityWidth = SurfaceCapacity(width);
-	const int capacityHeight = SurfaceCapacity(height);
+	// 受保护内容窗口的缓冲比客户区大（整窗），容量按两者较大值算
+	const int capacityWidth = SurfaceCapacity((std::max)(width, bufferWidth));
+	const int capacityHeight = SurfaceCapacity((std::max)(height, bufferHeight));
 	if (d3dReady && surfacesInteractive == interactiveResize &&
 		surfaceWidth >= width && surfaceHeight >= height &&
 		surfaceWidth <= capacityWidth * kSurfaceShrinkRatio &&
@@ -722,6 +775,56 @@ void RenderContext_D3D11::Impl::ReleaseSwapChain()
 	swapFlipModel = false;
 }
 
+bool RenderContext_D3D11::Impl::IsCaptureProtected() const
+{
+	return QueryDisplayAffinity(hostWindow) != WDA_NONE;
+}
+
+void RenderContext_D3D11::Impl::QueryDrawOffset(int& offsetX, int& offsetY,
+	int& targetWidth, int& targetHeight) const
+{
+	offsetX = 0;
+	offsetY = 0;
+	targetWidth = width;
+	targetHeight = height;
+
+	if (!IsCaptureProtected() || !hostWindow || !::IsWindow(hostWindow))
+		return;
+	// 最小化时窗口矩形是 -32000 一类的占位值，不能用来算偏移
+	if (::IsIconic(hostWindow))
+		return;
+
+	RECT window = {};
+	RECT client = {};
+	if (!::GetWindowRect(hostWindow, &window) || !::GetClientRect(hostWindow, &client))
+		return;
+
+	POINT clientOrigin = { 0, 0 };
+	::ClientToScreen(hostWindow, &clientOrigin);
+
+	const int windowWidth = static_cast<int>(window.right - window.left);
+	const int windowHeight = static_cast<int>(window.bottom - window.top);
+	const int clientWidth = static_cast<int>(client.right - client.left);
+	const int clientHeight = static_cast<int>(client.bottom - client.top);
+
+	// 客户区原点相对窗口原点的偏移就是这层非客户区边框的厚度；偏出去的部分正好被
+	// DWM 的受保护路径漏掉，把它加回绘制坐标即可抵消。
+	const int left = clientOrigin.x - window.left;
+	const int top = clientOrigin.y - window.top;
+	if (left < 0 || top < 0 || windowWidth <= 0 || windowHeight <= 0 ||
+		windowWidth > kMaxTargetSize || windowHeight > kMaxTargetSize ||
+		left + clientWidth > windowWidth || top + clientHeight > windowHeight)
+	{
+		// 取不到可靠的非客户区厚度：放弃补偿，保持未受保护时的行为
+		return;
+	}
+
+	offsetX = left;
+	offsetY = top;
+	targetWidth = windowWidth;
+	targetHeight = windowHeight;
+}
+
 bool RenderContext_D3D11::Impl::EnsureSwapChain()
 {
 	if (!hostWindow || !::IsWindow(hostWindow))
@@ -736,20 +839,42 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	if ((exStyle & WS_EX_NOREDIRECTIONBITMAP) != 0)
 		return EnsureCompositionSwapChain();
 
+	// 显示亲和性（防截屏）一切换，DWM 就改走“受保护内容”的合成路径：该路径不应用
+	// 自定义非客户区（WM_NCCALCSIZE 内缩）的偏移，会按整窗合成缓冲，画面因此整体
+	// 偏 (-left,-top)。系统不为这次切换发送任何消息，只能每帧查一次。
+	// 抵消办法：受保护时把缓冲扩到整窗、内容按边框厚度平移；恢复后回到客户区缓冲。
+	const DWORD affinity = QueryDisplayAffinity(hostWindow);
+
+	int offsetX = 0;
+	int offsetY = 0;
+	int targetWidth = 0;
+	int targetHeight = 0;
+	QueryDrawOffset(offsetX, offsetY, targetWidth, targetHeight);
+	drawOffsetX = offsetX;
+	drawOffsetY = offsetY;
+	bufferWidth = targetWidth;
+	bufferHeight = targetHeight;
+
+	if (swapChain && (affinity != swapAffinity ||
+		swapOffsetX != offsetX || swapOffsetY != offsetY))
+	{
+		ReleaseSwapChain();
+	}
+
 	if (compositionMode)
 		ReleaseSwapChain();
 
 	if (swapChain)
 	{
-		if (swapWidth == width && swapHeight == height)
+		if (swapWidth == targetWidth && swapHeight == targetHeight)
 			return true;
 
 		ReleaseBackBufferView();
-		if (SUCCEEDED(swapChain->ResizeBuffers(0, static_cast<UINT>(width),
-			static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0)))
+		if (SUCCEEDED(swapChain->ResizeBuffers(0, static_cast<UINT>(targetWidth),
+			static_cast<UINT>(targetHeight), DXGI_FORMAT_UNKNOWN, 0)))
 		{
-			swapWidth = width;
-			swapHeight = height;
+			swapWidth = targetWidth;
+			swapHeight = targetHeight;
 			if (AcquireBackBuffer())
 				return true;
 		}
@@ -816,8 +941,8 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 
 	if (!chain)
 	{
-		// Windows 7 path: DXGI_SWAP_EFFECT_DISCARD, still presented by the
-		// GPU.
+		// DXGI_SWAP_EFFECT_DISCARD：Win7 没有 flip 模型；受保护内容窗口也走这里，
+		// 仍由 GPU 呈现，只是经重定向表面交给 DWM。
 		DXGI_SWAP_CHAIN_DESC description{};
 		description.BufferDesc.Width = static_cast<UINT>(width);
 		description.BufferDesc.Height = static_cast<UINT>(height);
@@ -840,8 +965,11 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 
 	swapChain = chain;
 	swapFlipModel = flipModel;
-	swapWidth = width;
-	swapHeight = height;
+	swapAffinity = affinity;
+	swapOffsetX = offsetX;
+	swapOffsetY = offsetY;
+	swapWidth = targetWidth;
+	swapHeight = targetHeight;
 	if (!AcquireBackBuffer())
 	{
 		ReleaseSwapChain();
@@ -856,6 +984,12 @@ bool RenderContext_D3D11::Impl::EnsureCompositionSwapChain()
 		return false;
 	if (!D3D11Device::Instance().SupportsComposition())
 		return false;
+
+	// 合成（无重定向表面）路径不走受保护内容的偏移补偿：缓冲就是客户区
+	bufferWidth = width;
+	bufferHeight = height;
+	drawOffsetX = 0;
+	drawOffsetY = 0;
 
 	ID3D11Device* d3dDevice = D3D11Device::Instance().Device();
 	if (!d3dDevice)
@@ -1076,6 +1210,11 @@ bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight)
 		directFrameActive = false;
 		width = newWidth;
 		height = newHeight;
+		// 缺省（未受保护、非窗口上下文）：缓冲就是客户区，无偏移
+		bufferWidth = width;
+		bufferHeight = height;
+		drawOffsetX = 0;
+		drawOffsetY = 0;
 		clip = ClipState();
 		clip.bounds = UiRect(0, 0, width, height);
 		clipStack.clear();
@@ -1127,8 +1266,11 @@ bool RenderContext_D3D11::Impl::ClearTargets(const UiRect& rcDirty)
 	}
 
 	const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	const bool fullClear = rcDirty.IsRectEmpty() ||
-		(rcDirty.left <= 0 && rcDirty.top <= 0 && rcDirty.right >= width && rcDirty.bottom >= height);
+	// 带偏移的缓冲要把边框也清掉（首次和每帧整清），所以有偏移就整缓冲清。
+	const bool fullClear = drawOffsetX != 0 || drawOffsetY != 0 ||
+		rcDirty.IsRectEmpty() ||
+		(rcDirty.left <= 0 && rcDirty.top <= 0 &&
+		 rcDirty.right >= bufferWidth && rcDirty.bottom >= bufferHeight);
 
 	bool partialCleared = true;
 	if (fullClear)
@@ -1141,8 +1283,8 @@ bool RenderContext_D3D11::Impl::ClearTargets(const UiRect& rcDirty)
 		UiRect rc = rcDirty;
 		rc.left = (std::max)(static_cast<int>(rc.left), 0);
 		rc.top = (std::max)(static_cast<int>(rc.top), 0);
-		rc.right = (std::min)(static_cast<int>(rc.right), width);
-		rc.bottom = (std::min)(static_cast<int>(rc.bottom), height);
+		rc.right = (std::min)(static_cast<int>(rc.right), bufferWidth);
+		rc.bottom = (std::min)(static_cast<int>(rc.bottom), bufferHeight);
 		if (rc.right <= rc.left || rc.bottom <= rc.top)
 			return true;
 
@@ -1202,6 +1344,14 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 	area.bottom = (std::min)(static_cast<int>(area.bottom), height);
 	if (IsRectEmpty(area))
 		return false;
+	// 受保护时缓冲是整窗、内容按边框厚度平移过，读回像素要按同一位移取
+	area.Offset(drawOffsetX, drawOffsetY);
+	area.left = (std::max)(static_cast<int>(area.left), 0);
+	area.top = (std::max)(static_cast<int>(area.top), 0);
+	area.right = (std::min)(static_cast<int>(area.right), bufferWidth);
+	area.bottom = (std::min)(static_cast<int>(area.bottom), bufferHeight);
+	if (IsRectEmpty(area))
+		return false;
 	const int rowBytes = area.GetWidth() * 4;
 	if (destinationStride < rowBytes)
 		return false;
@@ -1227,7 +1377,7 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 	ID3D11ShaderResourceView* nullView = nullptr;
 	context->PSSetShaderResources(0, 1, &nullView);
 
-	if (stagingTexture && (stagingWidth < width || stagingHeight < height))
+	if (stagingTexture && (stagingWidth < bufferWidth || stagingHeight < bufferHeight))
 	{
 		stagingTexture->Release();
 		stagingTexture = nullptr;
@@ -1237,8 +1387,8 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 	if (!stagingTexture)
 	{
 		D3D11_TEXTURE2D_DESC stagingDescription{};
-		stagingDescription.Width = static_cast<UINT>(width);
-		stagingDescription.Height = static_cast<UINT>(height);
+		stagingDescription.Width = static_cast<UINT>(bufferWidth);
+		stagingDescription.Height = static_cast<UINT>(bufferHeight);
 		stagingDescription.MipLevels = 1;
 		stagingDescription.ArraySize = 1;
 		stagingDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -1359,18 +1509,19 @@ bool RenderContext_D3D11::Impl::DrawPixels(const UiRect& rcDest, const UiRect& r
 void RenderContext_D3D11::Impl::ApplyFrameConstants()
 {
 	D3D11FrameConstants constants{};
-	constants.originX = -static_cast<float>(windowOrg.x);
-	constants.originY = -static_cast<float>(windowOrg.y);
-	constants.targetWidth = static_cast<float>(width);
-	constants.targetHeight = static_cast<float>(height);
+	// 受保护内容窗口：内容整体平移 (drawOffsetX, drawOffsetY)，裁剪形状也要跟着平移
+	constants.originX = static_cast<float>(drawOffsetX - windowOrg.x);
+	constants.originY = static_cast<float>(drawOffsetY - windowOrg.y);
+	constants.targetWidth = static_cast<float>(bufferWidth);
+	constants.targetHeight = static_cast<float>(bufferHeight);
 
 	const size_t count = std::min<size_t>(clip.shapes.size(), kMaxClipShapes);
 	constants.clipCount = static_cast<UINT>(count);
 	for (size_t i = 0; i < count; ++i)
 	{
 		const ClipShape& shape = clip.shapes[i];
-		constants.clipGeometry[i].center[0] = shape.centerX;
-		constants.clipGeometry[i].center[1] = shape.centerY;
+		constants.clipGeometry[i].center[0] = shape.centerX + drawOffsetX;
+		constants.clipGeometry[i].center[1] = shape.centerY + drawOffsetY;
 		constants.clipGeometry[i].half[0] = shape.halfWidth;
 		constants.clipGeometry[i].half[1] = shape.halfHeight;
 		constants.clipRadius[i].radius[0] = shape.radiusX;
@@ -1399,22 +1550,23 @@ bool RenderContext_D3D11::Impl::ApplyViewportAndScissor()
 		return false;
 
 	D3D11_VIEWPORT viewport{};
-	viewport.Width = static_cast<float>(width);
-	viewport.Height = static_cast<float>(height);
+	viewport.Width = static_cast<float>(bufferWidth);
+	viewport.Height = static_cast<float>(bufferHeight);
 	viewport.MinDepth = 0.0f;
 	viewport.MaxDepth = 1.0f;
 	context->RSSetViewports(1, &viewport);
 
+	// 客户区坐标的裁剪区平移到缓冲坐标（受保护时整窗缓冲有 (drawOffsetX, drawOffsetY) 的位移）
 	UiRect bounds = clip.hasClip ? clip.bounds : UiRect(0, 0, width, height);
-	int left = bounds.left;
-	int top = bounds.top;
-	int right = bounds.right;
-	int bottom = bounds.bottom;
+	int left = bounds.left + drawOffsetX;
+	int top = bounds.top + drawOffsetY;
+	int right = bounds.right + drawOffsetX;
+	int bottom = bounds.bottom + drawOffsetY;
 
 	left = std::max(0, left - 1);
 	top = std::max(0, top - 1);
-	right = std::min(width, right + 1);
-	bottom = std::min(height, bottom + 1);
+	right = std::min(bufferWidth, right + 1);
+	bottom = std::min(bufferHeight, bottom + 1);
 
 	if (right <= left || bottom <= top)
 	{
@@ -1464,7 +1616,7 @@ void RenderContext_D3D11::Impl::RestoreMainTarget()
 	ID3D11RenderTargetView* target = MainRtv();
 	if (!target)
 		return;
-	SetTarget(target, dsv, width, height, false);
+	SetTarget(target, dsv, bufferWidth, bufferHeight, false);
 	ApplyFrameConstants();
 	ApplyViewportAndScissor();
 }
@@ -1479,7 +1631,7 @@ bool RenderContext_D3D11::Impl::BeginDraw()
 	ID3D11RenderTargetView* target = MainRtv();
 	if (!target)
 		return false;
-	SetTarget(target, dsv, width, height, false);
+	SetTarget(target, dsv, bufferWidth, bufferHeight, false);
 	ApplyFrameConstants();
 	return ApplyViewportAndScissor();
 }
@@ -2375,14 +2527,23 @@ bool RenderContext_D3D11::RequiresFullRepaint() const
 {
 	// A DISCARD swap chain (Windows 7) leaves the new back buffer undefined;
 	// only a flip-model chain can reuse the previous frame's pixels.
-	return impl_->UsesBackBuffer() && !impl_->swapFlipModel;
+	// 带偏移的缓冲（受保护内容窗口）每帧整窗重绘：缓冲要整块清掉（含边框），且
+	// 换链那一帧的尺寸/偏移都对不上，不能只补脏区。
+	if (!impl_->UsesBackBuffer())
+		return false;
+	const bool chainOffset = impl_->swapOffsetX != 0 || impl_->swapOffsetY != 0;
+	const bool switching = impl_->IsCaptureProtected() != chainOffset;
+	return !impl_->swapFlipModel || chainOffset || switching;
 }
 
 int RenderContext_D3D11::GetBackBufferAge() const
 {
 	// Flip-model chains use two buffers: the current back buffer was presented
-	// two frames ago.
-	return impl_->UsesBackBuffer() && impl_->swapFlipModel ? 2 : 0;
+	// two frames ago. 带偏移的缓冲和换链那一帧都按 0 处理，避免按轮换规则补绘。
+	const bool chainOffset = impl_->swapOffsetX != 0 || impl_->swapOffsetY != 0;
+	const bool switching = impl_->IsCaptureProtected() != chainOffset;
+	return impl_->UsesBackBuffer() && impl_->swapFlipModel && !chainOffset && !switching
+		? 2 : 0;
 }
 
 std::unique_ptr<IRenderContext> RenderContext_D3D11::Clone()
