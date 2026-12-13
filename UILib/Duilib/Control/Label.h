@@ -442,7 +442,15 @@ void LabelTemplate<InheritType>::PaintText(IRenderContext* pRender)
     rc.bottom -= m_rcTextPadding.bottom;
 
     auto stateType = this->m_uButtonState;
-    DWORD dwClrColor = this->GetWindowColor(GetPaintStateTextColor(this->m_uButtonState, stateType));
+    std::wstring strStateColor = GetPaintStateTextColor(this->m_uButtonState, stateType);
+    DWORD dwClrColor = this->GetWindowColor(strStateColor);
+    // 状态文字色缺失或解析失败（空字符串/0）时退回窗口默认文字色：否则
+    // 文字会以全透明颜色绘制，表现为“文字消失”。
+    if (strStateColor.empty() || dwClrColor == 0) {
+        dwClrColor = this->GetWindowColor(GlobalManager::GetDefaultTextColor());
+        if (dwClrColor == 0)
+            dwClrColor = 0xFF000000;
+    }
 
     if (m_bSingleLine)
         m_uTextStyle |= DT_SINGLELINE;
@@ -453,16 +461,22 @@ void LabelTemplate<InheritType>::PaintText(IRenderContext* pRender)
         if ((stateType == kControlStateNormal || stateType == kControlStateHot)
             && !GetStateTextColor(kControlStateHot).empty()) {
             std::wstring clrColor = GetStateTextColor(kControlStateNormal);
+            // 只定义了 hot 文字色的控件：普通态也要有可见的文字打底
+            if (clrColor.empty())
+                clrColor = GetStateTextColor(kControlStateHot);
             if (!clrColor.empty()) {
-                DWORD dwClrColor = this->GetWindowColor(clrColor);
-                pRender->DrawText(rc, GetText(), dwClrColor, m_sFontId, m_uTextStyle, 255, m_bLineLimit, m_bDrawTextFillPath);
+                DWORD dwNormalColor = this->GetWindowColor(clrColor);
+                if (dwNormalColor == 0)
+                    dwNormalColor = dwClrColor;
+                pRender->DrawText(rc, GetText(), dwNormalColor, m_sFontId, m_uTextStyle, 255, m_bLineLimit, m_bDrawTextFillPath);
             }
 
             if (this->m_nHotAlpha > 0) {
                 std::wstring clrColor = GetStateTextColor(kControlStateHot);
                 if (!clrColor.empty()) {
-                    DWORD dwClrColor = this->GetWindowColor(clrColor);
-                    pRender->DrawText(rc, GetText(), dwClrColor, m_sFontId, m_uTextStyle, (BYTE)this->m_nHotAlpha, m_bLineLimit, m_bDrawTextFillPath);
+                    DWORD dwHotColor = this->GetWindowColor(clrColor);
+                    if (dwHotColor != 0)
+                        pRender->DrawText(rc, GetText(), dwHotColor, m_sFontId, m_uTextStyle, (BYTE)this->m_nHotAlpha, m_bLineLimit, m_bDrawTextFillPath);
                 }
             }
 

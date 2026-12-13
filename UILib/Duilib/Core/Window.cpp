@@ -1188,13 +1188,16 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 				break;
 		}
 		
+		// 文本必须保存在成员里：TOOLINFO.lpszText 被工具提示控件长期引用，
+		// 指向局部字符串会在下一次绘制时变成空白/乱码。
+		m_sToolTipText = sToolTip;
 		::ZeroMemory(&m_ToolTip, sizeof(TOOLINFO));
 		m_ToolTip.cbSize = sizeof(TOOLINFO);
 		m_ToolTip.uFlags = TTF_IDISHWND;
 		m_ToolTip.hwnd = m_hWnd;
 		m_ToolTip.uId = (UINT_PTR)m_hWnd;
 		m_ToolTip.hinst = ::GetModuleHandle(NULL);
-		m_ToolTip.lpszText = const_cast<LPTSTR>((LPCTSTR)sToolTip.c_str());
+		m_ToolTip.lpszText = const_cast<LPTSTR>((LPCTSTR)m_sToolTipText.c_str());
 		m_ToolTip.rect = pHover->GetPos();
 		if (m_hwndTooltip == NULL) {
 			m_hwndTooltip = ::CreateWindowEx(0, TOOLTIPS_CLASS, NULL, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, CW_USEDEFAULT,

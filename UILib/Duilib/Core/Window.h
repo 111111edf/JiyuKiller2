@@ -994,6 +994,12 @@ protected:
 
 	HWND m_hwndTooltip;
 	TOOLINFO m_ToolTip;
+	/**
+	 * 工具提示文本。TOOLINFO.lpszText 只是一个指针，必须一直有效到工具提示
+	 * 隐藏/销毁；用成员保存，避免指向 WM_MOUSEHOVER 里的局部字符串（悬空后
+	 * 工具提示会显示空白/乱码，看起来像文字消失）。
+	 */
+	std::wstring m_sToolTipText;
 
 	Control* m_pFocus;
 	Control* m_pNewHover;
