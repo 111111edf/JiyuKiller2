@@ -97,13 +97,6 @@ MainWindow::~MainWindow() {
 	for (auto* Process : Processes) ::free(Process);
 	Processes.clear();
 	HostBridge::Shutdown();
-	HBRUSH h = (HBRUSH)SelectObject(hWindowdc, oldBrush);
-	if (h != hBrush) {
-		assert(0);
-		return;
-	}
-	DeleteObject(h);
-	ReleaseDC(m_hWnd, hWindowdc);
 }
 void MainWindow::FreeProcessInfoList(std::vector<ProcessInfo>* List) {
 	if (!List) return;
@@ -142,9 +135,6 @@ void MainWindow::InitWindow() {
 	}
 	InitIcon();
 	win32::DwmSetMargin(m_hWnd, 1, 1, 32, 1);
-	hWindowdc = GetWindowDC(m_hWnd);
-	hBrush = CreateSolidBrush(0x000000);
-	oldBrush = (HBRUSH)SelectObject(hWindowdc, hBrush);
 
 	Main::InitSocket();
 }

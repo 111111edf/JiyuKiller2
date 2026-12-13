@@ -323,26 +323,37 @@ void CheckBoxTemplate<InheritType>::PaintText(IRenderContext* pRender)
     if (clrColor.empty())
         clrColor = m_dwSelectedTextColor.empty() ? this->GetPaintStateTextColor(this->m_uButtonState, stateType) : m_dwSelectedTextColor;
     DWORD dwClrColor = this->GetWindowColor(clrColor);
+    // 选中态文字色缺失时退回窗口默认文字色，避免文字以 0（透明）绘制而消失
+    if (clrColor.empty() || dwClrColor == 0) {
+        dwClrColor = this->GetWindowColor(GlobalManager::GetDefaultTextColor());
+        if (dwClrColor == 0)
+            dwClrColor = 0xFF000000;
+    }
 
     if (this->m_bSingleLine)
         this->m_uTextStyle |= DT_SINGLELINE;
     else
-        this->m_uTextStyle &= ~~DT_SINGLELINE;
+        this->m_uTextStyle &= ~DT_SINGLELINE;
 
     if (this->m_animationManager.GetAnimationPlayer(kAnimationHot)) {
         if ((stateType == kControlStateNormal || stateType == kControlStateHot)
             && !GetSelectedStateTextColor(kControlStateHot).empty()) {
             std::wstring clrColor = GetSelectedStateTextColor(kControlStateNormal);
+            if (clrColor.empty())
+                clrColor = GetSelectedStateTextColor(kControlStateHot);
             if (!clrColor.empty()) {
-                DWORD dwClrColor = this->GetWindowColor(clrColor);
-                pRender->DrawText(rc, this->GetText(), dwClrColor, this->m_sFontId, this->m_uTextStyle, 255, this->m_bLineLimit);
+                DWORD dwNormalColor = this->GetWindowColor(clrColor);
+                if (dwNormalColor == 0)
+                    dwNormalColor = dwClrColor;
+                pRender->DrawText(rc, this->GetText(), dwNormalColor, this->m_sFontId, this->m_uTextStyle, 255, this->m_bLineLimit);
             }
 
             if (this->m_nHotAlpha > 0) {
                 std::wstring clrColor = GetSelectedStateTextColor(kControlStateHot);
                 if (!clrColor.empty()) {
-                    DWORD dwClrColor = this->GetWindowColor(clrColor);
-                    pRender->DrawText(rc, this->GetText(), dwClrColor, this->m_sFontId, this->m_uTextStyle, (BYTE)this->m_nHotAlpha, this->m_bLineLimit);
+                    DWORD dwHotColor = this->GetWindowColor(clrColor);
+                    if (dwHotColor != 0)
+                        pRender->DrawText(rc, this->GetText(), dwHotColor, this->m_sFontId, this->m_uTextStyle, (BYTE)this->m_nHotAlpha, this->m_bLineLimit);
                 }
             }
 

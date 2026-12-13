@@ -218,9 +218,6 @@ public:
 	static std::mutex   DeviceInfodata_mtx;
 
 	static std::mutex   FiltedProcInfoData_mtx;
-	HDC hWindowdc = NULL;
-	HBRUSH hBrush = NULL;
-	HBRUSH oldBrush = NULL;
 	std::wstring ClassName;
 
 	// 脚本运行时：确认层与任务投递器由窗口持有，生命周期与窗口一致
