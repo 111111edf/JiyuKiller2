@@ -16,6 +16,7 @@
 | [09-libinjecter.md](09-libinjecter.md) | `libInjecter.lib`：远程内存/调用、特征码、IAT、E8 改写 |
 | [10-shared-source.md](10-shared-source.md) | `Public/ShareMemory` 与 `Logger/LiteLog`：共享内存契约与日志 |
 | [11-excluded.md](11-excluded.md) | 排除项逐条说明（Cpl-Test、Drv、示例、测试、缓存等） |
+| [12-script.md](12-script.md) | Main 的 Lua 脚本系统：双向接口、沙箱、确认层、异步网络、API 扩展点与测试 |
 
 ## 推荐阅读顺序
 

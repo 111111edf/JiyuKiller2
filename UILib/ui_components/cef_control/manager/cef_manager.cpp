@@ -176,8 +176,11 @@ bool CefManager::Initialize(const std::wstring& app_data_dir, CefSettings &setti
 	
 	if (is_enable_offset_render_)
 	{
-		HWND hwnd = CreateWindow(L"Static", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, NULL, NULL);
-		CefPostTask(TID_UI, base::BindOnce(&FixContextMenuBug, hwnd));
+		// 该隐藏窗口用于规避 CEF 右键菜单无法关闭的问题，必须保存并在 UnInitialize 里
+		// 销毁：旧实现不保存句柄也从不 DestroyWindow，每次初始化都残留一个 WS_POPUP 窗口。
+		hidden_message_wnd_ = ::CreateWindow(L"Static", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, NULL, NULL);
+		if (hidden_message_wnd_ != NULL)
+			CefPostTask(TID_UI, base::BindOnce(&FixContextMenuBug, hidden_message_wnd_));
 	}
 
 	return bRet;
@@ -189,6 +192,14 @@ void CefManager::UnInitialize()
 	return;
 #endif
 	CefShutdown();
+
+	if (hidden_message_wnd_ != nullptr)
+	{
+		// 子窗口随父窗口一起销毁，但句柄本身必须显式回收，否则在进程退出前一直残留。
+		if (::IsWindow(hidden_message_wnd_))
+			::DestroyWindow(hidden_message_wnd_);
+		hidden_message_wnd_ = nullptr;
+	}
 }
 
 bool CefManager::IsEnableOffsetRender() const

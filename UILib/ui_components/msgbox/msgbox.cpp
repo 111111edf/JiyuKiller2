@@ -14,7 +14,12 @@ void ShowMsgBox(HWND hwnd, MsgboxCallback cb,
 	MsgBox* msgbox = new MsgBox;
 	HWND hWnd = msgbox->Create(hwnd, L"", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, 0);
 	if (hWnd == NULL)
+	{
+		// 窗口没建出来就不会有 WM_NCDESTROY，OnFinalMessage 里的 delete this 永不执行，
+		// 必须在这里回收，否则每失败一次泄漏一个 MsgBox 对象。
+		delete msgbox;
 		return;
+	}
 	MutiLanSupport *multilan = MutiLanSupport::GetInstance();
 	msgbox->SetTitle(title_is_id ? multilan->GetStringViaID(title) : title);
 	msgbox->SetContent(content_is_id ? multilan->GetStringViaID(content) : content);

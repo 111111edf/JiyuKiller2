@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Script/ScriptEventBus.h"
 #include "Script/ScriptGuard.h"
 #include "Script/ScriptTypes.h"
 
@@ -17,9 +18,9 @@ class ScriptApiNet;
 /// <summary>
 /// Lua 虚拟机与执行门面：
 ///   - 生命周期：Initialize 建立 VM、沙箱、内置 API；Shutdown 逆序释放；
-///   - C++ 载入脚本：LoadScript / LoadScriptSource / UnloadScript；
-///   - C++ 调用 Lua：CallGlobal / CallModule（含类方法，withSelf=true）；
-///   - 异步回调：RetainFunction / RunFunction / ReleaseFunction。
+///   - 脚本入口：EnableScript / DisableScript（固定事件 OnEnable / OnDisable）；
+///   - 事件：EmitEvent（jk.event.register/unregister 维护订阅）；
+///   - 底层：LoadScript / UnloadScript、CallGlobal / CallModule、异步回调引用。
 /// 非线程安全：所有方法必须在创建它的线程（UI 线程）调用。
 /// </summary>
 class ScriptEngine {
@@ -41,14 +42,24 @@ public:
 	bool IsInitialized() const { return state_ != nullptr; }
 	lua_State* State() const { return state_; }
 
+	/// 启用脚本：按文件名加载模块并调用固定事件 OnEnable（必须存在）；失败会回滚加载
+	bool EnableScript(const std::wstring& filePath, std::string* error);
+	/// 禁用脚本：调用固定事件 OnDisable（存在时）-> 清理事件订阅 -> 卸载模块
+	bool DisableScript(const std::wstring& filePath, std::string* error);
+
+	/// 触发脚本事件：回调参数依次为 message、args...
+	bool EmitEvent(const std::string& eventType, const ScriptValue& message,
+				   const std::vector<ScriptValue>& args, std::string* error);
+	ScriptEventBus& Events() { return events_; }
+
 	/// 读取 UTF-8 源文件并以模块形式执行；模块必须返回 table 或 nil（nil 视为空表）
 	bool LoadScript(const std::string& name, const std::wstring& path, std::string* error);
 	bool LoadScriptSource(const std::string& name, const std::string& source, std::string* error);
-	/// 卸载模块，并取消该模块发起的所有挂起网络请求
+	/// 卸载模块，清理事件订阅，并取消该模块发起的所有挂起网络请求
 	bool UnloadScript(const std::string& name, std::string* error);
 	bool HasScript(const std::string& name) const;
-	/// 调用模块的 Start 函数（点调用：function M.Start()）
-	bool RunStart(const std::string& name, std::string* error);
+	/// 模块表上是否存在指定函数
+	bool HasModuleFunction(const std::string& module, const std::string& function) const;
 
 	bool CallGlobal(const std::string& function, const std::vector<ScriptValue>& args,
 					std::vector<ScriptValue>* results, std::string* error);
@@ -78,6 +89,8 @@ private:
 	bool CallOnStack(int base, int argumentCount, std::vector<ScriptValue>* results, std::string* error);
 	std::string TakeErrorTraceback();
 	bool NormalizeRoot(const std::wstring& root, std::wstring* normalized);
+	/// 文件主名（去扩展名）作为模块名；失败返回空
+	std::string ModuleNameFromPath(const std::wstring& filePath) const;
 
 	lua_State* state_ = nullptr;
 	ScriptGuard* guard_ = nullptr;
@@ -85,6 +98,7 @@ private:
 	Options options_;
 	std::map<std::string, int> modules_;
 	std::unique_ptr<ScriptApiNet> net_;
+	ScriptEventBus events_;
 	std::string currentScript_;
 	std::string lastError_;
 	bool executing_ = false;

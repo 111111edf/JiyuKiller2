@@ -90,22 +90,34 @@ public:
 	void InitIcon();
 	bool InitElements();
 	void RefushDisplayPID();
-	bool HandleSettingItemClick(CtrlEventArgs& args);
 	bool FilterProcListAddItem(DWORD iIndex);
 	bool FilterProcListAddNewItem();
 	bool FilterProcListRemoveItem(DWORD iIndex);
-	bool HandleBasicItemClick(CtrlEventArgs& args);
-	bool HandleBasicItemClick_SelProc(CtrlEventArgs& args);
-	bool HandleBasicItemClick_FilterProcList(CtrlEventArgs& args);
-	bool HandleBasicItemClick_FilterProcList(EventArgs* args);
-	bool HandleBasicItemClick_SelProc(EventArgs* args);
-	bool HandleAdvanceItemClick(CtrlEventArgs& args);
-	bool HandleAdvanceItemClick_RightView(EventArgs* args);
-	bool HandleAdvanceItemClick_DeviceList(CtrlEventArgs& args);
 	bool DeviceListAddItem(DWORD iIndex);
 	bool DeviceListAddNewItem();
 	bool DeviceListRemoveItem(DWORD iIndex);
-	bool CheckInputIPValid(std::wstring wszip);
+	bool CheckInputIPValid(const std::wstring& wszip);
+
+	/*				控件事件				*/
+	/* 设置页事件 */
+	//  +-设置 - 主页面
+	bool HandleSettingItemClick(CtrlEventArgs& args);
+	/* 基本功能页事件 */
+	//  +-基本功能页 - 主页面
+	bool HandleBasicItemClick(CtrlEventArgs& args);
+	//  +-基本功能页 - 选择进程子页 - 进程列表
+	bool HandleBasicItemClick_SelProc(CtrlEventArgs& args);
+	//  +-基本功能页 - 选择进程子页 - 工具按钮
+	bool HandleBasicItemClick_FilterProcList(CtrlEventArgs& args);
+	//  +-基本功能页 - 选择进程子页 - 控制列表选择状态
+	bool HandleBasicItemClick_FilterProcList(EventArgs* args);
+	//  +-基本功能页 - 选择进程子页 - 进程列表项工具按钮
+	bool HandleBasicItemClick_SelProc(EventArgs* args);
+
+	bool HandleAdvanceItemClick(CtrlEventArgs& args);
+	bool HandleAdvanceItemClick_RightView(EventArgs* args);
+	bool HandleAdvanceItemClick_DeviceList(CtrlEventArgs& args);
+	bool HandleAdvanceItemClick_DeviceList(EventArgs* args);
 	bool HandleAdvanceItemClick_RemoteFuncTab(EventArgs* args);
 	bool HandleAdvanceItemClick_RemotePower(EventArgs* args);
 	bool HandleAdvanceItemClick_RemoteMsg(EventArgs* args);

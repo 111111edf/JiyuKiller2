@@ -9,6 +9,24 @@
 namespace ui
 {
 
+namespace
+{
+	// 本工程的 _WIN32_WINNT 是 XP，GetWindowDisplayAffinity 在头文件里没有声明，
+	// 只能运行时从 user32 取入口。
+	DWORD QueryDisplayAffinity(HWND hwnd)
+	{
+		using Fn = BOOL(WINAPI*)(HWND, DWORD*);
+		static const Fn entry = []() -> Fn {
+			HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
+			return user32 ? reinterpret_cast<Fn>(::GetProcAddress(user32, "GetWindowDisplayAffinity")) : nullptr;
+		}();
+		DWORD affinity = 0;
+		if (entry != nullptr && hwnd != nullptr && entry(hwnd, &affinity))
+			return affinity;
+		return 0;
+	}
+}
+
 // One layout+repaint pass per ~60Hz while the user drags a window border; the
 // WM_SIZE storm from the mouse moves is coalesced into the latest size.
 constexpr UINT kResizeArrangeIntervalMs = 16;
@@ -59,6 +77,7 @@ Window::Window() :
 	m_rcCaption(),
 	m_uTimerID(0x1000),
 	m_bInteractiveResize(false),
+	m_lastDisplayAffinity(0),
 	m_bResizeArrangePending(false),
 	m_bPaintPosted(false),
 	m_pendingPaintRect(),
@@ -2005,6 +2024,32 @@ void Window::Paint()
 		::BeginPaint(m_hWnd, &ps);
 		::EndPaint(m_hWnd, &ps);
 		return;
+	}
+
+	// 防截屏（显示亲和性）切换会让 DWM 的受保护合成路径按“窗口原点”合成内容，
+	// 不认自定义非客户区的内缩：整个界面会偏 (-left,-top)，而且 DWM 要等客户区
+	// 重新计算后才纠正。这里用一个不可见的 1px 尺寸往返强制重算客户区（两次
+	// SetWindowPos 在同一个调用栈内完成，中间尺寸不会真的绘制），然后再画本帧。
+	if (!m_bIsLayeredWindow && m_hWnd != nullptr) {
+		const DWORD affinity = QueryDisplayAffinity(m_hWnd);
+		if (affinity != m_lastDisplayAffinity) {
+			m_lastDisplayAffinity = affinity;
+			RECT rcWindow = { 0 };
+			RECT rcClient = { 0 };
+			POINT ptClient = { 0, 0 };
+			if (::GetWindowRect(m_hWnd, &rcWindow) && ::GetClientRect(m_hWnd, &rcClient)) {
+				::ClientToScreen(m_hWnd, &ptClient);
+				const int width = rcWindow.right - rcWindow.left;
+				const int height = rcWindow.bottom - rcWindow.top;
+				const bool hasNcInset = (ptClient.x != rcWindow.left || ptClient.y != rcWindow.top);
+				if (hasNcInset && !::IsZoomed(m_hWnd) && width > 0 && height > 0) {
+					::SetWindowPos(m_hWnd, nullptr, 0, 0, width + 1, height,
+						SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOREDRAW);
+					::SetWindowPos(m_hWnd, nullptr, 0, 0, width, height,
+						SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOREDRAW | SWP_FRAMECHANGED);
+				}
+			}
+		}
 	}
 
 	if (m_bIsArranged && m_pRoot->IsArranged() && (m_pRoot->GetFixedWidth() == DUI_LENGTH_AUTO || m_pRoot->GetFixedHeight() == DUI_LENGTH_AUTO)) {

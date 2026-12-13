@@ -2,7 +2,7 @@
 
 > 本文是整个仓库的入口文档：先说明**哪些部分参与生成程序、哪些不参与**，再给出总体架构、构建/部署方法与各模块文档索引。
 >
-> 配套文档：`docs/01-base.md` ~ `docs/11-excluded.md`。
+> 配套文档：`docs/01-base.md` ~ `docs/12-script.md`。
 
 ---
 
@@ -199,27 +199,39 @@ foreach ($c in 'Debug','Release','Cpl_Debug','Cpl_Release') {
 
 ## 6. 构建顺序与依赖
 
-解决方案级依赖（`ProjectDependencies`）：
+解决方案级依赖（`JiyuKiller2.sln` 的 `ProjectDependencies`，已与各工程的
+`ProjectReference` / `AdditionalDependencies` 对齐）：
 
 ```text
-base ──► Core ──► Main
-  │        ▲        ▲
-  ├──► Media ───────┘
-  ├──► libInjecter ──► Hook
-  └──► ui_components ──► DuiLib（解决方案里 DuiLib 声明依赖 ui_components/base/cef）
-                         └──► cef_wrapper
+base ──► Core ──────────────► Main
+  │        ▲                   ▲
+  ├──► Media ──────────────────┤
+  ├──► libInjecter ──► Hook ───┤
+  ├──► DuiLib ──► ui_components┤
+  │                 ▲          │
+  └─────────────────┴── libcef_dll_wrapper
 ```
+
+逐项说明：
+
+- `ui_components` 依赖 `base`、`DuiLib`、`libcef_dll_wrapper`：扩展控件建立在 DuiLib 与 CEF 之上。
+- `Main` 依赖 `Core`、`Media`、`base`、`libInjecter`、`DuiLib`、`ui_components`、`libcef_dll_wrapper`
+  （其 `ProjectReference` 与链接清单覆盖全部静态库）。
+- `Hook` 依赖 `base`、`libInjecter`（`Hook.sln` 中这两个工程也已勾选“生成”）。
+- `DuiLib` 只依赖 `base`（仅用到 `base/callback` 等头文件），不再反向依赖 `ui_components`。
+- `Cpl-Test` 保留在解决方案中但不勾选生成；`Drv`（KMDF 驱动原型）不属于本解决方案，
+  需要用 WDK 单独编译 `Drv\Drv.vcxproj`。
 
 实际链接关系（以 `AdditionalDependencies` 为准）：
 
 | 使用方 | 链接的仓库内静态库 |
 | --- | --- |
-| `Main` | `Core.lib`、`Media.lib`、`base(_d).lib`、`DuiLib.lib`、`ui_components(_d).lib`、`libInjecter.lib`、`libcef_dll_wrapper.lib`（仅 Release）、`CommCtrlBoxes.lib`（仅 Release） |
+| `Main` | `Core.lib`、`Media.lib`、`base(_d).lib`、`DuiLib.lib`、`ui_components(_d).lib`、`libInjecter.lib`、`libcef_dll_wrapper.lib`（仅 Release） |
 | `Core` | 无显式仓库内 `.lib`（通过 `Main` 最终链接；自身编译 `Public/ShareMemory.cpp`） |
 | `Hook` | `base(_d).lib`、`libInjecter.lib` |
-| `Cpl-Test`（已排除） | `libInjecter.lib`、`base_d.lib` |
+| `Cpl-Test`（不参与生成） | `libInjecter.lib`、`base(_d).lib` |
 
-构建顺序建议：`base` → `Media`/`libInjecter`/`cef_wrapper` → `ui_components` → `Core` → `DuiLib` → `Main` → `Hook`。
+构建顺序建议：`base` → `Media`/`libInjecter`/`libcef_dll_wrapper` → `DuiLib` → `ui_components` → `Core` → `Main` → `Hook`。
 MSBuild 会按解决方案依赖自动排序；并行构建（`/m`）也可用。
 
 ---
@@ -297,6 +309,7 @@ zlibd1.dll pkgconf-7.dll
 | `docs/09-libinjecter.md` | `libInjecter` 注入/内存改写库 |
 | `docs/10-shared-source.md` | `Public/ShareMemory` 与 `Logger/LiteLog` |
 | `docs/11-excluded.md` | 排除项逐条说明 |
+| `docs/12-script.md` | `Main` 的 Lua 脚本系统：双向接口、沙箱、确认层、API 扩展点与测试 |
 
 ---
 

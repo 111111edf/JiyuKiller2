@@ -1,8 +1,38 @@
 #include "stdafx.h"
 #include "Base/win32/win_util.h"
+#include "Base/win32/dwm_util.h"
 using namespace nbase;
 namespace ui
 {
+
+namespace
+{
+	// 带系统原生边框的窗口：顶层、非分层、带 WS_THICKFRAME（当前只有主窗口）。
+	// 这类窗口不再把客户区铺满整窗，而是四边内缩，留出的非客户区由 DWM 画原生
+	// 阴影、由系统负责拖动缩放；客户区就是视觉上的客户区，渲染后端只画客户区。
+	bool IsNativeFrameWindow(HWND hwnd, bool layered)
+	{
+		if (hwnd == NULL || layered)
+			return false;
+		if (::GetParent(hwnd) != NULL)
+			return false;
+		const LONG_PTR exStyle = ::GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+		if (exStyle & (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT))
+			return false;
+		return (::GetWindowLongPtr(hwnd, GWL_STYLE) & WS_THICKFRAME) != 0;
+	}
+
+	// 非客户区边框厚度（左/右/下）：与系统绘制阴影的不可见缩放边框保持一致。
+	int NativeFrameBorder()
+	{
+		// Win8.1 及更早的系统由窗口自绘边框，多算 1px 系统边框
+		return 7 + ((win32::GetWindowsVer() <= 9908) ? 1 : 0);
+	}
+
+	// 顶部只留 1px。无 caption 的窗口顶部仍会被 DWM 画一条系统边框，留太多会
+	// 明显压住标题栏；1px 与标题栏顶部的分隔线同宽。
+	const int kNativeFrameTop = 1;
+}
 
 WindowImplBase::WindowImplBase()
 {
@@ -70,6 +100,17 @@ LRESULT WindowImplBase::OnNcActivate(UINT uMsg, WPARAM wParam, LPARAM lParam, BO
 
 LRESULT WindowImplBase::OnNcCalcSize(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
 {
+	if (wParam == TRUE && IsNativeFrameWindow(GetHWND(), IsLayeredWindow()) && !::IsZoomed(GetHWND())) {
+		// 客户区四边内缩，留出的非客户区就是系统阴影和调节边框的位置。本窗口
+		// 接管客户区计算并返回 0，不能再交给 DefWindowProc 重算，否则内缩会被
+		// 覆盖成整窗。
+		NCCALCSIZE_PARAMS* pParams = (NCCALCSIZE_PARAMS*)lParam;
+		const int iBorder = NativeFrameBorder();
+		pParams->rgrc[0].left += iBorder;
+		pParams->rgrc[0].top += kNativeFrameTop;
+		pParams->rgrc[0].right -= iBorder;
+		pParams->rgrc[0].bottom -= iBorder;
+	}
 	return 0;
 }
 
@@ -116,6 +157,36 @@ LRESULT WindowImplBase::OnNcPaint(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 LRESULT WindowImplBase::OnNcHitTest(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
 {
 	POINT pt; pt.x = GET_X_LPARAM(lParam); pt.y = GET_Y_LPARAM(lParam);
+
+	// 原生边框窗口：客户区之外的那圈非客户区就是系统阴影/调节边框。落在这里
+	// 直接返回 HT*（四角优先），不进入客户区的控件与标题栏判定，因此调节区不
+	// 会压在界面内容上，也不会抢走贴边控件的点击。
+	if (IsNativeFrameWindow(GetHWND(), IsLayeredWindow()) && !::IsZoomed(GetHWND())) {
+		RECT rcWindow = { 0 };
+		if (::GetWindowRect(GetHWND(), &rcWindow) && ::PtInRect(&rcWindow, pt)) {
+			RECT rcClient = { 0 };
+			::GetClientRect(GetHWND(), &rcClient);
+			POINT ptClient = { 0, 0 };
+			::ClientToScreen(GetHWND(), &ptClient);
+			rcClient.left += ptClient.x;
+			rcClient.right += ptClient.x;
+			rcClient.top += ptClient.y;
+			rcClient.bottom += ptClient.y;
+			if (!::PtInRect(&rcClient, pt)) {
+				const bool bLeft = pt.x < rcClient.left;
+				const bool bRight = pt.x >= rcClient.right;
+				const bool bTop = pt.y < rcClient.top;
+				const bool bBottom = pt.y >= rcClient.bottom;
+				if (bLeft || bRight) {
+					return bLeft ? (bTop ? HTTOPLEFT : bBottom ? HTBOTTOMLEFT : HTLEFT)
+								 : (bTop ? HTTOPRIGHT : bBottom ? HTBOTTOMRIGHT : HTRIGHT);
+				}
+				if (bTop) return HTTOP;
+				if (bBottom) return HTBOTTOM;
+			}
+		}
+	}
+
 	::ScreenToClient(GetHWND(), &pt);
 
 	UiRect rcClient;
@@ -312,6 +383,15 @@ LRESULT WindowImplBase::OnCreate(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& 
 	pRoot = m_shadow.AttachShadow(pRoot);
 	AttachDialog(pRoot);
 	InitWindow();
+
+	// 原生边框窗口：让 DWM 把标题栏高度也算进边框（玻璃区），系统阴影与边框才会
+	// 围着视觉客户区绘制。原先这段调用放在 MainWindow::InitWindow 里，现在由界面
+	// 库统一负责，主程序不再需要针对窗口做特化。
+	if (IsNativeFrameWindow(m_hWnd, IsLayeredWindow())) {
+		const UiRect rcCaption = GetCaptionRect();
+		const int iTop = rcCaption.bottom > 0 ? rcCaption.bottom : 1;
+		win32::DwmSetMargin(m_hWnd, 1, 1, iTop, 1);
+	}
 
 	if (pRoot->GetFixedWidth() == DUI_LENGTH_AUTO || pRoot->GetFixedHeight() == DUI_LENGTH_AUTO) {
 		CSize maxSize(99999, 99999);

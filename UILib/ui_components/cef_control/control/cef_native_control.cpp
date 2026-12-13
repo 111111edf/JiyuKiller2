@@ -14,12 +14,14 @@ CefNativeControl::CefNativeControl(void)
 
 CefNativeControl::~CefNativeControl(void)
 {
-	if (browser_handler_.get() && browser_handler_->GetBrowser().get())
+	if (browser_handler_.get())
 	{
-		// Request that the main browser close.
-		browser_handler_->GetBrowserHost()->CloseBrowser(true);
+		// 与 CefControl 对齐：CloseAllBrowser 会把 browser_list_ 里的每个浏览器都
+		// CloseBrowser(true)。旧实现只关 browser_，列表里其它浏览器既不会被关闭也不会
+		// 被回收（CefManager::browser_count_ 也永远减不到 0，进程无法正常退出）。
 		browser_handler_->SetHostWindow(NULL);
 		browser_handler_->SetHandlerDelegate(NULL);
+		browser_handler_->CloseAllBrowser();
 	}
 }
 

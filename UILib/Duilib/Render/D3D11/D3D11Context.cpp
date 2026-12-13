@@ -296,9 +296,11 @@ struct RenderContext_D3D11::Impl
 	// 非客户区厚度平移，把这份错位抵消掉。
 	int bufferWidth = 0;   // 交换链缓冲尺寸：未受保护时等于客户区，受保护时等于整窗
 	int bufferHeight = 0;
-	int drawOffsetX = 0;   // 界面内容在缓冲里的平移量：受保护时等于非客户区的左/上厚度
+	// 受保护内容窗口的平移量：改为 DISCARD 链后不再需要整窗平移，保留为 0。
+	// （绘制路径仍按这两个值平移，便于以后需要局部补偿时复用。）
+	int drawOffsetX = 0;
 	int drawOffsetY = 0;
-	int swapOffsetX = 0;   // 当前交换链是按哪个偏移建的（与现状不一致就重建）
+	int swapOffsetX = 0;   // 建链时使用的平移量（当前恒为 0）
 	int swapOffsetY = 0;
 
 	// Per-pixel alpha presentation through DirectComposition (Windows 8+).
@@ -362,8 +364,6 @@ struct RenderContext_D3D11::Impl
 	bool EnsureCompositionSwapChain();
 	/** 窗口当前是否处于显示亲和性（防截屏）保护下 */
 	bool IsCaptureProtected() const;
-	/** 计算缓冲尺寸与内容偏移（受保护时 = 整窗缓冲 + 非客户区厚度平移） */
-	void QueryDrawOffset(int& offsetX, int& offsetY, int& targetWidth, int& targetHeight) const;
 	/** Ordinary windows render straight into the swap-chain back buffer. */
 	bool UsesBackBuffer() const;
 	/** Acquires the current back buffer once per presented frame. */
@@ -780,51 +780,6 @@ bool RenderContext_D3D11::Impl::IsCaptureProtected() const
 	return QueryDisplayAffinity(hostWindow) != WDA_NONE;
 }
 
-void RenderContext_D3D11::Impl::QueryDrawOffset(int& offsetX, int& offsetY,
-	int& targetWidth, int& targetHeight) const
-{
-	offsetX = 0;
-	offsetY = 0;
-	targetWidth = width;
-	targetHeight = height;
-
-	if (!IsCaptureProtected() || !hostWindow || !::IsWindow(hostWindow))
-		return;
-	// 最小化时窗口矩形是 -32000 一类的占位值，不能用来算偏移
-	if (::IsIconic(hostWindow))
-		return;
-
-	RECT window = {};
-	RECT client = {};
-	if (!::GetWindowRect(hostWindow, &window) || !::GetClientRect(hostWindow, &client))
-		return;
-
-	POINT clientOrigin = { 0, 0 };
-	::ClientToScreen(hostWindow, &clientOrigin);
-
-	const int windowWidth = static_cast<int>(window.right - window.left);
-	const int windowHeight = static_cast<int>(window.bottom - window.top);
-	const int clientWidth = static_cast<int>(client.right - client.left);
-	const int clientHeight = static_cast<int>(client.bottom - client.top);
-
-	// 客户区原点相对窗口原点的偏移就是这层非客户区边框的厚度；偏出去的部分正好被
-	// DWM 的受保护路径漏掉，把它加回绘制坐标即可抵消。
-	const int left = clientOrigin.x - window.left;
-	const int top = clientOrigin.y - window.top;
-	if (left < 0 || top < 0 || windowWidth <= 0 || windowHeight <= 0 ||
-		windowWidth > kMaxTargetSize || windowHeight > kMaxTargetSize ||
-		left + clientWidth > windowWidth || top + clientHeight > windowHeight)
-	{
-		// 取不到可靠的非客户区厚度：放弃补偿，保持未受保护时的行为
-		return;
-	}
-
-	offsetX = left;
-	offsetY = top;
-	targetWidth = windowWidth;
-	targetHeight = windowHeight;
-}
-
 bool RenderContext_D3D11::Impl::EnsureSwapChain()
 {
 	if (!hostWindow || !::IsWindow(hostWindow))
@@ -839,42 +794,35 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	if ((exStyle & WS_EX_NOREDIRECTIONBITMAP) != 0)
 		return EnsureCompositionSwapChain();
 
-	// 显示亲和性（防截屏）一切换，DWM 就改走“受保护内容”的合成路径：该路径不应用
-	// 自定义非客户区（WM_NCCALCSIZE 内缩）的偏移，会按整窗合成缓冲，画面因此整体
-	// 偏 (-left,-top)。系统不为这次切换发送任何消息，只能每帧查一次。
-	// 抵消办法：受保护时把缓冲扩到整窗、内容按边框厚度平移；恢复后回到客户区缓冲。
+	// 显示亲和性（防截屏）一切换，DWM 就改走“受保护内容”的合成路径。这条路径
+	// 不认 flip 交换链的客户区定位（整窗画面会偏 (-left,-top)），只能退回经重定向
+	// 表面呈现的 DISCARD 链：重定向表面由 USER 按客户区定位，画面不会偏移。
+	// 缓冲始终是客户区大小，边框带留给 DWM 画原生阴影，不再扩到整窗、也不留黑边。
+	// 系统不为亲和性切换发送任何消息，只能每帧查一次并与建链时比对。
 	const DWORD affinity = QueryDisplayAffinity(hostWindow);
 
-	int offsetX = 0;
-	int offsetY = 0;
-	int targetWidth = 0;
-	int targetHeight = 0;
-	QueryDrawOffset(offsetX, offsetY, targetWidth, targetHeight);
-	drawOffsetX = offsetX;
-	drawOffsetY = offsetY;
-	bufferWidth = targetWidth;
-	bufferHeight = targetHeight;
+	drawOffsetX = 0;
+	drawOffsetY = 0;
+	bufferWidth = width;
+	bufferHeight = height;
 
-	if (swapChain && (affinity != swapAffinity ||
-		swapOffsetX != offsetX || swapOffsetY != offsetY))
-	{
+	if (swapChain && affinity != swapAffinity)
 		ReleaseSwapChain();
-	}
 
 	if (compositionMode)
 		ReleaseSwapChain();
 
 	if (swapChain)
 	{
-		if (swapWidth == targetWidth && swapHeight == targetHeight)
+		if (swapWidth == width && swapHeight == height)
 			return true;
 
 		ReleaseBackBufferView();
-		if (SUCCEEDED(swapChain->ResizeBuffers(0, static_cast<UINT>(targetWidth),
-			static_cast<UINT>(targetHeight), DXGI_FORMAT_UNKNOWN, 0)))
+		if (SUCCEEDED(swapChain->ResizeBuffers(0, static_cast<UINT>(width),
+			static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0)))
 		{
-			swapWidth = targetWidth;
-			swapHeight = targetHeight;
+			swapWidth = width;
+			swapHeight = height;
 			if (AcquireBackBuffer())
 				return true;
 		}
@@ -912,6 +860,11 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	{
 		allowFlipModel = false;
 	}
+	// 受保护内容窗口只能用经重定向表面呈现的 DISCARD 链：flip 链由 DWM 直接
+	// 合成，不认自定义非客户区的内缩，整窗画面会偏移；DISCARD 由 USER 按客户区
+	// 定位重定向表面，画面与客户区一致。
+	if (affinity != WDA_NONE)
+		allowFlipModel = false;
 
 	IDXGIFactory2* factory2 = nullptr;
 	if (allowFlipModel && SUCCEEDED(factory->QueryInterface(__uuidof(IDXGIFactory2),
@@ -966,10 +919,10 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	swapChain = chain;
 	swapFlipModel = flipModel;
 	swapAffinity = affinity;
-	swapOffsetX = offsetX;
-	swapOffsetY = offsetY;
-	swapWidth = targetWidth;
-	swapHeight = targetHeight;
+	swapOffsetX = 0;
+	swapOffsetY = 0;
+	swapWidth = width;
+	swapHeight = height;
 	if (!AcquireBackBuffer())
 	{
 		ReleaseSwapChain();

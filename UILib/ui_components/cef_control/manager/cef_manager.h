@@ -111,6 +111,9 @@ private:
 	CefMessageLoopDispatcher message_dispatcher_;
 	int browser_count_;
 	bool is_enable_offset_render_;
+	// Initialize 里为修复右键菜单创建的消息窗口，必须在 UnInitialize 里销毁，
+	// 否则每次初始化都会残留一个 WS_POPUP 窗口句柄。
+	HWND hidden_message_wnd_ = nullptr;
 
 	std::map<HWND, std::weak_ptr<client::DropTargetWin>> map_drag_target_reference_; // 各个DropTarget的弱引用，一个窗口对应一个DropTarget，这个DropTarget可以给多个BorwserHandler使用
 };

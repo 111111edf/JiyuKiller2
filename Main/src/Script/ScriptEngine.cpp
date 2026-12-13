@@ -2,6 +2,7 @@
 
 #include "ScriptApi.h"
 #include "ScriptApiNet.h"
+#include "ScriptEvents.h"
 #include "ScriptSandbox.h"
 
 #include "Base/file/file_util.h"
@@ -66,7 +67,8 @@ private:
 	bool entered_ = false;
 };
 
-ScriptEngine::ScriptEngine() = default;
+ScriptEngine::ScriptEngine()
+	: events_(*this) {}
 ScriptEngine::~ScriptEngine() {
 	Shutdown();
 }
@@ -138,6 +140,7 @@ void ScriptEngine::Shutdown() {
 		net_->Shutdown();
 		net_.reset();
 	}
+	events_.Clear();
 	if (state_) {
 		for (const auto& item : modules_) {
 			luaL_unref(state_, LUA_REGISTRYINDEX, item.second);
@@ -284,6 +287,7 @@ bool ScriptEngine::UnloadScript(const std::string& name, std::string* error) {
 		return false;
 	}
 	if (net_) net_->CancelScriptRequests(name);
+	events_.ClearScript(name);
 	auto it = modules_.find(name);
 	if (it == modules_.end()) return true;
 	luaL_unref(state_, LUA_REGISTRYINDEX, it->second);
@@ -296,8 +300,109 @@ bool ScriptEngine::HasScript(const std::string& name) const {
 	return modules_.find(name) != modules_.end();
 }
 
-bool ScriptEngine::RunStart(const std::string& name, std::string* error) {
-	return CallModule(name, "Start", {}, false, nullptr, error);
+bool ScriptEngine::EnableScript(const std::wstring& filePath, std::string* error) {
+	std::string ignored;
+	std::string* err = error ? error : &ignored;
+	err->clear();
+	if (!state_) {
+		*err = "脚本引擎尚未初始化";
+		return false;
+	}
+	const std::string module = ModuleNameFromPath(filePath);
+	if (module.empty()) {
+		*err = "无法从文件名得到合法的模块名";
+		return false;
+	}
+	if (HasScript(module)) {
+		*err = "脚本已经启用：" + module;
+		return false;
+	}
+
+	std::string loadError;
+	if (!LoadScript(module, filePath, &loadError)) {
+		*err = loadError;
+		return false;
+	}
+	if (!HasModuleFunction(module, kScriptOnEnable)) {
+		UnloadScript(module, nullptr);
+		*err = "脚本缺少启用事件 OnEnable：" + module;
+		return false;
+	}
+	std::string callError;
+	if (!CallModule(module, kScriptOnEnable, {}, false, nullptr, &callError)) {
+		UnloadScript(module, nullptr);
+		*err = callError;
+		return false;
+	}
+	return true;
+}
+
+bool ScriptEngine::DisableScript(const std::wstring& filePath, std::string* error) {
+	std::string ignored;
+	std::string* err = error ? error : &ignored;
+	err->clear();
+	if (!state_) {
+		*err = "脚本引擎尚未初始化";
+		return false;
+	}
+	const std::string module = ModuleNameFromPath(filePath);
+	if (module.empty()) {
+		*err = "无法从文件名得到合法的模块名";
+		return false;
+	}
+	if (!HasScript(module)) {
+		*err = "脚本未启用：" + module;
+		return false;
+	}
+
+	bool ok = true;
+	std::string firstError;
+	if (HasModuleFunction(module, kScriptOnDisable)) {
+		std::string disableError;
+		if (!CallModule(module, kScriptOnDisable, {}, false, nullptr, &disableError)) {
+			ok = false;
+			firstError = disableError;
+		}
+	}
+	events_.ClearScript(module);
+	std::string unloadError;
+	if (!UnloadScript(module, &unloadError)) {
+		ok = false;
+		if (firstError.empty()) firstError = unloadError;
+	}
+	if (!ok) *err = firstError;
+	return ok;
+}
+
+bool ScriptEngine::EmitEvent(const std::string& eventType, const ScriptValue& message,
+							 const std::vector<ScriptValue>& args, std::string* error) {
+	if (!state_) {
+		if (error) *error = "脚本引擎尚未初始化";
+		return false;
+	}
+	return events_.Emit(eventType, message, args, error);
+}
+
+bool ScriptEngine::HasModuleFunction(const std::string& module, const std::string& function) const {
+	if (!state_ || module.empty() || function.empty()) return false;
+	const auto it = modules_.find(module);
+	if (it == modules_.end()) return false;
+	lua_rawgeti(state_, LUA_REGISTRYINDEX, it->second);
+	lua_getfield(state_, -1, function.c_str());
+	const bool found = lua_isfunction(state_, -1) != 0;
+	lua_pop(state_, 2);
+	return found;
+}
+
+std::string ScriptEngine::ModuleNameFromPath(const std::wstring& filePath) const {
+	nbase::PathString fileName;
+	if (!nbase::FilePathApartFileName(nbase::PathString(filePath), fileName)) return std::string();
+	const size_t dot = fileName.find_last_of(L'.');
+	if (dot != nbase::PathString::npos && dot != 0) fileName.resize(dot);
+	std::string utf8;
+	if (!nbase::win32::UnicodeToMBCS(fileName, utf8, CP_UTF8)) return std::string();
+	if (utf8.empty() || !IsValidModuleName(utf8)) return std::string();
+	return utf8;
 }
 
 bool ScriptEngine::CallGlobal(const std::string& function, const std::vector<ScriptValue>& args,
