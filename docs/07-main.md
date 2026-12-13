@@ -158,20 +158,24 @@ LoadWindow
 
 ## 7. UI 架构
 
-**WindowImplBase 与自绘边框**（`MainWindow : public WindowImplBase`，重写 `InitWindow`/`GetSkinFolder`/`GetSkinFile`/`HandleMessage`/`OnNcActivate`/`CreateControl`）：
+**WindowImplBase 与系统原生边框**（`MainWindow : public WindowImplBase`，重写 `InitWindow`/`GetSkinFolder`/`GetSkinFile`/`HandleMessage`/`OnNcActivate`/`CreateControl`）。主窗口不再自己处理 `WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_NCPAINT`：顶层、非分层、带 `WS_THICKFRAME` 的窗口由 `WindowImplBase` 统一按系统原生边框处理（`Utils/WinImplBase.cpp`）：
 
 | 消息 | 处理 |
 | --- | --- |
-| `WM_NCCALCSIZE` | 非最大化时客户区四边内缩，留出**客户区之外**的调节边框：左右下 `kResizeBorder`（7px，≤Win8.1 再 +1px 系统边框）、顶边 1px；本窗口返回 0 接管，不交给 `DefWindowProc` 重算 |
-| `WM_NCHITTEST` | 只在上面留出的那条非客户区边框里返回 `HTLEFT`…（四角优先），宽度与内缩量共用 `ResizeBorderWidth()`，因此边框不进入客户区、不抢贴边控件（如右上角关闭按钮）的点击 |
-| `WM_NCPAINT` | 仅旧系统（`SystemVersion() <= 9908`）用 `PatBlt` 把这条边框涂黑；新系统该非客户区由 DWM 合成 |
-| `WM_NCACTIVATE` | `Winver > 9908` 时切换 `_Title` 的 `bkcolor`（`ThemeTransparent14/10`） |
-| `WM_DISPLAYCHANGE` | 屏幕/分辨变化：`ReLoadModifyVideoStreamTargetSize` 重建共享帧，再把新的 `pShareProps` 尺寸 `SetVideoSize` 给预览控件 |
+| `WM_NCCALCSIZE` | 非最大化时客户区四边内缩，留出**客户区之外**的非客户区：左右下 7px（≤Win8.1 再 +1px 系统边框）、顶边 1px；返回 0 接管，不交给 `DefWindowProc` 重算 |
+| `WM_NCHITTEST` | 落在上面那条非客户区边框（客户区之外）时返回 `HTLEFT`…（四角优先）；客户区内仍走标题栏拖动与控件命中，因此调节区不进入客户区、不抢贴边控件的点击 |
+| `WM_NCPAINT` | 不绘制：非客户区由 DWM 画原生阴影，系统负责拖动缩放 |
+| `WM_NCACTIVATE` | `MainWindow` 在 `Winver > 9908` 时切换 `_Title` 的 `bkcolor`（`ThemeTransparent14/10`） |
 | `WM_SIZE` | 不处理（预览的 letterbox/pillarbox 由 `VideoPlayerControl` 绘制时按视频宽高比计算，见下） |
+| `WM_DISPLAYCHANGE` | 屏幕/分辨变化：`ReLoadModifyVideoStreamTargetSize` 重建共享帧，再把新的 `pShareProps` 尺寸 `SetVideoSize` 给预览控件 |
 | `WM_ADDPROCESSITEM` | `wParam` = `new std::vector<ProcessInfo>`，UI 线程消费并释放；无人接管也释放 |
 | `WM_ONVIDEOFRAME` | 新帧 → `GetControl<VideoPlayerControl>(_VideoPlayerView)->Invalidate()` |
 | `WM_ONFETCHDEVICE` | `(ip,this)` 追加设备项；`(this,1)` 扫描结束 |
 | `WM_SETOWNER` | WinEvent 钩子为弹窗认领 owner |
+
+客户区就是视觉上的客户区（不包含阴影/调节带）；渲染后端只画客户区，边框带留给 DWM，所以不会出现整圈黑边。分层窗口（菜单/弹窗/阴影窗）不满足 `WindowImplBase` 的原生边框条件，仍保持“客户区铺满整窗 + 自绘阴影”的旧行为。
+
+`WindowImplBase::OnCreate()` 在 `InitWindow()` 之后对这类窗口按 `caption` 高度调用 `DwmExtendFrameIntoClientArea`（`MainWindow` 以前在 `InitWindow` 里自己调 `DwmSetMargin(1,1,32,1)`，现在不需要了；主程序不再保留任何窗口特化代码）。
 
 `Winver = win32::GetWindowsVer()`，`9908` 是 Win8.1 分界；≤Win8.1 时 `InitWindow` 清空 `_Title`/`_TitleBkg` 背景色（此时 `Controls` 尚未登记，直接用 `Find<T>()` 取用）。
 
@@ -224,6 +228,8 @@ LoadWindow
 
 ## 8. Lua 脚本扩展
 
+接口细节、沙箱、确认层、API 扩展点与测试矩阵见 [12-script.md](12-script.md)；本节只保留与 Main 集成相关的部分。
+
 工程编译 Lua 5.5 与 LuaBridge 3.1。脚本层按职责分层，**VM 在主窗口初始化时就绪，但不自动加载任何 `.lua`**；C++ 侧通过 `ScriptRuntime::Get()` 显式载入与调用。
 
 ### 8.1 分层
@@ -231,17 +237,21 @@ LoadWindow
 | 文件 | 职责 |
 | --- | --- |
 | `ScriptTypes.*` | 跨边界值 `ScriptValue`（nil/bool/int/number/UTF-8 string/table）与 `IScriptDispatcher` |
-| `ScriptEngine.*` | `lua_State` 生命周期、沙箱/API 装配、`LoadScript`/`UnloadScript`、C++→Lua 调用、错误与 traceback、重入保护 |
+| `ScriptEngine.*` | `lua_State` 生命周期、`EnableScript`/`DisableScript` 入口、沙箱/API 装配、C++→Lua 调用、`EmitEvent`、错误与 traceback、重入保护 |
 | `ScriptSandbox.*` | 裁掉 `io/debug/loadfile/dofile` 与 `os` 的危险函数；受限 `require`（只允许脚本根目录、拒绝路径穿越、只收文本 chunk） |
 | `ScriptGuard.*` | 高风险操作授权：`(操作类型, 脚本, 规范化目标)` 会话内缓存；无确认界面时一律拒绝 |
 | `ScriptApi.*` | `jk` 命名空间与统一注册入口；`print` 重定向到宿主日志 |
 | `ScriptApiHost.*` | `jk.host`：宿主能力（进程/注入/功能开关/远程命令/打开视频） |
 | `ScriptApiFile.*` | `jk.file.read/write/exists/list`，全部经 `ScriptGuard` |
 | `ScriptApiNet.*` | `jk.net.http/cancel`：先授权，再由后台线程执行 HTTP，完成后投递回 UI 线程回调 |
+| `ScriptApiEvent.*` | `jk.event.register/unregister`（固定函数） |
+| `ScriptEvents.*` | 事件类型表、固定入口事件 `OnEnable/OnDisable`、`[[事件扩展点]]` |
+| `ScriptEventBus.*` | 事件订阅、C++ 触发、回调分发 |
+| `ScriptEventTemplate.*` | 新增事件类型模板（默认不启用） |
 | `ScriptClasses.*` | `jk.Process`（pid/name/path/alive），LuaBridge 类注册示例 |
 | `ScriptConfirmOverlay.*` | 主窗口内的模态确认层（`Main.xml` 的浮动层），带“总是允许（本次运行有效）” |
 | `ScriptDispatcher.*` | 后台结果投递队列；窗口消息只作唤醒，任务随投递器析构清空 |
-| `ScriptRuntime.*` | 组合根：`ScriptGuard` + `ScriptEngine` + 确认界面，提供 C++ 载入入口 |
+| `ScriptRuntime.*` | 组合根：`ScriptGuard` + `ScriptEngine` + 确认界面，提供 `EnableScript/DisableScript/EmitEvent` |
 | `App/HostBridge.*` | 原 `UserScriptBridge` 迁出：`Main::Init/UnInit`、按 `StudentMain.exe` 取 PID、打开视频 |
 
 ### 8.2 C++ → Lua
@@ -249,15 +259,24 @@ LoadWindow
 ```cpp
 script::ScriptRuntime& rt = script::ScriptRuntime::Get();
 std::string error;
-rt.LoadScript("demo", L"F:\\path\\demo.lua", &error);   // 执行模块，必须 return table 或 nil
+
+// 业务入口：加载 + 调用固定事件 OnEnable
+rt.EnableScript(L"F:\\path\\demo.lua", &error);
+
 std::vector<script::ScriptValue> results;
-rt.CallModule("demo", "Start", {}, false, &results, &error);                        // function M.Start()
 rt.CallModule("demo", "Tick", {script::ScriptValue(100)}, true, &results, &error);   // function M:Tick(ms)
 rt.CallGlobal("GlobalAdd", {script::ScriptValue(1), script::ScriptValue(2)}, &results, &error);
-rt.UnloadScript("demo", &error);
+
+// 触发脚本事件（jk.event.register 订阅的回调）
+rt.EmitEvent("message", script::ScriptValue("hello"), {script::ScriptValue(7)}, &error);
+
+// 业务出口：OnDisable + 清理订阅 + 卸载
+rt.DisableScript(L"F:\\path\\demo.lua", &error);
 ```
 
-* 载入语义：读文件（UTF-8 源码）→ 编译（文本模式）→ 执行一次 → 返回值必须是 table（nil 视为空表），否则报错；模块表存 registry，卸载时释放。
+* `EnableScript(filePath)`：文件主名作为模块名；加载后调用 `OnEnable`（必须存在），失败会回滚加载。
+* `DisableScript(filePath)`：调用 `OnDisable`（存在时；失败也继续卸载），清理该脚本的事件订阅，再卸载。
+* `OnEnable` / `OnDisable` 是模块表上的点调用函数；`LoadScript`/`UnloadScript` 保留为底层能力。
 * 参数支持 nil/bool/整数/浮点/UTF-8 字符串/表（表限 16 层、1024 项）；返回值逐项转换，超过限制报错而不是截断。
 * 所有入口都有重入保护：脚本正在执行时，再次 `Load/Call/RunFunction` 返回“脚本引擎正忙”。
 * 错误带 `luaL_traceback`，写入 `SCRIPT` 日志标签。
@@ -268,6 +287,7 @@ rt.UnloadScript("demo", &error);
 * `jk.file`：`read(path)`、`write(path, data[, append])`、`exists(path)`、`list(dir)`；相对路径基于脚本根目录；读/写上限 16MB，目录列表上限 4096 项（每项 `{name, is_dir}`）；每次外部访问都通过 `ScriptGuard` 询问。
 * `jk.net`：`http(opts, callback) -> id | nil, err`，`opts = {url, method, headers = {字符串键值}, body, timeout_ms}`；只允许 http/https；`cancel(id)`；回调 `callback(ok, response)`，`response = {ok, status, reason, body, headers, error}`。
 * `jk.Process`：LuaBridge 注册的 C++ 类，`local p = jk.Process(pid); p:pid()/p:name()/p:path()/p:alive()`。
+* `jk.event`：`register(eventType, callbackName)` / `unregister(eventType)`；回调是当前模块表上的函数（`function M.OnMessage(message, ...)`），C++ 用 `EmitEvent(eventType, message, args...)` 触发。
 * `jk.version`、`print`。
 
 ### 8.4 高风险操作确认
@@ -287,7 +307,8 @@ rt.UnloadScript("demo", &error);
 ### 8.6 接入状态与限制
 
 * 运行时默认脚本根：`<程序目录>\scripts`（可由 `ScriptEngine::Options::scriptRoot` 覆盖）。
-* **不会自动加载脚本**；需要由 C++ 显式调用 `ScriptRuntime::Get().LoadScript(...)`。`MainWindow` 只在 `InitWindow` 创建运行时。
+* **不会自动加载脚本**；业务入口是 C++ 显式调用 `ScriptRuntime::Get().EnableScript(file)` / `DisableScript(file)`，
+  对应脚本固定事件 `OnEnable` / `OnDisable`；`MainWindow` 只在 `InitWindow` 创建运行时。
 * 脚本页（原 `UserScriptPage`）没有职责，已删除；当前没有脚本管理 UI。
 * `jk.host` 直接调用 `Main::*`，不额外确认；文件/网络之外的高风险动作（远程关机、锁屏等）视为脚本被授予的宿主能力。
 * `总是允许` 不落盘；确认层依赖 `Main.xml` 中 `ScriptConfirmLayer` 等控件，缺失时所有文件/网络操作被拒绝。
@@ -308,7 +329,7 @@ C++ 调用方式（窗口显示后）：
 ```cpp
 std::vector<script::ScriptValue> summary;
 std::string error;
-script::ScriptRuntime::Get().LoadScript("test", scriptPath, &error);
+script::ScriptRuntime::Get().EnableScript(scriptPath, &error);   // 加载 + OnEnable
 script::ScriptRuntime::Get().CallModule(
     "test", "RunAll",
     { script::ScriptValue((int64_t)GetCurrentProcessId()),
@@ -316,14 +337,17 @@ script::ScriptRuntime::Get().CallModule(
       script::ScriptValue(std::string("http://127.0.0.1:8000/")) },
     false, &summary, &error);
 // summary[0] = { total, passed, failed, skipped, items }
+script::ScriptRuntime::Get().EmitEvent(
+    "message", script::ScriptValue("hello"), { script::ScriptValue(7) }, &error);
+script::ScriptRuntime::Get().DisableScript(scriptPath, &error);  // OnDisable + 卸载
 ```
 
 覆盖与结果（probe + mock 宿主）：
 
 | 范围 | 项数 | 结果 |
 | --- | --- | --- |
-| `test.lua`：沙箱、命名空间、宿主只读/可逆开关/参数校验、`jk.Process`、`load`/`require`、错误、受控文件、异步 HTTP | 70 | 65 通过，0 失败，5 跳过 |
-| `ScriptProbe` 自身：引擎装配、C++→Lua、受限 `require/load`、文件授权缓存/拒绝、本地 HTTP 200/OK、错误处理 | 34 | 全部通过 |
+| `test.lua`：沙箱、命名空间、宿主只读/可逆开关/参数校验、`jk.Process`、`load`/`require`、事件注册/取消、错误、受控文件、异步 HTTP | 76 | 71 通过，0 失败，5 跳过 |
+| `ScriptProbe` 自身：引擎装配、`EnableScript/DisableScript`、`EmitEvent`、C++→Lua、受限 `require/load`、文件授权缓存/拒绝、本地 HTTP 200/OK、错误处理 | 38 | 全部通过 |
 
 跳过项（脚本内显式 SKIP，需要真实环境/人工操作）：
 
@@ -407,7 +431,7 @@ README 的复合控件表格、页面可见性、"纵向列表必须 `VListBox`"
 
 * 8 配置共用 `IntDir=..\Temp\Main\`：`obj`/`tlog`/`.cod` 同目录，交替配置构建会互相覆盖。
 * Debug/Cpl_Debug 不链接 `CommCtrlBoxes.lib`、`nim_libcef.lib`、`libcef_dll_wrapper.lib`，Release/Cpl_Release 才链接；用到 CEF/CommCtrlBoxes 符号时 Debug 会先炸在链接期。
-* 本工作区 `Lib\x64\` 只有 `CommCtrlBoxes.pdb`、没有 `CommCtrlBoxes.lib`，因此 Release/Cpl_Release 的链接会以 `LNK1181` 失败（既有环境问题，与脚本改动无关）；`Debug|x64` 的 `ClCompile` 与 `Build` 已通过。
+* 本工作区 `Lib\x64\CommCtrlBoxes.lib` 已存在（2026-12-08 生成）；`Debug|x64` 的 `Build` 与 `Release|x64` 的 `ClCompile` 已验证通过。Release/Cpl_Release 的完整链接未在本次验证中重跑，构建前仍应确认 `Lib\$(Platform)` 下各 `.lib` 齐全。
 * `AdvancedVectorExtensions` 要求 CPU 支持 AVX；静态 CRT 故部署不需 VC 运行库；所有配置定义 `_CONSOLE` 但 `SubSystem=Windows`，只有 `_DEBUG` 才 `ShowConsole()`。
 * `Cpl_Debug|Win32` 把 `_CPL_MODE` 写在 `%(PreprocessorDefinitions)` 之前、x64 写在之后，效果相同，属笔误级不一致。
 * `config.txt` 的 `local_*` 指向 `F:\proj\JK2\Run\...`（与本工作区不符），且 `file_Cpl_*` 写的是 `Main.exe`，CPL 配置会漏传 `Main.dll`。

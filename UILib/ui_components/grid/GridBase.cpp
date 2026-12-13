@@ -765,7 +765,7 @@ namespace ui
 			wchar_t *pBuf = (wchar_t*)::GlobalLock(hClip);
 			if (NULL == pBuf)
 			{
-				::CloseHandle(hClip);
+				::GlobalFree(hClip);
 				::CloseClipboard();
 				return;
 			}
@@ -774,7 +774,7 @@ namespace ui
 
 			if (NULL == ::SetClipboardData(CF_UNICODETEXT, hClip))
 			{
-				::CloseHandle(hClip);
+				::GlobalFree(hClip);
 				::CloseClipboard();
 				return;
 			}

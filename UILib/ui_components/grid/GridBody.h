@@ -21,6 +21,20 @@ namespace ui
 				delete m_pComboEdit;
 				m_pComboEdit = nullptr;
 			}
+			// m_vecRow 里的 GridRow/GridItem 都由本对象 new 出来（见 GridBody.cpp 的
+			// AddCol/AddRow），行/列的删除路径只覆盖 SetRowCount/SetColCount 缩减的情况；
+			// 表格整体销毁时必须在这里兜底释放，否则整张表（每行每列一个 GridItem）全泄漏。
+			for (size_t i = 0; i < m_vecRow.size(); ++i)
+			{
+				GridRow* pRow = m_vecRow[i];
+				if (pRow == nullptr)
+					continue;
+				for (size_t j = 0; j < pRow->items.size(); ++j)
+					delete pRow->items[j];
+				pRow->items.clear();
+				delete pRow;
+			}
+			m_vecRow.clear();
 		};
 
 		int GetDefaultRowHeight(){ return m_defaultRowHeight; };

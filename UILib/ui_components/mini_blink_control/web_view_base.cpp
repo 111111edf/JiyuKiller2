@@ -92,7 +92,11 @@ wkeWebView WebViewBase::CreateWebWindow(wkeWindowType type, HWND parent, int x, 
 
 void WebViewBase::destroy() {
   if (m_wke_web_view) {
-    wkeDestroyWebView(m_wke_web_view);
+    // 销毁后必须置空：析构函数与其它封装方法都以非空作为“句柄有效”的判据，
+    // 不清空会导致二次销毁/悬空访问。
+    wkeWebView view = m_wke_web_view;
+    m_wke_web_view = NULL;
+    wkeDestroyWebView(view);
   }
 }
 

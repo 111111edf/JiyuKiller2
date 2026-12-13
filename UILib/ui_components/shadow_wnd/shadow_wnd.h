@@ -9,6 +9,8 @@ namespace nim_comp {
 
 using namespace ui;
 
+class ShadowWndBase;
+
 /** @class ShadowWnd
  * @brief 一个附加到基础窗口周围的窗口，带有 WS_EX_LAYERED 属性来实现阴影
  * @copyright (c) 2016, NetEase Inc. All rights reserved
@@ -25,8 +27,12 @@ public:
 	virtual LRESULT MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) override;
 	
 	virtual HWND Create(Window* window);
+	virtual void OnFinalMessage(HWND hWnd) override;
+
+	void SetOwnerBase(ShadowWndBase* owner) { owner_ = owner; }
 private:
 	Window*	window_ = nullptr;
+	ShadowWndBase* owner_ = nullptr;
 };
 
 /** @class ShadowWnd
@@ -38,12 +44,16 @@ class ShadowWndBase : public WindowImplBase
 {
 public:
 	ShadowWndBase();
+	virtual ~ShadowWndBase();
 
 	virtual HWND Create(HWND hwndParent, LPCTSTR pstrName, DWORD dwStyle, DWORD dwExStyle, 
 		bool isLayeredWindow = false, const ui::UiRect& rc = ui::UiRect(0, 0, 0, 0)) override;
 
+	/** ShadowWnd 自销毁时回调，用于避免宿主持有悬空指针。 */
+	void OnShadowWndDestroyed() { shadow_wnd_ = nullptr; }
+
 private:
-	ShadowWnd* shadow_wnd_;
+	ShadowWnd* shadow_wnd_ = nullptr;
 };
 } // namespace ui
 

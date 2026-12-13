@@ -164,7 +164,9 @@ namespace nim_comp
 
 	CheckCombo::~CheckCombo()
 	{
-		Box::Remove(m_pList.get());
+		// m_pList 由 unique_ptr 持有；Box::Remove 在 m_bAutoDestroy 为真时会 delete 该子控件，
+		// 直接传 get() 会导致 unique_ptr 析构时二次释放。release() 把所有权交回 Box。
+		Box::Remove(m_pList.release());
 	}
 
 	bool CheckCombo::Add(Control* pControl)

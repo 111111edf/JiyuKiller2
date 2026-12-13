@@ -1,9 +1,11 @@
 #include "ScriptApi.h"
 
 #include "Script/ScriptGuard.h"
+#include "ScriptApiEvent.h"
 #include "ScriptApiFile.h"
 #include "ScriptApiHost.h"
 #include "ScriptApiNet.h"
+#include "ScriptApiTemplate.h"
 #include "ScriptClasses.h"
 
 #include "Base/win32/platform_string_util.h"
@@ -209,6 +211,21 @@ bool RegisterAll(ScriptEngine& engine, std::string* error) {
 	if (!RegisterFileApi(L, engine, error)) return false;
 	if (!engine.Net()->Register(L, error)) return false;
 	if (!RegisterScriptClasses(L, engine, error)) return false;
+	if (!RegisterEventApi(L, engine, error)) return false;
+
+	// 事件类型扩展：在 ScriptEvents.cpp 的 [[事件扩展点]] 追加类型；事件模板见
+	// ScriptEventTemplate.{h,cpp}，文档见 docs/12-script.md 第 8 节。
+
+	// ======================= [[脚本 API 扩展点]] =======================
+	// 新增 API 模块统一在这里注册；详细步骤见 ScriptApiTemplate.{h,cpp} 与 docs/12-script.md。
+	//   1) 复制 ScriptApiTemplate.{h,cpp} 为 ScriptApiXxx.{h,cpp}，保持单领域；
+	//   2) 把新 .h/.cpp 加入 Main.vcxproj 与 Main.vcxproj.filters；
+	//   3) 在 ScriptApi.cpp 中包含新头文件；
+	//   4) 在下方按顺序注册，失败必须 return false；
+	//   5) 同步 docs/12-script.md 的 API 表，并保留函数上方的 `lua:` 参数标记。
+	// 模板模块默认不注册；确认要启用时取消下一行注释：
+	// if (!RegisterTemplateApi(L, engine, error)) return false;
+	// ===================================================================
 	return true;
 }
 

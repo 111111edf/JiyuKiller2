@@ -41,7 +41,7 @@ namespace {
 	}
 	// 实际留出的边框宽度：Win8.1 及更早的系统由窗口自绘边框，多算 1px 系统边框
 	int ResizeBorderWidth() {
-		return kResizeBorder + ((SystemVersion() <= 9908) ? 0 : 0);
+		return kResizeBorder + ((SystemVersion() <= 9908) ? 1 : 0);
 	}
 	void RemoveZero(std::wstring& Src) {
 		size_t pos = Src.find_first_not_of(L'0');
@@ -67,10 +67,7 @@ pProcDescInfoCache_t MainWindow::ProcessDescriptionInfo_;
 std::mutex MainWindow::DeviceInfodata_mtx;
 std::mutex MainWindow::FiltedProcInfoData_mtx;
 DeviceInfoList_t MainWindow::DeviceInfodata;
-ProcDescInfo::ProcDescInfo(
-	spImageInfo icon,
-	std::wstring description,
-	std::wstring icontext)
+ProcDescInfo::ProcDescInfo(spImageInfo icon, std::wstring description, std::wstring icontext)
 	: ProcessIcon(std::move(icon))
 	, ProcessDescription(description)
 	, ProcessIconText(icontext) {
@@ -185,13 +182,13 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 				Player->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
 			break;
 		}
-		case WM_SIZE: {
-			// 预览画面的 letterbox/pillarbox 由 VideoPlayerControl 在绘制时按视频宽高比计算，
-			// 这里不需要按窗口尺寸算边距（WM_SIZE 早于布局，取到的是上一次的容器尺寸）。
-			break;
-		}
+		//case WM_SIZE: {
+		//	// 预览画面的 letterbox/pillarbox 由 VideoPlayerControl 在绘制时按视频宽高比计算，
+		//	// 这里不需要按窗口尺寸算边距（WM_SIZE 早于布局，取到的是上一次的容器尺寸）。
+		//	break;
+		//}
 		case WM_SHOWWINDOW: {
-			win32::SetWindowDisplayAffinityEx(m_hWnd, false);
+			//win32::SetWindowDisplayAffinityEx(m_hWnd, false);
 			win32::SetWindowDisplayAffinityEx(m_hWnd, Main::DontCapture);
 			break;
 		}
@@ -200,57 +197,57 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			::PostQuitMessage(0);
 			break;
 		}
-		case WM_NCCALCSIZE: {
-			if (wParam != TRUE) break;
-			if (IsZoomed(m_hWnd)) break; // 最大化时没有调节边框，客户区占满整窗
-			// 客户区四边内缩，留出的非客户区就是调节边框的位置（本窗口接管计算，
-			// 不再交给 DefWindowProc 重新算一遍，否则内缩会被覆盖掉）
-			NCCALCSIZE_PARAMS* pParams = (NCCALCSIZE_PARAMS*)lParam;
-			const int iBorder = ResizeBorderWidth();
-			pParams->rgrc[0].left += iBorder;
-			pParams->rgrc[0].top += kResizeBorderTop;
-			pParams->rgrc[0].right -= iBorder;
-			pParams->rgrc[0].bottom -= iBorder;
-			return 0;
-		}
-		case WM_NCHITTEST: {
-			if (IsZoomed(m_hWnd)) break;
-			POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }; // 鼠标坐标（屏幕坐标，含负值：左侧/上方副屏）
-			RECT rc;
-			GetWindowRect(m_hWnd, &rc);
-			if (!PtInRect(&rc, pt)) break; // 鼠标不在窗口内部
+		//case WM_NCCALCSIZE: {
+		//	if (wParam != TRUE) break;
+		//	if (IsZoomed(m_hWnd)) break; // 最大化时没有调节边框，客户区占满整窗
+		//	// 客户区四边内缩，留出的非客户区就是调节边框的位置（本窗口接管计算，
+		//	// 不再交给 DefWindowProc 重新算一遍，否则内缩会被覆盖掉）
+		//	NCCALCSIZE_PARAMS* pParams = (NCCALCSIZE_PARAMS*)lParam;
+		//	const int iBorder = ResizeBorderWidth();
+		//	pParams->rgrc[0].left += iBorder;
+		//	pParams->rgrc[0].top += kResizeBorderTop;
+		//	pParams->rgrc[0].right -= iBorder;
+		//	pParams->rgrc[0].bottom -= iBorder;
+		//	return 0;
+		//}
+		//case WM_NCHITTEST: {
+		//	if (IsZoomed(m_hWnd)) break;
+		//	POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }; // 鼠标坐标（屏幕坐标，含负值：左侧/上方副屏）
+		//	RECT rc;
+		//	GetWindowRect(m_hWnd, &rc);
+		//	if (!PtInRect(&rc, pt)) break; // 鼠标不在窗口内部
 
-			// 落在 WM_NCCALCSIZE 留出的那条非客户区边框上：宽度与内缩量保持一致
-			const int iBorder = ResizeBorderWidth();
-			const bool bLeft = pt.x < rc.left + iBorder, bRight = pt.x >= rc.right - iBorder;
-			const bool bTop = pt.y < rc.top + kResizeBorderTop, bBottom = pt.y >= rc.bottom - iBorder;
+		//	// 落在 WM_NCCALCSIZE 留出的那条非客户区边框上：宽度与内缩量保持一致
+		//	const int iBorder = ResizeBorderWidth();
+		//	const bool bLeft = pt.x < rc.left + iBorder, bRight = pt.x >= rc.right - iBorder;
+		//	const bool bTop = pt.y < rc.top + kResizeBorderTop, bBottom = pt.y >= rc.bottom - iBorder;
 
-			// 落在左右调节边框时，再按上下区分四角（角优先于边）
-			if (bLeft || bRight) {
-				return bLeft ? (bTop ? HTTOPLEFT : bBottom ? HTBOTTOMLEFT : HTLEFT)
-							 : (bTop ? HTTOPRIGHT : bBottom ? HTBOTTOMRIGHT : HTRIGHT);
-			}
-			if (bTop) return HTTOP;
-			if (bBottom) return HTBOTTOM;
-			break;
-		}
+		//	// 落在左右调节边框时，再按上下区分四角（角优先于边）
+		//	if (bLeft || bRight) {
+		//		return bLeft ? (bTop ? HTTOPLEFT : bBottom ? HTBOTTOMLEFT : HTLEFT)
+		//					 : (bTop ? HTTOPRIGHT : bBottom ? HTBOTTOMRIGHT : HTRIGHT);
+		//	}
+		//	if (bTop) return HTTOP;
+		//	if (bBottom) return HTBOTTOM;
+		//	break;
+		//}
 		case WM_TIMER: {
 			break;
 		}
-		case WM_NCPAINT: {
-			// 新系统的非客户区由 DWM 合成；旧系统没有 DWM 边框，自己把调节边框涂黑
-			if (SystemVersion() > 9908) break;
-			RECT rc{ 0 };
-			GetWindowRect(m_hWnd, &rc); // 整个窗口的矩形（窗口 DC 的原点就在窗口左上角）
-			const int width = rc.right - rc.left;
-			const int height = rc.bottom - rc.top;
-			const int band = ResizeBorderWidth();
-			PatBlt(hWindowdc, 0, 0, width, kResizeBorderTop, PATCOPY);           // 上边框 1px
-			PatBlt(hWindowdc, 0, height - band, width, band, PATCOPY);           // 下边框
-			PatBlt(hWindowdc, 0, 0, band, height, PATCOPY);                      // 左边框
-			PatBlt(hWindowdc, width - band, 0, band, height, PATCOPY);           // 右边框
-			return 0;
-		}
+		//case WM_NCPAINT: {
+		//	// 新系统的非客户区由 DWM 合成；旧系统没有 DWM 边框，自己把调节边框涂黑
+		//	if (SystemVersion() > 9908) break;
+		//	RECT rc{ 0 };
+		//	GetWindowRect(m_hWnd, &rc); // 整个窗口的矩形（窗口 DC 的原点就在窗口左上角）
+		//	const int width = rc.right - rc.left;
+		//	const int height = rc.bottom - rc.top;
+		//	const int band = ResizeBorderWidth();
+		//	PatBlt(hWindowdc, 0, 0, width, kResizeBorderTop, PATCOPY);           // 上边框 1px
+		//	PatBlt(hWindowdc, 0, height - band, width, band, PATCOPY);           // 下边框
+		//	PatBlt(hWindowdc, 0, 0, band, height, PATCOPY);                      // 左边框
+		//	PatBlt(hWindowdc, width - band, 0, band, height, PATCOPY);           // 右边框
+		//	return 0;
+		//}
 		case WM_ADDPROCESSITEM: {
 			if (!wParam) return 1;
 			auto* ProcessInfo_ = (std::vector<ProcessInfo>*)wParam;
@@ -890,6 +887,18 @@ bool MainWindow::HandleAdvanceItemClick_DeviceList(CtrlEventArgs& args) {
 	}
 	return false;
 }
+bool MainWindow::HandleAdvanceItemClick_DeviceList(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	auto* List = GetControl<ListBox>(_DeviceList);
+	Control* Ctrl = args->pSender;
+	const int Count = List->GetCount();
+	for (int i = 0; i < Count; ++i) {
+		auto* Item = dynamic_cast<CustomListItem*>(List->GetItemAt(i));
+		if (!Item) continue;
+		Item->Selected(Item == Ctrl);
+	}
+	return true;
+}
 bool MainWindow::DeviceListAddItem(DWORD iIndex) {
 	auto* List = GetControl<ListBox>(_DeviceList);
 	if (!List) return false;
@@ -911,7 +920,9 @@ bool MainWindow::DeviceListAddItem(DWORD iIndex) {
 	item->SetCheckIconVisible(true);
 	item->SetFixedHeight(26);
 	item->SetTitleText(text);
-	item->SetFlag(iIndex);                                             // 显示项关联 DeviceInfodata 的索引
+	item->SetFlag(iIndex); // 显示项关联 DeviceInfodata 的索引
+	item->AttachSelect(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
+	item->AttachUnSelect(EVENT(HandleAdvanceItemClick_DeviceList, EventArgs*));
 	item->SetEditCommitCallback(EVENT(HandleAdvanceItemClick_DeviceList, CtrlEventArgs&));
 	item->SetDeleteCallback(EVENT(HandleAdvanceItemClick_DeviceList, CtrlEventArgs&));
 	return true;
@@ -943,7 +954,7 @@ bool MainWindow::DeviceListRemoveItem(DWORD iIndex) {
 	}
 	return true;
 }
-bool MainWindow::CheckInputIPValid(std::wstring wszip) {
+bool MainWindow::CheckInputIPValid(const std::wstring& wszip) {
 	std::string szip;
 	win32::UnicodeToMBCS(wszip, szip);
 	if (!IsIPv4Valid(szip)) {

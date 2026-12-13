@@ -12,7 +12,11 @@ void Toast::ShowToast(const std::wstring &content, int duration, HWND parent)
 	Toast *toast = new Toast;
 	HWND hWnd = toast->Create(parent, L"", WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX, 0);
 	if (hWnd == NULL)
+	{
+		// 窗口没建出来就不会有 WM_NCDESTROY，OnFinalMessage 里的 delete this 永不执行。
+		delete toast;
 		return;
+	}
 
 	toast->SetContent(content);
 	toast->SetDuration(duration);

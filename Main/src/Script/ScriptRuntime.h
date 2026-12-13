@@ -13,7 +13,7 @@ namespace script {
 /// 进程级脚本运行时（组合根）：
 ///   - 由 MainWindow 在 InitWindow 创建、析构时关闭；
 ///   - 持有 ScriptGuard 与 ScriptEngine，保证确认界面、沙箱、API 的装配只有一处；
-///   - 对外提供 C++ 载入/卸载/调用脚本的入口。
+///   - 对外提供 C++ 启用/禁用/调用/事件入口。
 /// 所有方法必须在 UI 线程调用；Engine 非线程安全。
 /// </summary>
 class ScriptRuntime {
@@ -28,10 +28,14 @@ public:
 	ScriptEngine* Engine();
 	ScriptGuard* Guard();
 
+	bool EnableScript(const std::wstring& filePath, std::string* error);
+	bool DisableScript(const std::wstring& filePath, std::string* error);
+	bool EmitEvent(const std::string& eventType, const ScriptValue& message,
+				   const std::vector<ScriptValue>& args, std::string* error);
+
 	bool LoadScript(const std::string& name, const std::wstring& path, std::string* error);
 	bool LoadScriptSource(const std::string& name, const std::string& source, std::string* error);
 	bool UnloadScript(const std::string& name, std::string* error);
-	bool RunStart(const std::string& name, std::string* error);
 	bool CallGlobal(const std::string& function, const std::vector<ScriptValue>& args,
 					std::vector<ScriptValue>* results, std::string* error);
 	bool CallModule(const std::string& module, const std::string& function, const std::vector<ScriptValue>& args,

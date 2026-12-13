@@ -58,6 +58,34 @@ ScriptGuard* ScriptRuntime::Guard() {
 	return &guard_;
 }
 
+bool ScriptRuntime::EnableScript(const std::wstring& filePath, std::string* error) {
+	ScriptEngine* engine = Engine();
+	if (!engine) {
+		if (error) *error = "脚本运行时尚未初始化";
+		return false;
+	}
+	return engine->EnableScript(filePath, error);
+}
+
+bool ScriptRuntime::DisableScript(const std::wstring& filePath, std::string* error) {
+	ScriptEngine* engine = Engine();
+	if (!engine) {
+		if (error) *error = "脚本运行时尚未初始化";
+		return false;
+	}
+	return engine->DisableScript(filePath, error);
+}
+
+bool ScriptRuntime::EmitEvent(const std::string& eventType, const ScriptValue& message,
+							  const std::vector<ScriptValue>& args, std::string* error) {
+	ScriptEngine* engine = Engine();
+	if (!engine) {
+		if (error) *error = "脚本运行时尚未初始化";
+		return false;
+	}
+	return engine->EmitEvent(eventType, message, args, error);
+}
+
 bool ScriptRuntime::LoadScript(const std::string& name, const std::wstring& path, std::string* error) {
 	ScriptEngine* engine = Engine();
 	if (!engine) {
@@ -83,15 +111,6 @@ bool ScriptRuntime::UnloadScript(const std::string& name, std::string* error) {
 		return false;
 	}
 	return engine->UnloadScript(name, error);
-}
-
-bool ScriptRuntime::RunStart(const std::string& name, std::string* error) {
-	ScriptEngine* engine = Engine();
-	if (!engine) {
-		if (error) *error = "脚本运行时尚未初始化";
-		return false;
-	}
-	return engine->RunStart(name, error);
 }
 
 bool ScriptRuntime::CallGlobal(const std::string& function, const std::vector<ScriptValue>& args,

@@ -44,6 +44,11 @@ Main/
       ├─ ScriptApiHost.{h,cpp}       jk.host：宿主能力
       ├─ ScriptApiFile.{h,cpp}       jk.file：受控文件访问
       ├─ ScriptApiNet.{h,cpp}        jk.net：受控异步 HTTP(S)
+      ├─ ScriptApiEvent.{h,cpp}      jk.event.register/unregister（固定函数）
+      ├─ ScriptEvents.{h,cpp}        事件类型表、OnEnable/OnDisable、事件扩展点
+      ├─ ScriptEventBus.{h,cpp}      事件订阅、C++ 触发、回调分发
+      ├─ ScriptEventTemplate.{h,cpp} 新增事件类型模板（默认不启用）
+      ├─ ScriptApiTemplate.{h,cpp}   新增 API 模块模板（默认不注册）
       ├─ ScriptClasses.{h,cpp}       jk.Process：Lua 可见的 C++ 类
       ├─ ScriptConfirmOverlay.{h,cpp} 主窗口内的模态确认层（不新建原生窗口）
       ├─ ScriptDispatcher.{h,cpp}    后台结果投递到 UI 线程

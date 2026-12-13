@@ -192,6 +192,9 @@ private:
 	CefRect				rect_popup_;	// 当网页的组合框一类的控件弹出时，记录弹出的位置
 	std::set<DWORD>		touch_point_ids_;	// 从本控件开始的多点触控 ID，用于过滤窗口级的 WM_TOUCH
 	std::map<UINT32, POINT>	pointer_points_;	// 已接管的指针 ID -> 最近一次的控件内容区坐标（WM_POINTER 取消事件回退用）
+	// CreateBrowser 是异步的：browser_ 要等 CEF 线程回调后才赋值，仅用 GetBrowser() 判空
+	// 会让同一轮消息里的多次布局重复创建浏览器，这里记录“已请求创建”。
+	bool				browser_creating_ = false;
 };
 
 }

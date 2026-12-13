@@ -58,7 +58,7 @@ void CefControl::Init()
 
 void CefControl::ReCreateBrowser()
 {
-	if (browser_handler_->GetBrowser() == nullptr)
+	if (browser_handler_->GetBrowser() == nullptr && !browser_creating_)
 	{
 		// 使用无窗模式，离屏渲染
 		CefWindowInfo window_info;
@@ -66,7 +66,9 @@ void CefControl::ReCreateBrowser()
 		CefBrowserSettings browser_settings;
 		//browser_settings.file_access_from_file_urls = STATE_ENABLED;
 		//browser_settings.universal_access_from_file_urls = STATE_ENABLED;
-		CefBrowserHost::CreateBrowser(window_info, browser_handler_, L"", browser_settings, nullptr, nullptr);
+		browser_creating_ = true;
+		if (!CefBrowserHost::CreateBrowser(window_info, browser_handler_, L"", browser_settings, nullptr, nullptr))
+			browser_creating_ = false;   // 创建请求被拒绝时允许下次重试
 	}	
 }
 
@@ -79,6 +81,8 @@ void CefControl::SetPos(UiRect rc)
 		// 先登记视图尺寸（内部会派发到 CEF UI 线程），保证 CEF 第一次调用 GetViewRect
 		// 时拿到的不是 0×0；尺寸非空时才真正创建浏览器。
 		browser_handler_->SetViewRect(rc);
+		if (browser_handler_->GetBrowser().get() != nullptr)
+			browser_creating_ = false;
 		if (rc.GetWidth() > 0 && rc.GetHeight() > 0)
 		{
 			ReCreateBrowser();

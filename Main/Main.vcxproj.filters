@@ -49,6 +49,9 @@
     <ClInclude Include="src\Script\ScriptApi.h">
       <Filter>src\Script</Filter>
     </ClInclude>
+    <ClInclude Include="src\Script\ScriptApiEvent.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
     <ClInclude Include="src\Script\ScriptApiFile.h">
       <Filter>src\Script</Filter>
     </ClInclude>
@@ -56,6 +59,9 @@
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="src\Script\ScriptApiNet.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptApiTemplate.h">
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="src\Script\ScriptClasses.h">
@@ -68,6 +74,15 @@
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="src\Script\ScriptEngine.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptEventBus.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptEvents.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptEventTemplate.h">
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="src\Script\ScriptGuard.h">
@@ -361,6 +376,9 @@
     <ClCompile Include="src\Script\ScriptApi.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
+    <ClCompile Include="src\Script\ScriptApiEvent.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
     <ClCompile Include="src\Script\ScriptApiFile.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
@@ -368,6 +386,9 @@
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="src\Script\ScriptApiNet.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptApiTemplate.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="src\Script\ScriptClasses.cpp">
@@ -380,6 +401,15 @@
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="src\Script\ScriptEngine.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptEventBus.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptEvents.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptEventTemplate.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="src\Script\ScriptGuard.cpp">

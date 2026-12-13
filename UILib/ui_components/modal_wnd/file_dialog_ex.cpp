@@ -231,7 +231,15 @@ void CFileDialogEx::SyncShowModal()
 			BIF_DONTGOBELOWDOMAIN | BIF_BROWSEFORCOMPUTER;
 		
 		LPITEMIDLIST idl = ::SHBrowseForFolder(&bi);
-		if (::SHGetPathFromIDList(idl, m_stOFN.lpstrFile)) {
+		const BOOL selected = idl != NULL && ::SHGetPathFromIDList(idl, m_stOFN.lpstrFile);
+		if (idl != NULL)
+		{
+			// SHBrowseForFolder 返回的 PIDL 归调用方所有，必须 CoTaskMemFree；
+			// 旧实现每次选择目录都泄漏一块 shell COM 内存。
+			::CoTaskMemFree(idl);
+			idl = NULL;
+		}
+		if (selected) {
 			StdClosure closure = nbase::Bind(file_dialog_callback2_, true, GetPathName());
 			nbase::ThreadManager::PostTask(kThreadUI, closure);
 		}

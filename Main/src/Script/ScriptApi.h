@@ -10,7 +10,11 @@ namespace script {
 
 /// <summary>
 /// 内置 API 的统一注册入口与注册期辅助函数。
-/// 拆分：Host（宿主能力）、File（受控文件）、Net（受控网络）、Classes（Lua 可见的 C++ 类）。
+/// 拆分：Host（宿主能力）、File（受控文件）、Net（受控网络）、Event（固定事件 API）、Classes（Lua 可见的 C++ 类）。
+///
+/// [[脚本 API 扩展点]]
+///   新增模块：复制 ScriptApiTemplate.{h,cpp} -> 在 ScriptApi.cpp 的
+///   [[脚本 API 扩展点]] 处注册 -> 同步 docs/12-script.md 的 API 表。
 /// </summary>
 namespace Api {
 
