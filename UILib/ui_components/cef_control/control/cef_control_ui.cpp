@@ -138,15 +138,19 @@ void CefControl::Paint(IRenderContext* pRender, const UiRect& rcPaint)
 	if (dc_cef_.IsValid() && browser_handler_.get() && browser_handler_->GetBrowser().get())
 	{
 		// 绘制cef PET_VIEW类型的位图
-		const int viewWidth = (std::min)(dc_cef_.GetWidth(), m_rcItem.GetWidth());
-		const int viewHeight = (std::min)(dc_cef_.GetHeight(), m_rcItem.GetHeight());
-		if (viewWidth > 0 && viewHeight > 0)
+		// 缩放窗口/控件时，CEF 按新尺寸渲染出来的帧是异步到达的，这段时间位图尺寸和
+		// 控件尺寸并不一致。若只按 min() 画左上角一块，剩余区域会露出背景，快速拖拽
+		// 时新旧尺寸的帧交替出现，看起来就是画面被“撕裂”。这里始终把整帧铺满控件：
+		// 尺寸一致时就是 1:1 拷贝、不产生缩放；尺寸不一致时先拉伸顶住，等新帧到达后
+		// 自动恢复清晰。
+		const int viewWidth = dc_cef_.GetWidth();
+		const int viewHeight = dc_cef_.GetHeight();
+		if (viewWidth > 0 && viewHeight > 0 && !m_rcItem.IsRectEmpty())
 		{
-			pRender->DrawPixels(UiRect(m_rcItem.left, m_rcItem.top,
-				m_rcItem.left + viewWidth, m_rcItem.top + viewHeight),
+			pRender->DrawPixels(m_rcItem,
 				UiRect(0, 0, viewWidth, viewHeight),
-				dc_cef_.GetBits(), dc_cef_.GetWidth(), dc_cef_.GetHeight(),
-				dc_cef_.GetWidth() * 4, true);
+				dc_cef_.GetBits(), viewWidth, viewHeight,
+				viewWidth * 4, true);
 		}
 
 		// 绘制cef PET_POPUP类型的位图

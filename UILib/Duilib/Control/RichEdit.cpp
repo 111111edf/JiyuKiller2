@@ -2734,23 +2734,16 @@ void RichEdit::Paint(IRenderContext* pRender, const UiRect& rcPaint)
         const int surfaceHeight = rc.GetHeight();
         const bool sameSize = m_textSurfaceValid &&
             surfaceWidth == m_textSurfaceWidth && surfaceHeight == m_textSurfaceHeight;
-        const bool interactive = GetWindow() && GetWindow()->IsInteractiveResize();
         if (surfaceWidth > 0 && surfaceHeight > 0) {
             const UiRect surfaceRect(rc.left, rc.top, rc.left + surfaceWidth, rc.top + surfaceHeight);
 
-            // Reuse the rendered surface while nothing changed. During an
-            // interactive resize, stretch the previous frame until the drag
-            // ends; re-rendering the text on every WM_SIZE is far more costly
-            // than a temporary scale.
+            // Reuse the rendered surface only while both the content and the
+            // size are unchanged. During an interactive resize the control size
+            // changes on every WM_SIZE, so the text is re-rendered at the new
+            // size on every frame (no temporary scale of the previous frame).
             if (m_textSurfaceValid && !m_textSurfaceDirty && sameSize) {
                 pRender->DrawPixels(surfaceRect, UiRect(), m_textSurface.bits,
                     surfaceWidth, surfaceHeight, surfaceWidth * 4, true);
-            }
-            else if (m_textSurfaceValid && interactive && !sameSize) {
-                pRender->DrawPixels(surfaceRect,
-                    UiRect(0, 0, m_textSurfaceWidth, m_textSurfaceHeight),
-                    m_textSurface.bits, m_textSurfaceWidth, m_textSurfaceHeight,
-                    m_textSurfaceWidth * 4, true);
             }
             else if (m_textSurface.Ensure(surfaceWidth, surfaceHeight)) {
                 const CPoint origin = pRender->GetWindowOrg();

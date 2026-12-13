@@ -328,7 +328,10 @@ protected:
 	HWND					hwnd_;
 	HandlerDelegate*		handle_delegate_;
 	RECT					rect_cef_control_;
-	std::string				paint_buffer_;
+	// OnPaint 每帧的像素数据（CEF 线程写入、UI 线程读取）。用一组缓冲轮转，
+	// 既避免和下一帧竞争（撕裂），也避免每帧重新分配一大块内存。
+	std::vector<std::shared_ptr<std::string>> paint_frames_;
+	size_t					paint_frame_cursor_ = 0;
 	bool					is_focus_oneditable_field_;
 	UnregistedCallbackList<StdClosure>	task_list_after_created_;
 

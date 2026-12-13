@@ -12,6 +12,11 @@
 
 namespace nim_comp
 {
+namespace {
+	// OnPaint 帧缓冲池的上限：UI 线程长时间不消费时最多积压这么多帧
+	const size_t kMaxPaintFrames = 3;
+}
+
 BrowserHandler::BrowserHandler()
 {
 	handle_delegate_ = NULL;
@@ -282,17 +287,42 @@ void BrowserHandler::OnPaint(CefRefPtr<CefBrowser> browser,
 	int width,
 	int height)
 {
-	if (handle_delegate_)
-	{
-		// 多线程消息循环模式中，OnPaint在Cef的线程被触发，这时把数据保存到paint_buffer_中，跳转到UI线程执行渲染操作。
-		// 这里不对paint_buffer_加锁，即使两个线程操作paint_buffer_发生竞争，也只是让某一次渲染效果有瑕疵，不会崩溃，这个瑕疵是可以接受的
-		int buffer_length = width * height * 4;
-		if (buffer_length > (int)paint_buffer_.size())
-			paint_buffer_.resize(buffer_length + 1);
-		memcpy(&paint_buffer_[0], (char*)buffer, width * height * 4);
+	HandlerDelegate* delegate = handle_delegate_;
+	if (delegate == nullptr || buffer == nullptr || width <= 0 || height <= 0)
+		return;
 
-		nbase::ThreadManager::PostTask(kThreadUI, nbase::Bind(&HandlerDelegate::OnPaint, handle_delegate_, browser, type, dirtyRects, &paint_buffer_, width, height));
+	// 多线程消息循环模式下，OnPaint 在 CEF 线程触发，真正的绘制在 UI 线程执行。
+	// 每帧都要拿一份不会被后续帧覆盖的数据：如果复用同一个成员缓冲，拖拽缩放窗口时
+	// CEF 会连续产出多帧，UI 线程读上一帧的同时 CEF 线程正在写下一帧（尺寸变化时还会
+	// 重新分配，让已投递的指针直接悬空），画出来的图像会一半来自旧帧、一半来自新帧，
+	// 也就是看到的“撕裂”。
+	// 这里用一组缓冲轮转：池里每个缓冲的引用计数为 1 表示当前没有待渲染的任务占用它，
+	// 可以直接复用（resize 到相同尺寸不会重新分配，也不清零），避免每帧都 malloc 一大块。
+	const size_t frame_size = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+
+	std::shared_ptr<std::string> frame;
+	const size_t pool_size = paint_frames_.size();
+	for (size_t i = 0; i < pool_size; ++i) {
+		const size_t index = (paint_frame_cursor_ + i) % pool_size;
+		if (paint_frames_[index].use_count() == 1) {
+			frame = paint_frames_[index];
+			paint_frame_cursor_ = index + 1;
+			break;
+		}
 	}
+	if (!frame) {
+		// 缓冲全部在渲染队列里：丢掉这一帧，等 UI 线程追上，避免内存无上限增长。
+		if (pool_size >= kMaxPaintFrames)
+			return;
+		frame = std::make_shared<std::string>();
+		paint_frames_.push_back(frame);
+	}
+	frame->resize(frame_size);
+	::memcpy(&(*frame)[0], buffer, frame_size);
+
+	nbase::ThreadManager::PostTask(kThreadUI, [delegate, browser, type, dirtyRects, frame, width, height]() {
+		delegate->OnPaint(browser, type, dirtyRects, frame.get(), width, height);
+	});
 }
 
 bool BrowserHandler::StartDragging(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDragData> drag_data, CefRenderHandler::DragOperationsMask allowed_ops, int x, int y)
