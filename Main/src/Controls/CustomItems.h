@@ -74,32 +74,27 @@ typedef std::function<bool(CtrlEventArgs& Args)> CtrlEvent;
 class CustomItem {
 public:
 	virtual ~CustomItem() = default;
-
 	/// <summary>
 	/// 取复合项类型
 	/// </summary>
 	/// <returns>复合项类型</returns>
 	ControlType GetItemType() const { return ItemType; }
-
 	/// <summary>
 	/// 取自身控件指针（多继承下用于取回 duilib 控件接口）
 	/// </summary>
 	/// <returns>控件指针</returns>
 	virtual Control* GetControl() = 0;
 	virtual const Control* GetControl() const = 0;
-
 	/// <summary>
 	/// 置事件回调
 	/// </summary>
 	/// <param name="Val">事件回调</param>
 	void SetEvent(CtrlEvent Val) { CallBack = std::move(Val); }
-
 	/// <summary>
 	/// 置标志（进程 ID 等整型负载）
 	/// </summary>
 	/// <param name="Val">标志</param>
 	void SetFlag(ULONG_PTR Val) { uFlag = Val; }
-
 	/// <summary>
 	/// 取标志
 	/// </summary>
@@ -113,9 +108,10 @@ protected:
 	/// <returns>true：已处理，false：未处理</returns>
 	bool Dispatch(EventArgs* Msg);
 
-	ControlType ItemType = ControlType::TypeNone;
-	CtrlEvent   CallBack;
-	ULONG_PTR   uFlag = 0;
+	ControlType	ItemType = ControlType::TypeNone;
+	CtrlEvent	CallBack;
+	ULONG_PTR	uFlag = 0;
+	bool		Enabled = true;
 };
 
 namespace custom_item_detail {
@@ -153,11 +149,9 @@ public:
 			this->AttachClick(EVENT(OnItemEvent, EventArgs*));
 		}
 	}
-	~CustomBaseItem() override = default;
-
-	Control* GetControl() override { return this; }
-	const Control* GetControl() const override { return this; }
-
+	inline virtual ~CustomBaseItem() override = default;
+	inline Control* GetControl() override { return this; }
+	inline const Control* GetControl() const override { return this; }
 	/// <summary>
 	/// duilib 控件事件入口。
 	/// 没有通过 SetEvent 订阅时返回 true（不消费事件）：事件分发器（CEventSource）
@@ -165,7 +159,17 @@ public:
 	/// </summary>
 	/// <param name="Args">duilib 控件事件</param>
 	/// <returns>true：继续传递；false：已消费</returns>
-	bool OnItemEvent(EventArgs* Args) { return CallBack ? Dispatch(Args) : true; }
+	inline bool OnItemEvent(EventArgs* Args) { return CallBack ? Dispatch(Args) : true; }
+	/// <summary>
+	/// 置控件启用状态
+	/// </summary>
+	/// <param name="Val">true：启用，false：禁用</param>
+	inline virtual void SetEnabled(bool bEnabled) override {
+		Control::SetEnabled(bEnabled);
+		UpdateEnabled();
+	}
+protected:
+	virtual void UpdateEnabled() { };
 };
 
 typedef LabelTemplate<VBox>  LabelVBox;
@@ -206,55 +210,46 @@ class CustomCommonItem : public CustomBaseItem<HBox> {
 public:
 	CustomCommonItem();
 	~CustomCommonItem() override = default;
-
 	/// <summary>
 	/// 置标题
 	/// </summary>
 	/// <param name="Val">欲设置的标题文本</param>
 	void SetTitleText(const std::wstring& Val);
-
 	/// <summary>
 	/// 置标题本地化ID
 	/// </summary>
 	/// <param name="Val">欲设置的标题本地化ID</param>
 	void SetTitleTextId(const std::wstring& Val);
-
 	/// <summary>
 	/// 取标题
 	/// </summary>
 	/// <returns>标题</returns>
 	std::wstring GetTitleText() const;
-
 	/// <summary>
 	/// 置注释内容
 	/// </summary>
 	/// <param name="Val">欲设置的注释内容文本</param>
 	void SetContentText(const std::wstring& Val);
-
 	/// <summary>
 	/// 置注释内容本地化ID
 	/// </summary>
 	/// <param name="Val">欲设置的注释内容本地化ID</param>
 	void SetContentTextId(const std::wstring& Val);
-
 	/// <summary>
 	/// 取注释内容
 	/// </summary>
 	/// <returns>注释内容</returns>
 	std::wstring GetContentText() const;
-
 	/// <summary>
 	/// 置图标
 	/// </summary>
 	/// <param name="Val">要设置的图标路径</param>
 	void SetIcon(const std::wstring& Val);
-
 	/// <summary>
 	/// 取图标
 	/// </summary>
 	/// <returns>图标路径</returns>
 	std::wstring GetIcon() const;
-
 	/// <summary>
 	/// 置 XML 属性
 	/// </summary>
@@ -262,6 +257,7 @@ public:
 	/// <param name="Value">属性值</param>
 	void SetAttribute(const std::wstring& Name, const std::wstring& Value) override;
 protected:
+	virtual void UpdateEnabled() override;
 	VBox*    TitleTextContainer;
 	Label*   TitleLabel;
 	Label*   ContentLabel;
@@ -273,25 +269,21 @@ class CustomSwitch : public CustomCommonItem {
 public:
 	CustomSwitch();
 	~CustomSwitch() override = default;
-
 	/// <summary>
 	/// 置开关选中状态
 	/// </summary>
 	/// <param name="Val">true：打开，false：关闭</param>
 	void Check(const bool Val);
-
 	/// <summary>
 	/// 取开关选中状态
 	/// </summary>
 	/// <returns>true：打开，false：关闭</returns>
 	bool Check();
-
 	/// <summary>
 	/// 取开关选中状态
 	/// </summary>
 	/// <returns>true：打开，false：关闭</returns>
 	bool GetCheck();
-
 	/// <summary>
 	/// 置 XML 属性
 	/// </summary>
@@ -299,6 +291,7 @@ public:
 	/// <param name="Value">属性值</param>
 	void SetAttribute(const std::wstring& Name, const std::wstring& Value) override;
 protected:
+	virtual void UpdateEnabled() override;
 	CheckBox* Switch;
 	VBox*     SwitchContainer;
 };
@@ -308,25 +301,21 @@ class CustomButton : public CustomCommonItem {
 public:
 	CustomButton();
 	~CustomButton() override = default;
-
 	/// <summary>
 	/// 置按钮文本
 	/// </summary>
 	/// <param name="Val">欲设置的按钮文本</param>
 	void SetButtonText(const std::wstring& Val);
-
 	/// <summary>
 	/// 置按钮文本本地化ID
 	/// </summary>
 	/// <param name="Val">欲设置的按钮文本本地化ID</param>
 	void SetButtonTextId(const std::wstring& Val);
-
 	/// <summary>
 	/// 取按钮文本
 	/// </summary>
 	/// <returns>按钮文本</returns>
 	std::wstring GetButtonText() const;
-
 	/// <summary>
 	/// 置 XML 属性
 	/// </summary>
@@ -334,8 +323,9 @@ public:
 	/// <param name="Value">属性值</param>
 	void SetAttribute(const std::wstring& Name, const std::wstring& Value) override;
 protected:
-	Button* Button;
-	VBox*   ButtonContainer;
+	virtual void UpdateEnabled() override;
+	Button*			Button;
+	VBox*			ButtonContainer;
 };
 
 /// 热键项：标题 + 热键按键序列 + 编辑/清除/取消/应用按钮
@@ -343,63 +333,73 @@ class CustomhKeyPanel : public CustomCommonItem {
 public:
 	CustomhKeyPanel();
 	~CustomhKeyPanel() override = default;
-
 	/// <summary>
 	/// 置接收修改的热键对象指针
 	/// </summary>
 	/// <param name="Dest">接收修改的热键对象指针</param>
 	/// <returns>true：成功，false：失败</returns>
 	bool SetDesthKey(CustomhKey* Dest);
-
 	/// <summary>
 	/// 取接收修改的热键对象指针
 	/// </summary>
 	/// <returns>接收修改的热键对象指针</returns>
 	CustomhKey* GetDesthKey() const;
-
 	/// <summary>
 	/// 取消获取焦点（结束热键录入并放弃未应用的修改）
 	/// </summary>
 	void KillFocus();
 protected:
+	virtual void UpdateEnabled() override;
 	/// <summary>
 	/// 冒泡的按键事件：录入热键
 	/// </summary>
 	/// <param name="Args">按键事件</param>
 	/// <returns>true：已处理，false：未处理</returns>
 	bool OnKeyDown(EventArgs* Args);
-
 	/// <summary>
 	/// 内部按钮事件
 	/// </summary>
 	/// <param name="Msg">控件事件</param>
 	/// <returns>true：已处理，false：未处理</returns>
 	bool OnButtonEvent(EventArgs* Msg);
-
+	/// <summary>
+	/// 添加快捷键
+	/// </summary>
+	/// <param name="Key">键代码</param>
 	void AddDisplayKey(int Key);
-	// 清除在界面显示的所有快捷键
+	/// <summary>
+	/// 清除在界面显示的所有快捷键
+	/// </summary>
 	void ClearDisplayKey();
-
+	/// <summary>
+	/// 更新显示快捷键
+	/// </summary>
 	void UpdateDisplayKey();
-	// 应用更改
+	/// <summary>
+	/// 提交快捷键的更改
+	/// </summary>
 	void ApplyKey();
-	// 获取快捷键
+	/// <summary>
+	/// 取回绑定目标快捷键内容
+	/// </summary>
 	void GetKey();
-
+	/// <summary>
+	/// 更新操作按钮的图标
+	/// </summary>
 	void UpdateButtonIcon();
 
-	HBox*       DisplayKeys;
-	VBox*       DisplayKeysContainer;
-	HBox*       ToolButtons;
-	VBox*       ToolButtonsContainer;
-	Button*     ButtonClear;
-	Button*     ButtonApply;
-	Button*     ButtonCancel;
-	CustomhKey  hKey;
-	CustomhKey* pDesthKey;
-	Control*    Space1;
-	Control*    Space2;
-	bool        IsModifinghKey;
+	HBox*			DisplayKeys;
+	VBox*			DisplayKeysContainer;
+	HBox*			ToolButtons;
+	VBox*			ToolButtonsContainer;
+	Button*			ButtonClear;
+	Button*			ButtonApply;
+	Button*			ButtonCancel;
+	CustomhKey		hKey;
+	CustomhKey*		pDesthKey;
+	Control*		Space1;
+	Control*		Space2;
+	bool			IsModifinghKey;
 };
 
 /// 下拉框项：标题 + 说明 + 下拉框
@@ -407,32 +407,27 @@ class CustomCombo : public CustomCommonItem {
 public:
 	CustomCombo();
 	~CustomCombo() override = default;
-
 	/// <summary>
 	/// 置下拉框列表内容
 	/// </summary>
 	/// <param name="Val">下拉框列表内容</param>
 	void SetComboList(const std::vector<std::wstring>& Val);
-
 	/// <summary>
 	/// 置下拉框列表内容（本地化文本，按空格分隔）
 	/// </summary>
 	/// <param name="TextId">本地化ID</param>
 	void SetComboListId(const std::wstring& TextId);
-
 	/// <summary>
 	/// 取下拉框选中的内容索引
 	/// </summary>
 	/// <returns>下拉框选中的内容索引</returns>
 	DWORD GetComboCurSel();
-
 	/// <summary>
 	/// 置下拉框选中的内容索引
 	/// </summary>
 	/// <param name="Val">欲设置的下拉框选中的内容索引</param>
 	/// <returns>true：成功，false：失败</returns>
 	bool SetComboCurSel(int Val);
-
 	/// <summary>
 	/// 置 XML 属性
 	/// </summary>
@@ -440,9 +435,11 @@ public:
 	/// <param name="Value">属性值</param>
 	void SetAttribute(const std::wstring& Name, const std::wstring& Value) override;
 protected:
-	Combo*   Combo_;
-	VBox*    ComboContainer;
-	ListBox* ComboList;
+	virtual void UpdateEnabled() override;
+
+	Combo*		Combo_;
+	VBox*		ComboContainer;
+	ListBox*	ComboList;
 };
 
 /// 输入框项：标题 + 说明 + 输入框
@@ -488,6 +485,8 @@ public:
 	/// <param name="Value">属性值</param>
 	void SetAttribute(const std::wstring& Name, const std::wstring& Value) override;
 protected:
+	virtual void UpdateEnabled() override;
+
 	RichEdit* Edit;
 	VBox*     EditContainer;
 };
@@ -512,7 +511,6 @@ public:
 	/// </summary>
 	/// <param name="Val">欲设置的标题文本</param>
 	void SetTitle(const std::wstring& Val);
-
 	/// <summary>
 	/// 置标题本地化ID
 	/// </summary>
@@ -530,8 +528,10 @@ public:
 	/// <param name="Value">属性值</param>
 	void SetAttribute(const std::wstring& Name, const std::wstring& Value) override;
 protected:
-	Button*   BackButton;
-	Label*    Title;
+	virtual void UpdateEnabled() override;
+
+	Button*		BackButton;
+	Label*		Title;
 };
 
 /// 单行列表项（悬停该控件时在最右边显示删除、编辑按钮，单击删除按钮后删除自身，单击编辑按钮可以编辑内容）
@@ -647,15 +647,16 @@ protected:
 	/// <param name="Msg">控件消息</param>
 	/// <returns>true：已处理，false：未处理</returns>
 	bool OnEditEvent(EventArgs* Msg);
+	virtual void UpdateEnabled() override;
 	virtual bool MouseEnter(EventArgs& msg) override;
 	virtual bool MouseLeave(EventArgs& msg) override;
-	bool EnableToolButton;
-	bool EnableCheckIcon;
-	RichEdit* Edit;
-	Label* Title;
-	CheckBox* CheckIcon;
-	Button* EditButton;
-	Button* DeleteButton;
-	CtrlEvent EditCommitCallback_;
-	CtrlEvent DeleteCallback_;
+	bool		EnableToolButton;
+	bool		EnableCheckIcon;
+	RichEdit*	Edit;
+	Label*		Title;
+	CheckBox*	CheckIcon;
+	Button*		EditButton;
+	Button*		DeleteButton;
+	CtrlEvent	EditCommitCallback_;
+	CtrlEvent	DeleteCallback_;
 };

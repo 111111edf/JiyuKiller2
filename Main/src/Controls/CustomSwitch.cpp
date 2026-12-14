@@ -32,3 +32,7 @@ void CustomSwitch::SetAttribute(const std::wstring& Name, const std::wstring& Va
 	if (Name == L"selected") Check(Value == L"true");
 	else CustomCommonItem::SetAttribute(Name, Value);
 }
+void CustomSwitch::UpdateEnabled() {
+	SwitchContainer->SetEnabled(m_bEnabled);
+	Switch->SetEnabled(m_bEnabled);
+}

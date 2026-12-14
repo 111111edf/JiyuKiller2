@@ -40,6 +40,7 @@
 #include <chrono>
 #include <iomanip>
 #include <mutex>
+#include <functional>
 #include <vector>
 #include <cstring>
 #include <unordered_map>
@@ -174,6 +175,10 @@ struct TagConfig
 class Logger
 {
 public:
+    // 日志回调：在日志实际输出（通过级别/标签过滤）后调用，
+    // 入参为一行日志文本（已去除 ANSI 颜色控制码、不含换行符）。
+    using LogCallback = std::function<void(const std::string &)>;
+
     static std::string StripAnsi(const std::string& s) {
         std::string out;
         out.reserve(s.size());
@@ -224,54 +229,7 @@ public:
     // 设置日志文件路径（自动管理文件）
     bool setLogFile(const std::string& file_path, bool append = true) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-
-        try {
-            // 关闭当前文件（如果有）
-            file_output_.reset();
-
-            // 判断是否需要写 BOM：
-            // - 非追加模式会清空文件，必定需要
-            // - 追加模式下，文件不存在或为空时才需要
-            bool need_bom = !append;
-            if (append) {
-                std::ifstream probe(file_path, std::ios::binary | std::ios::ate);
-                if (!probe.is_open()) {
-                    need_bom = true; // 文件不存在，稍后会被创建
-                }
-                else {
-                    auto size = probe.tellg();
-                    need_bom = (size == std::streampos(0)); // 空文件
-                }
-            }
-
-            // 打开新文件
-            auto mode = std::ios::out | std::ios::ate;
-            if (append) {
-                mode |= std::ios::app;
-            }
-
-            auto new_file = std::unique_ptr<std::ofstream>(new std::ofstream(file_path, mode));
-            if (!new_file->is_open()) {
-                return false;
-            }
-
-            // 写 UTF-8 BOM，保证记事本能识别为 UTF-8
-            if (need_bom) {
-                const char utf8_bom[] = "\xEF\xBB\xBF";
-                new_file->write(utf8_bom, sizeof(utf8_bom) - 1);
-                new_file->flush();
-                if (!*new_file) {
-                    return false; // 写 BOM 失败，不接管该文件
-                }
-            }
-
-            file_output_ = std::move(new_file);
-            file_path_ = file_path;
-            return true;
-        }
-        catch (...) {
-            return false;
-        }
+        return setLogFileLocked(file_path, append);
     }
     // 设置日志目录（自动创建目录）
     bool setLogDirectory(const std::string &dir_path,
@@ -280,6 +238,9 @@ public:
                          bool daily_rotation = false)
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
+
+        if (dir_path.empty())
+            return false;
 
         try
         {
@@ -324,8 +285,8 @@ public:
             }
             full_path += filename;
 
-            // 设置日志文件
-            return setLogFile(full_path, append);
+            // 设置日志文件（调用方已持有 mutex_，这里不再重复加锁）
+            return setLogFileLocked(full_path, append);
         }
         catch (...)
         {
@@ -398,6 +359,21 @@ public:
         show_tags_ = enabled;
     }
 
+    // 设置/清除日志回调（传入空回调等价于清除）。
+    // 回调在写日志的线程上执行，且不持有日志库内部锁；
+    // 回调内不要再次写日志，避免递归。
+    void setLogCallback(LogCallback callback)
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        log_callback_ = std::move(callback);
+    }
+
+    void clearLogCallback()
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        log_callback_ = nullptr;
+    }
+
     // 获取当前日志文件路径
     std::string getLogFilePath() const
     {
@@ -409,7 +385,8 @@ public:
     void log(LogLevel level, const std::string &color, const std::string &tag, const std::string &file, int line, const std::string &function,
              const char* format, ...)
     {
-        if (level == LogLevel::OFF)
+        // 非法级别/空格式串直接忽略，避免越界访问 levelToString 的静态表或解引用空指针
+        if (!format || level == LogLevel::OFF || level < LogLevel::Trace || level > LogLevel::Fatal)
             return;
 
         // 检查标签是否启用
@@ -521,6 +498,7 @@ public:
             log_entry = log_stream.str();
         }
 
+        LogCallback callback;
         {
             std::lock_guard<std::recursive_mutex> lock(mutex_);
 
@@ -545,6 +523,21 @@ public:
 
                     file_output_->flush();
                 }
+            }
+
+            callback = log_callback_;
+        }
+
+        // 回调放在锁外执行：回调中调用其他接口不会死锁；
+        // 回调抛出的异常不得影响正常日志流程。
+        if (callback)
+        {
+            try
+            {
+                callback(StripAnsi(log_entry));
+            }
+            catch (...)
+            {
             }
         }
     }
@@ -575,6 +568,59 @@ private:
     {
         // 自动关闭文件
         file_output_.reset();
+    }
+
+    // 调用方必须已持有 mutex_；用于避免 setLogDirectory 内重复加锁
+    bool setLogFileLocked(const std::string& file_path, bool append)
+    {
+        try {
+            // 关闭当前文件（如果有）
+            file_output_.reset();
+            file_path_.clear();
+
+            // 判断是否需要写 BOM：
+            // - 非追加模式会清空文件，必定需要
+            // - 追加模式下，文件不存在或为空时才需要
+            bool need_bom = !append;
+            if (append) {
+                std::ifstream probe(file_path, std::ios::binary | std::ios::ate);
+                if (!probe.is_open()) {
+                    need_bom = true; // 文件不存在，稍后会被创建
+                }
+                else {
+                    auto size = probe.tellg();
+                    need_bom = (size == std::streampos(0)); // 空文件
+                }
+            }
+
+            // 打开新文件
+            auto mode = std::ios::out | std::ios::ate;
+            if (append) {
+                mode |= std::ios::app;
+            }
+
+            auto new_file = std::unique_ptr<std::ofstream>(new std::ofstream(file_path, mode));
+            if (!new_file->is_open()) {
+                return false;
+            }
+
+            // 写 UTF-8 BOM，保证记事本能识别为 UTF-8
+            if (need_bom) {
+                const char utf8_bom[] = "\xEF\xBB\xBF";
+                new_file->write(utf8_bom, sizeof(utf8_bom) - 1);
+                new_file->flush();
+                if (!*new_file) {
+                    return false; // 写 BOM 失败，不接管该文件
+                }
+            }
+
+            file_output_ = std::move(new_file);
+            file_path_ = file_path;
+            return true;
+        }
+        catch (...) {
+            return false;
+        }
     }
 
     // 检查目录是否存在
@@ -742,9 +788,17 @@ private:
     // 日志级别转字符串
     const std::string levelToString(LogLevel level)
     {
-        static const std::string buffer[] = {
-            "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL", "OFF"};
-        return buffer[static_cast<int>(level)];
+        switch (level)
+        {
+        case LogLevel::Trace: return "TRACE";
+        case LogLevel::Debug: return "DEBUG";
+        case LogLevel::Info:  return "INFO";
+        case LogLevel::Warn:  return "WARN";
+        case LogLevel::Error: return "ERROR";
+        case LogLevel::Fatal: return "FATAL";
+        case LogLevel::OFF:   return "OFF";
+        default:              return "UNKNOWN";
+        }
     }
 
     // 获取日志级别颜色
@@ -798,6 +852,7 @@ private:
     LocationDisplayMode location_mode_;
     std::string base_path_;
     bool show_tags_;
+    LogCallback log_callback_;
 
     mutable std::recursive_mutex mutex_;
 };

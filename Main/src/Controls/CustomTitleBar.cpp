@@ -41,3 +41,7 @@ void CustomTitleBar::SetAttribute(const std::wstring& Name, const std::wstring& 
 	else if (Name == L"backbutton") SetBackButtonVisible(Value == L"true");
 	else CustomBaseItem<HBox>::SetAttribute(Name, Value);
 }
+void CustomTitleBar::UpdateEnabled() {
+	BackButton->SetEnabled(m_bEnabled);
+	Title->SetEnabled(m_bEnabled);
+}

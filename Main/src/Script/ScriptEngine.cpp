@@ -394,7 +394,7 @@ bool ScriptEngine::HasModuleFunction(const std::string& module, const std::strin
 	return found;
 }
 
-std::string ScriptEngine::ModuleNameFromPath(const std::wstring& filePath) const {
+std::string ScriptEngine::ModuleNameFromPath(const std::wstring& filePath) {
 	nbase::PathString fileName;
 	if (!nbase::FilePathApartFileName(nbase::PathString(filePath), fileName)) return std::string();
 	const size_t dot = fileName.find_last_of(L'.');

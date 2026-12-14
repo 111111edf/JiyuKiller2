@@ -60,6 +60,8 @@ public:
 	bool HasScript(const std::string& name) const;
 	/// 模块表上是否存在指定函数
 	bool HasModuleFunction(const std::string& module, const std::string& function) const;
+	/// 文件主名（去扩展名）作为模块名；失败返回空（脚本列表与启用/禁用共用同一规则）
+	static std::string ModuleNameFromPath(const std::wstring& filePath);
 
 	bool CallGlobal(const std::string& function, const std::vector<ScriptValue>& args,
 					std::vector<ScriptValue>* results, std::string* error);
@@ -89,8 +91,6 @@ private:
 	bool CallOnStack(int base, int argumentCount, std::vector<ScriptValue>* results, std::string* error);
 	std::string TakeErrorTraceback();
 	bool NormalizeRoot(const std::wstring& root, std::wstring* normalized);
-	/// 文件主名（去扩展名）作为模块名；失败返回空
-	std::string ModuleNameFromPath(const std::wstring& filePath) const;
 
 	lua_State* state_ = nullptr;
 	ScriptGuard* guard_ = nullptr;

@@ -27,6 +27,8 @@
 | `ScriptEventTemplate.*` | **新增事件类型的模板（默认不启用）** |
 | `ScriptClasses.*` | `jk.Process`：Lua 可见的 C++ 类（LuaBridge） |
 | `ScriptApiTemplate.*` | **新增 API 模块的模板（默认不注册）** |
+| `ScriptCatalog.*` | 列出脚本根目录顶层 `*.lua`（不递归；供插件列表使用） |
+| `ScriptMetadata.*` | 解析脚本顶部 `@title` / `@comment` 元数据（容忍常见拼写错误） |
 | `ScriptConfirmOverlay.*` | 主窗口内的模态确认层（`Main.xml` 浮动层） |
 | `ScriptDispatcher.*` | 后台结果投递到 UI 线程 |
 | `ScriptRuntime.*` | 组合根：`ScriptGuard + ScriptEngine + 确认层 + 投递器` |
@@ -266,7 +268,7 @@ Lua 调用 jk.file.* / jk.net.http / jk.host.open_video
 
 ## 7. 测试脚本与验证
 
-测试脚本位于 `<程序目录>\scripts\test.lua`（配套 `helper.lua`），入口：
+测试脚本位于 `<程序目录>\scripts\test.lua`（配套 `lib/helper.lua`；`lib/` 是模块子目录，不出现在插件列表），入口：
 
 ```lua
 M.RunAll(selfPid, filePath, httpUrl) -- 返回 { total, passed, failed, skipped, items }
@@ -297,8 +299,9 @@ msbuild Temp\ScriptProbe\ScriptProbe.vcxproj /p:Configuration=Release /p:Platfor
 Temp\ScriptProbe\bin\ScriptProbe.exe
 ```
 
-最近一次结果（2026-12-13）：`test.lua` 76 项（71 通过、0 失败、5 跳过），probe 自身 38 项全部通过，
-本地 HTTP 回调 status=200/body=OK。另验证了完整生命周期：
+最近一次结果（2026-12-15）：`test.lua` 76 项（71 通过、0 失败、5 跳过），probe 自身 45 项全部通过，
+本地 HTTP 回调 status=200/body=OK；`ParseScriptMetadata` 的 title/comment、拼写容错、多行值与
+`ListScriptFiles` 的顶层过滤（不包含 `lib/helper.lua`）也各有独立检查。另验证了完整生命周期：
 
 * `EnableScript(test.lua)` 调用 `OnEnable`，`OnEnable` 通过 `jk.event.register("message", "OnMessage")`
   注册事件；
@@ -443,8 +446,56 @@ luabridge::getGlobalNamespace(L)
 | `Main/src/Script/ScriptSandbox.cpp` | 沙箱裁剪、受限 `load/require` |
 | `Main/src/Script/ScriptGuard.{h,cpp}` | 授权键、会话缓存、`IConfirmSink` |
 | `Main/src/Script/ScriptEngine.{h,cpp}` | VM 生命周期、`LoadScript`、`CallModule`、错误与重入 |
+| `Main/src/Script/ScriptMetadata.{h,cpp}` | 元数据解析（`@title`/`@comment`，拼写容错、多行值） |
+| `Main/src/Script/ScriptCatalog.{h,cpp}` | 顶层脚本文件枚举（插件列表数据源） |
 | `Main/src/Script/ScriptConfirmOverlay.cpp` | 主窗口内模态确认层 |
 | `Main/src/Script/ScriptApiNet.cpp` | 异步 HTTP、回调引用、取消 |
 | `Main/resources/themes/default/MainWindow/Main.xml` | `ScriptConfirmLayer` 等确认层控件 |
 | `Run/<Config>_<Platform>/scripts/test.lua` | 分项测试脚本（`RunAll`） |
 | `Temp/ScriptProbe/` | 不依赖 Main 的自动验证程序 |
+
+## 11. 脚本元数据与插件列表
+
+### 11.1 元数据块
+
+脚本可在文件最顶部写：
+
+```lua
+--[[
+@title 标题
+@comment 简介
+--]]
+```
+
+* 解析器：`ScriptMetadata::ParseScriptMetadata`（纯函数，UTF-8 源码；只认文件开头、跳过 BOM/空白后的第一个
+  `--[[ ... --]]` 块）。
+* `@title` 标题；`@comment` 简介。字段名大小写不敏感；`@comment` 容忍常见拼写错误：
+  `@coment`、`@commet`、`@comments`、`@commnet`、`@commment`、`@commentt`。
+* 值可写在字段同一行，也可续写在后续行（直到下一个 `@` 字段或 `--]]`），多行以空格连接。
+* 标题缺失时列表显示“未命名脚本”；简介缺失时内容标签显示文件名（含 `.lua`）。有元数据时按元数据原样显示。
+* `ReadScriptMetadata` 只读取文件前 16KB，避免为刷新列表读整份脚本。
+
+### 11.2 插件列表（MainWindow）
+
+* 数据源：`ScriptCatalog::ListScriptFiles(scriptRoot)` 只列顶层 `*.lua`，按文件名排序；`lib/` 等子目录中的
+  模块（例如 `lib/helper.lua`）不会出现在列表里，脚本里用 `require("lib.helper")` 加载。
+* 列表项：`CustomSwitch`，`DataID = "PluginListItem"`；标题/内容标签分别显示元数据标题/简介。
+* 回调：每个项的 `SetEvent` 绑定 `MainWindow::HandleSettingItemClick_ScriptList`；开关打开调用
+  `ScriptRuntime::EnableScript(file)`（触发 `OnEnable`），关闭调用 `DisableScript(file)`（触发 `OnDisable`）；
+  失败时以引擎实际状态回写开关并弹出错误框。
+* 实时更新：`MainWindow` 在 `InitWindow` 启动 1 秒 `WM_TIMER`（id `0x5343`）调用 `RefreshScriptList`；
+  只在插件列表页可见时扫描。按文件名对比新增/删除、按 `FILETIME/大小` 判断是否重读元数据并更新标签；
+  已启用的脚本文件被删除时先执行 `DisableScript` 再移除列表项。
+* 防重入：`ScriptListRefreshing`、`ScriptOperationInProgress` 与 `ConfirmOverlay->IsConfirming()` 共同阻止
+  刷新与启停操作嵌套。
+* 开关状态以 `ScriptRuntime::IsScriptEnabled(file)` 为准，可反映外部 C++ 启用/禁用后的状态。
+* 搜索：`EDIT_SEARCHPLUGINBOX`（RichEdit）的 `AttachTextChange` 进入 `MainWindow::HandleSettingItemClick(EventArgs*)`，
+  更新 `SearchPlugin`（转小写）并重置 250ms 防抖 `WM_TIMER`（id `0x5345`）；防抖结束调用 `RefreshScriptList`，
+  按标题、简介、文件名匹配（不区分大小写）。不匹配的项只 `SetVisible(false)`，仍保留在列表/索引中，
+  因此不会因为搜索而被禁用；清空搜索后恢复显示。
+* 进程搜索：`_SearchProcessBox` 文本变化更新 `SearchProc` 并重置 250ms 防抖 `WM_TIMER`（id `0x5344`），
+  防抖结束后调用 `ThreadFetchProcess->trigger()` 唤醒抓取线程立即 `FetchProcess`（`ThreadTimer` 新增通用
+  `trigger()`，见 `Core/utils/ThreadTimer.h`）。
+* 插件页打开时（`HandleSettingItemClick` 的 `_PluginListBtn` 分支）立即刷新一次，不等待下一个定时周期。
+* 文件内容变化只刷新标题/简介标签，不自动重载已启用脚本；关闭再打开开关（或重新 `DisableScript`/`EnableScript`）
+  才会执行新代码。

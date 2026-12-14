@@ -4,7 +4,8 @@
 enum PageID {
 	StrSettingPage,
 	StrBasicPage,
-	StrAdvacePage
+	StrAdvacePage,
+	StrLogPage
 };
 
 /* 控件名宏
@@ -29,6 +30,7 @@ enum PageID {
 #define _TabSettingPage				L"TAB_SETTING_PAGE"
 #define _TabBasicFeaturePage		L"TAB_BASICFEATURE_PAGE"
 #define _TabHackFeaturePage			L"TAB_HACKFEATURE_PAGE"
+#define _TabLogPage					L"TAB_LOG_PAGE"
 #define _RightView					L"RightView"
 
 // —— 设置页 ——
@@ -43,9 +45,11 @@ enum PageID {
 
 // -- 插件管理页 --
 #define _TitlePluginManage			L"TitlePluginManage"
+#define _OpenPluginFolderBtn		L"BTN_OPENFOLDER"
 #define _EditSearchPluginBox		L"EDIT_SEARCHPLUGINBOX"
 #define _PluginList					L"PluginList"
 #define _PluginListBack				L"FEATURE_PLUGINMANAGE_BACK"
+#define _PluginListItem				L"PluginListItem"
 
 // —— 基本功能页 ——
 #define _TitleBasic					L"TitleBasic"
@@ -78,6 +82,7 @@ enum PageID {
 #define _SearchProcessBox			L"EDIT_SEARCHPROCESSBOX"
 #define _SelProcList				L"SelectProcessList"
 #define _SelProcListBack			L"FEATURE_SELECTPROCESS_BACK"
+#define _ProcessItem				L"PROCESS_ITEM"
 
 // —— 高级功能页 ——
 #define _TitleHacker				L"TitleHacker"
@@ -120,6 +125,9 @@ enum PageID {
 #define _DeviceList					L"DEVICELIST"
 #define _ItemAddDeviceItem			L"ITEM_ADDDEVICEITEM"
 
+// —— 运行日志页 ——
+#define _TitleLog					L"TitleLog"
+#define _ContentLog					L"ContentLog"
 /* dataid 宏
  *
  * 与 Main.xml 的 dataid 属性一一对应，事件回调里靠它判定是哪一项功能。

@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cassert>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -102,16 +103,20 @@ public:
 	/* 设置页事件 */
 	//  +-设置 - 主页面
 	bool HandleSettingItemClick(CtrlEventArgs& args);
+	bool HandleSettingItemClick_ScriptList(CtrlEventArgs& args);
+	bool HandleSettingItemClick(EventArgs* args);
+	/// 刷新插件列表（脚本根目录顶层 *.lua；仅在列表可见时工作；由定时器与打开插件页触发）
+	void RefreshScriptList();
 	/* 基本功能页事件 */
-	//  +-基本功能页 - 主页面
+	//    基本功能页 - 主页面
 	bool HandleBasicItemClick(CtrlEventArgs& args);
-	//  +-基本功能页 - 选择进程子页 - 进程列表
+	//    基本功能页 - 选择进程子页 - 进程列表
 	bool HandleBasicItemClick_SelProc(CtrlEventArgs& args);
-	//  +-基本功能页 - 选择进程子页 - 工具按钮
+	//    基本功能页 - 选择进程子页 - 工具按钮
 	bool HandleBasicItemClick_FilterProcList(CtrlEventArgs& args);
-	//  +-基本功能页 - 选择进程子页 - 控制列表选择状态
+	//    基本功能页 - 选择进程子页 - 控制列表选择状态
 	bool HandleBasicItemClick_FilterProcList(EventArgs* args);
-	//  +-基本功能页 - 选择进程子页 - 进程列表项工具按钮
+	//    基本功能页 - 选择进程子页 - 进程列表项工具按钮
 	bool HandleBasicItemClick_SelProc(EventArgs* args);
 
 	bool HandleAdvanceItemClick(CtrlEventArgs& args);
@@ -184,7 +189,6 @@ public:
 		}
 		return it->second.Get<T>();
 	}
-
 	
 	ControlMap			Controls;							   // 运行期需要修改属性/取值的控件全部登记在这里，不再为每个控件单独留成员
 
@@ -192,6 +196,8 @@ public:
 	Page*				SettingPage					= nullptr; // 设置页面
 	Page*				BasicPage					= nullptr; // 基本功能页面
 	Page*				HackerPage					= nullptr; // 高级功能页面
+	Page*				LogPage						= nullptr; // 运行日志页面
+	RichEdit*			Log							= nullptr; // 运行日志输入框
 	ThreadTimer*		ThreadFetchProcess			= nullptr; // 拉取进程
 	DWORD				LastProcCount				= (DWORD)-1;
 	DWORD				CurrentProc					= (DWORD)-1;
@@ -204,6 +210,8 @@ public:
 
 	std::wstring		SearchDevice;						   // 高级功能 - 设备列表 - 搜索关键词
 	std::mutex			SearchDevice_mtx;
+
+	std::wstring		SearchPlugin;						   // 插件管理 - 脚本搜索关键词（小写）
 
 	// 高级功能 - 设备列表扫描的取消标志。扫描线程持有同一份 shared_ptr，
 	// 因此本对象先销毁时标志仍然有效（不会悬空），线程也能读到取消请求。
@@ -223,4 +231,18 @@ public:
 	// 脚本运行时：确认层与任务投递器由窗口持有，生命周期与窗口一致
 	std::unique_ptr<script::ScriptConfirmOverlay> ConfirmOverlay;
 	std::shared_ptr<script::ScriptDispatcher> ScriptDispatcher_;
+
+	// 插件列表：项由代码动态创建（CustomSwitch），按脚本文件名索引
+	struct ScriptListItem {
+		CustomSwitch* Item = nullptr; // 控件由列表持有，本结构不负责释放
+		std::wstring FullPath;
+		uint64_t WriteTime = 0;
+		uint64_t Size = 0;
+		std::wstring Title;
+		std::wstring Comment;
+	};
+	std::map<std::wstring, ScriptListItem> ScriptListItems;      // 文件名 -> 项数据
+	std::map<CustomSwitch*, std::wstring> ScriptListItemFiles;   // 项控件 -> 文件名
+	bool ScriptListRefreshing = false;                            // 防止刷新重入
+	bool ScriptOperationInProgress = false;                       // 启用/禁用脚本期间跳过列表刷新
 };

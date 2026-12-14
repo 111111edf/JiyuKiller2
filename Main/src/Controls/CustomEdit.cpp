@@ -54,3 +54,7 @@ void CustomEdit::SetAttribute(const std::wstring& Name, const std::wstring& Valu
 	}
 	else CustomCommonItem::SetAttribute(Name, Value);
 }
+void CustomEdit::UpdateEnabled() {
+	Edit->SetEnabled(m_bEnabled);
+	EditContainer->SetEnabled(m_bEnabled);
+}

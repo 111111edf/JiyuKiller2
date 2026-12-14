@@ -30,6 +30,8 @@ public:
 
 	bool EnableScript(const std::wstring& filePath, std::string* error);
 	bool DisableScript(const std::wstring& filePath, std::string* error);
+	/// 脚本是否处于启用状态（按文件主名对应的模块是否已加载）
+	bool IsScriptEnabled(const std::wstring& filePath);
 	bool EmitEvent(const std::string& eventType, const ScriptValue& message,
 				   const std::vector<ScriptValue>& args, std::string* error);
 

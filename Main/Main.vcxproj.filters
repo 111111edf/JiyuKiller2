@@ -64,6 +64,9 @@
     <ClInclude Include="src\Script\ScriptApiTemplate.h">
       <Filter>src\Script</Filter>
     </ClInclude>
+    <ClInclude Include="src\Script\ScriptCatalog.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
     <ClInclude Include="src\Script\ScriptClasses.h">
       <Filter>src\Script</Filter>
     </ClInclude>
@@ -86,6 +89,9 @@
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="src\Script\ScriptGuard.h">
+      <Filter>src\Script</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Script\ScriptMetadata.h">
       <Filter>src\Script</Filter>
     </ClInclude>
     <ClInclude Include="src\Script\ScriptRuntime.h">
@@ -391,6 +397,9 @@
     <ClCompile Include="src\Script\ScriptApiTemplate.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
+    <ClCompile Include="src\Script\ScriptCatalog.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
     <ClCompile Include="src\Script\ScriptClasses.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
@@ -413,6 +422,9 @@
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="src\Script\ScriptGuard.cpp">
+      <Filter>src\Script</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Script\ScriptMetadata.cpp">
       <Filter>src\Script</Filter>
     </ClCompile>
     <ClCompile Include="src\Script\ScriptRuntime.cpp">

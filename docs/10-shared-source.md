@@ -106,8 +106,9 @@ struct ShareMain {
 | 时间戳 | `enableTimestamp(bool)`、`setTimestampPrecision(SECONDS/MILLISECONDS/MICROSECONDS)` |
 | 颜色 | `setColorMode(ColorMode)`：`OFF/TAG/LINE`；`ansi::` 下提供颜色常量 |
 | 写日志 | `log(level, color, tag, file, line, function, fmt, ...)`，printf 风格 |
+| 日志回调 | `setLogCallback(std::function<void(const std::string&)>)`、`clearLogCallback()`；过滤后、锁外调用，入参为去 ANSI 的单行日志 |
 
-宏（`LiteLog.hpp:808` 起）：`LOG_TRACE/DEBUG/INFO/WARN/ERROR/FATAL`，以及带 tag 的 `_T` 变体、带颜色的 `_COLOR` 变体和 `_COLOR_T` 组合。
+宏（`LiteLog.hpp:863` 起）：`LOG_TRACE/DEBUG/INFO/WARN/ERROR/FATAL`，以及带 tag 的 `_T` 变体、带颜色的 `_COLOR` 变体和 `_COLOR_T` 组合。
 
 ### 2.3 在本项目中的初始化
 
@@ -115,7 +116,8 @@ struct ShareMain {
 
 - 打开控制台 VT 处理、代码页 65001；
 - 日志文件名为 `log_YYYY-MM-DD_HH-MM-SS.log`（`MakeLogFilePath`）；
-- `setLevel(Debug)`、关闭时间戳、`LocationDisplayMode::NONE`、启用 tag，并配置 `INITIAL` 标签。
+- `setLevel(Debug)`、关闭时间戳、`LocationDisplayMode::NONE`、启用 tag，并配置 `INITIAL` 标签；
+- 注册 `_Logger` 的 UI 回调：日志转成 UTF-16 入队并 `PostMessage`，主窗口在 UI 线程用 `Log`（`ContentLog` 的 `RichEdit*`）批量追加；窗口销毁前解除绑定。
 
 `Core` 的 `main.cpp`、`Injecter.cpp`、`modifyvideostream.cpp` 也直接包含该头并写日志。
 

@@ -168,6 +168,13 @@ bool CustomListItem::OnEditEvent(EventArgs* Msg) {
 	}
 	return ret;
 }
+void CustomListItem::UpdateEnabled() {
+	if (Edit) Edit->SetEnabled(m_bEnabled);
+	Title->SetEnabled(m_bEnabled);
+	CheckIcon->SetEnabled(m_bEnabled);
+	EditButton->SetEnabled(m_bEnabled);
+	DeleteButton->SetEnabled(m_bEnabled);
+}
 bool CustomListItem::MouseEnter(EventArgs& msg) {
 	bool ret = Control::MouseEnter(msg);
 	if (EnableToolButton) SetToolButtonVisible(true);

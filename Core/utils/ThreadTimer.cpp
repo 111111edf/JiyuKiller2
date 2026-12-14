@@ -35,11 +35,18 @@ void ThreadTimer::setWorkStatus(bool val) {
     val ? resume() : pause();
 }
 
+void ThreadTimer::trigger() {
+    std::lock_guard<std::mutex> lock(mutex);
+    triggered = true;
+    cv.notify_all();
+}
+
 void ThreadTimer::Loop() {
     std::unique_lock<std::mutex> lock(mutex);
     while (!stop) {
         if (paused) if (cv.wait(lock, [this]() { return !paused || stop; }); stop) break;
-        if (cv.wait_for(lock, interval, [this]() { return stop || paused; }); !stop && !paused) {
+        if (cv.wait_for(lock, interval, [this]() { return stop || paused || triggered; }); !stop && !paused) {
+            triggered = false;
             if (lock.unlock(); m_Callback) m_Callback();
             lock.lock();
         }

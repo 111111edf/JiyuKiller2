@@ -196,6 +196,23 @@ std::string getLogFilePath() const;
 - `append`: 是否追加到现有文件 (默认为 true)
 - `daily_rotation`: 是否按日期轮转文件 (默认为 false)
 
+#### 日志回调
+
+```cpp
+// 回调类型：入参为一行日志文本（已去除 ANSI 颜色控制码，不含换行符）
+using LogCallback = std::function<void(const std::string &)>;
+
+// 设置/清除日志回调（传入空回调等价于清除）
+void setLogCallback(LogCallback callback);
+void clearLogCallback();
+```
+
+**说明**：
+
+- 回调只在日志通过级别/标签过滤后调用，传入的是实际输出的日志内容。
+- 回调在写日志的线程上执行，且调用时日志库内部锁已释放；不要在回调里再次写日志，以免递归。
+- 回调抛出的异常会被日志库捕获，不影响控制台/文件输出；清除回调不等待正在执行的回调返回。
+
 #### 标签配置
 
 ```cpp

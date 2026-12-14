@@ -200,7 +200,7 @@ public:
 	 * @brief 获取控件中的文本
 	 * @return 返回控件中的文本内容
 	 */
-    std::wstring GetText() const;
+	virtual std::wstring GetText() const;
 
 	/**
 	 * @brief 获取控件中的文本
@@ -213,7 +213,7 @@ public:
 	 * @param[in] strText 要设置的文本内容
 	 * @return 无
 	 */
-    void SetText(const std::wstring& strText);
+    virtual void SetText(const std::wstring& strText);
 
 	/**
 	 * @brief 设置控件的文本对应 ID
@@ -703,14 +703,14 @@ public:
 	void MarkTextSurfaceDirty() { m_textSurfaceDirty = true; }
 	virtual UINT GetControlFlags() const override;
 	virtual void HandleMessage(EventArgs& event) override;
-	void OnSetCursor(EventArgs& event);
-	void OnSetFocus(EventArgs& event);
-	void OnKillFocus(EventArgs& event);
-	void OnChar(EventArgs& event);
-	void OnKeyDown(EventArgs& event);
-	void OnImeStartComposition(EventArgs& event);
-	void OnImeEndComposition(EventArgs& event);
-	void OnMouseMessage(UINT uMsg, EventArgs& event);
+	virtual void OnSetCursor(EventArgs& event);
+	virtual void OnSetFocus(EventArgs& event);
+	virtual void OnKillFocus(EventArgs& event);
+	virtual void OnChar(EventArgs& event);
+	virtual void OnKeyDown(EventArgs& event);
+	virtual void OnImeStartComposition(EventArgs& event);
+	virtual void OnImeEndComposition(EventArgs& event);
+	virtual void OnMouseMessage(UINT uMsg, EventArgs& event);
 
 	virtual void Paint(IRenderContext* pRender, const UiRect& rcPaint) override;
 	virtual void PaintChild(IRenderContext* pRender, const UiRect& rcPaint) override;

@@ -120,7 +120,7 @@ PostBuild: $(SolutionDir)upload.exe $(Configuration)_$(Platform)
 
 ```text
 LoadWindow
- ├─ _Logger::InitLogger()                // log_<时间戳>.log、控制台 UTF-8/VT
+ ├─ _Logger::InitLogger()                // log_<时间戳>.log、控制台 UTF-8/VT、注册日志回调
  ├─ [CPL] IsLoaded 检查
  ├─ RtlAdjustPrivilege(SE_DEBUG_PRIVILEGE)   // 失败仅 LOG_WARN
  ├─ InitUIAccess(lpCmdLine) / CoInitialize
@@ -132,7 +132,7 @@ LoadWindow
  │   │            └─ WM_CREATE → OnCreate → builder.Create(Main.xml) → InitWindow()
  │   │                 ├─ HostBridge::Initialize()                // Main::Init() 装键盘钩子
  │   │                 ├─ HostBridge::AttachControlerProcess()、Main::hWnd = m_hWnd
- │   │                 ├─ InitDefaultSettings() → InitElements()
+ │   │                 ├─ InitDefaultSettings() → InitElements() // 绑定 Log 日志输入框并接上日志回调队列
  │   │                 ├─ ScriptRuntime::Initialize(...)           // VM + 沙箱 + API + 确认层 + 投递器
  │   │                 ├─ InitIcon()、DwmSetMargin(1,1,32,1)、建黑刷
  │   │                 └─ Main::InitSocket()
@@ -143,7 +143,7 @@ LoadWindow
 
 窗口创建（`MainThread.cpp:13`）：`Create(NULL, L"", WS_SYSMENU|WS_POPUP|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_MINIMIZEBOX|WS_CAPTION, WS_EX_APPWINDOW|WS_EX_TOPMOST, false, UiRect(0,0,0,0))`；类名是构造期 `GetRandomStringW(4)`，类样式 `UI_CLASSSTYLE_FRAME|CS_DBLCLKS`；`GetSkinFolder()=="MainWindow"`、`GetSkinFile()=="Main.xml"`。
 
-**释放顺序**（`MainWindow::~MainWindow`）：`ScriptRuntime::Shutdown()`（先取消挂起的网络请求并释放 Lua 回调引用）→ 释放确认层与任务投递器 → `cancelFlag->store(true)` → `delete ThreadFetchProcess`（停抓取线程）→ `delete pPageManager` → 释放 `ProcessDescriptionInfo_` 与进程快照 → `HostBridge::Shutdown()`（`Main::UnInit()` + `Main::hWnd=NULL`）→ 还原/删除画刷、`ReleaseDC`。控件树随窗口由 duilib 销毁，`WindowImplBase::OnFinalMessage` 里 `delete this`，故 `new MainWindow` 无需手工释放。
+**释放顺序**（`MainWindow::~MainWindow`）：`_Logger::DetachLogEdit()`（断开日志输入框、清空未显示日志，防止回调访问悬空控件）→ `ScriptRuntime::Shutdown()`（先取消挂起的网络请求并释放 Lua 回调引用）→ 释放确认层与任务投递器 → `cancelFlag->store(true)` → `delete ThreadFetchProcess`（停抓取线程）→ `delete pPageManager` → 释放 `ProcessDescriptionInfo_` 与进程快照 → `HostBridge::Shutdown()`（`Main::UnInit()` + `Main::hWnd=NULL`）→ 还原/删除画刷、`ReleaseDC`。控件树随窗口由 duilib 销毁，`WindowImplBase::OnFinalMessage` 里 `delete this`，故 `new MainWindow` 无需手工释放。
 
 **单实例与保护**：
 
@@ -317,7 +317,7 @@ rt.DisableScript(L"F:\\path\\demo.lua", &error);
 
 ### 8.7 测试脚本与验证矩阵
 
-`Run\<Config>_<Platform>\scripts\test.lua` 是分项测试脚本（配套 `helper.lua`），入口：
+`Run\<Config>_<Platform>\scripts\test.lua` 是分项测试脚本（配套 `lib/helper.lua`），入口：
 
 ```lua
 M.RunAll(selfPid, filePath, httpUrl) -- 返回 {total, passed, failed, skipped, items}
@@ -347,7 +347,7 @@ script::ScriptRuntime::Get().DisableScript(scriptPath, &error);  // OnDisable + 
 | 范围 | 项数 | 结果 |
 | --- | --- | --- |
 | `test.lua`：沙箱、命名空间、宿主只读/可逆开关/参数校验、`jk.Process`、`load`/`require`、事件注册/取消、错误、受控文件、异步 HTTP | 76 | 71 通过，0 失败，5 跳过 |
-| `ScriptProbe` 自身：引擎装配、`EnableScript/DisableScript`、`EmitEvent`、C++→Lua、受限 `require/load`、文件授权缓存/拒绝、本地 HTTP 200/OK、错误处理 | 38 | 全部通过 |
+| `ScriptProbe` 自身：引擎装配、`EnableScript/DisableScript`、`EmitEvent`、C++→Lua、受限 `require/load`、文件授权缓存/拒绝、本地 HTTP 200/OK、错误处理、元数据解析、顶层目录过滤、`ThreadTimer::trigger` | 45 | 全部通过 |
 
 跳过项（脚本内显式 SKIP，需要真实环境/人工操作）：
 
@@ -357,6 +357,23 @@ script::ScriptRuntime::Get().DisableScript(scriptPath, &error);  // OnDisable + 
 * `send_*` 成功路径：需要学生端在线；脚本只验证非法参数被拒绝，不发送真实命令。
 
 在 Main 中运行 `test.lua` 时，文件/网络项会弹出确认层，需要人工选择；`TestHostToggles` 会短暂改变窗口置顶/暂停并恢复，应在受控环境运行。生产 `jk.host` 的真实 Core 副作用（注入、远程命令）不在自动验证范围内，需按跳过项人工验证。
+
+### 8.8 脚本元数据与插件列表
+
+* 元数据：脚本最顶部 `--[[ ... --]]` 块内写 `@title 标题` / `@comment 简介`；`@comment` 容忍常见拼写错误
+  （`@coment`、`@commet`、`@comments` 等）；值可续写到后续行。解析见 `ScriptMetadata.{h,cpp}`，只读前 16KB；
+  标题缺失显示“未命名脚本”，简介缺失显示脚本文件名（含 `.lua`）。
+* 列表：`PluginList` 页只列脚本根目录顶层 `*.lua`（`ScriptCatalog.{h,cpp}`，不递归；`lib/helper.lua` 不会出现）。
+  每项是 `CustomSwitch`（`DataID = PluginListItem`），标题/内容标签显示元数据；开关打开调用
+  `ScriptRuntime::EnableScript`（`OnEnable`），关闭调用 `DisableScript`（`OnDisable`），失败时按引擎实际状态回写
+  开关并弹错误框。`MainWindow::HandleSettingItemClick_ScriptList` 是项的事件回调。
+* 实时更新：`InitWindow` 启动 1 秒 `WM_TIMER`（id `0x5343`），仅在插件列表页可见时调用 `RefreshScriptList`；
+  按文件名对比新增/删除，按 `FILETIME/大小` 判断是否重读元数据并更新标签；已启用脚本被删除时先 `DisableScript`
+  再移除项。`ScriptListRefreshing`、`ScriptOperationInProgress` 与确认层状态共同防止刷新/启停嵌套。
+* 开关状态以 `ScriptRuntime::IsScriptEnabled(file)` 为准，可反映外部 C++ 启用/禁用后的变化。
+* 搜索：`EDIT_SEARCHPLUGINBOX`（RichEdit）文本变化更新 `SearchPlugin` 并重置 250ms 防抖（`WM_TIMER` id `0x5345`），
+  防抖后按标题/简介/文件名过滤列表；不匹配项仅隐藏，不清索引、不禁用脚本。进程选择页的 `_SearchProcessBox`
+  文本变化同样重置 250ms 防抖（id `0x5344`），到期调用 `ThreadFetchProcess->trigger()` 立即刷新进程列表。
 
 ## 9. 资源与打包
 
