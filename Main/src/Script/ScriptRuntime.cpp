@@ -76,6 +76,13 @@ bool ScriptRuntime::DisableScript(const std::wstring& filePath, std::string* err
 	return engine->DisableScript(filePath, error);
 }
 
+bool ScriptRuntime::IsScriptEnabled(const std::wstring& filePath) {
+	ScriptEngine* engine = Engine();
+	if (!engine) return false;
+	const std::string module = ScriptEngine::ModuleNameFromPath(filePath);
+	return !module.empty() && engine->HasScript(module);
+}
+
 bool ScriptRuntime::EmitEvent(const std::string& eventType, const ScriptValue& message,
 							  const std::vector<ScriptValue>& args, std::string* error) {
 	ScriptEngine* engine = Engine();

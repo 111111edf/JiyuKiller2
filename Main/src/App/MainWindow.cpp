@@ -1,8 +1,10 @@
 #include "MainWindow.h"
 
 #include "App/HostBridge.h"
+#include "Script/ScriptCatalog.h"
 #include "Script/ScriptConfirmOverlay.h"
 #include "Script/ScriptDispatcher.h"
+#include "Script/ScriptMetadata.h"
 #include "Script/ScriptRuntime.h"
 #include "resources/resource.h"
 #include "Core/utils/Tool.h"
@@ -23,26 +25,57 @@
 #include "Controls/CustomItemFactory.h"
 #include "Common/CustomDefines.h"
 #include "Common/Localization.h"
+#include "Common/Logger.h"
 #include "Common/UiHelper.h"
 #include "Pages/Pages.h"
 #include "Bootstrap/AppGlobal.h"
 #include "logger/LiteLog.hpp"
 
+#include <set>
+
 namespace {
-	// 调节边框（可拖动改变窗口大小的边框）落在客户区之外的非客户区里：
-	// WM_NCCALCSIZE 把客户区四边内缩留出这条边，WM_NCHITTEST 在同一条边里返回 HT*。
-	// 这样边框不压住界面内容，也不会抢走贴着窗口边缘的控件（如右上角关闭按钮）的点击。
-	constexpr int kResizeBorder = 7;     // 左边/右边/下边宽度
-	constexpr int kResizeBorderTop = 1;  // 上边只留 1px，与标题栏分隔线同宽
-	// 第一轮 WM_NCCALCSIZE 早于 InitWindow（此时成员 Winver 还没赋值），单独缓存系统版本
-	DWORD SystemVersion() {
-		static const DWORD version = win32::GetWindowsVer();
-		return version;
+	// 插件列表定时刷新（WM_TIMER 专用 id，避免与其它定时器冲突）
+	constexpr UINT_PTR kScriptListTimerId = 0x5343;
+	constexpr UINT kScriptListTimerIntervalMs = 1000;
+	constexpr UINT_PTR kProcessSearchTimerId = 0x5344; // 进程搜索防抖动
+	constexpr UINT_PTR kScriptSearchTimerId = 0x5345;  // 插件搜索防抖动
+	constexpr UINT kSearchDebounceMs = 250;
+
+	struct ScopedFlag {
+		bool& Flag;
+		explicit ScopedFlag(bool& flag) : Flag(flag) { Flag = true; }
+		~ScopedFlag() { Flag = false; }
+		ScopedFlag(const ScopedFlag&) = delete;
+		ScopedFlag& operator=(const ScopedFlag&) = delete;
+	};
+
+	std::wstring ScriptTextToWide(const std::string& text) {
+		std::wstring result;
+		if (!text.empty()) nbase::win32::MBCSToUnicode(text, result, CP_UTF8);
+		return result;
 	}
+
+	/// 从脚本源码元数据生成界面标题/简介；无元数据时标题回退“未命名脚本”、内容显示文件名
+	void LoadScriptDisplayText(const std::wstring& fullPath, const std::wstring& fileName,
+							   std::wstring* title, std::wstring* comment) {
+		script::ScriptMetadata metadata;
+		script::ReadScriptMetadata(fullPath, &metadata);
+		*title = ScriptTextToWide(metadata.title);
+		if (title->empty()) *title = L"未命名脚本";
+		*comment = ScriptTextToWide(metadata.comment);
+		if (comment->empty()) *comment = fileName;
+	}
+
+	/// 插件列表搜索：匹配文件名、标题、简介（关键字已小写）
+	bool ScriptMatchesFilter(const std::wstring& filter, const std::wstring& fileName, const std::wstring& title,
+							 const std::wstring& comment) {
+		if (filter.empty()) return true;
+		return MakeLowerString(fileName).find(filter) != std::wstring::npos ||
+			   MakeLowerString(title).find(filter) != std::wstring::npos ||
+			   MakeLowerString(comment).find(filter) != std::wstring::npos;
+	}
+
 	// 实际留出的边框宽度：Win8.1 及更早的系统由窗口自绘边框，多算 1px 系统边框
-	int ResizeBorderWidth() {
-		return kResizeBorder + ((SystemVersion() <= 9908) ? 1 : 0);
-	}
 	void RemoveZero(std::wstring& Src) {
 		size_t pos = Src.find_first_not_of(L'0');
 		if (pos == std::wstring::npos) Src.clear();
@@ -80,6 +113,11 @@ MainWindow::MainWindow()
 	: ClassName(GetRandomStringW(4))
 { }
 MainWindow::~MainWindow() {
+	// 先断开日志输入框，窗口销毁后回调不再入队/投递
+	_Logger::DetachLogEdit();
+	::KillTimer(m_hWnd, kScriptListTimerId);
+	::KillTimer(m_hWnd, kProcessSearchTimerId);
+	::KillTimer(m_hWnd, kScriptSearchTimerId);
 	// 先关闭脚本运行时：取消挂起的网络请求并释放 Lua 回调引用
 	script::ScriptRuntime::Get().Shutdown();
 	ConfirmOverlay.reset();
@@ -133,6 +171,9 @@ void MainWindow::InitWindow() {
 	if (!script::ScriptRuntime::Get().Initialize(ScriptDispatcher_, ConfirmOverlay.get(), scriptOptions, &scriptError)) {
 		LOG_ERROR_T("SCRIPT", "初始化失败：%s", scriptError.c_str());
 	}
+	if (!::SetTimer(m_hWnd, kScriptListTimerId, kScriptListTimerIntervalMs, nullptr)) {
+		LOG_WARN_T("SCRIPT", "脚本列表定时器启动失败");
+	}
 	InitIcon();
 	win32::DwmSetMargin(m_hWnd, 1, 1, 32, 1);
 
@@ -178,11 +219,32 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 			break;
 		}
 		case WM_DESTROY: {
+			// 窗口即将销毁：先解除日志输入框绑定，避免回调向失效 HWND 投递
+			_Logger::DetachLogEdit();
+			::KillTimer(m_hWnd, kScriptListTimerId);
+			::KillTimer(m_hWnd, kProcessSearchTimerId);
+			::KillTimer(m_hWnd, kScriptSearchTimerId);
 			if (ScriptDispatcher_) ScriptDispatcher_->SetWindow(nullptr);
 			::PostQuitMessage(0);
 			break;
 		}
 		case WM_TIMER: {
+			if (wParam == kScriptListTimerId) {
+				RefreshScriptList();
+				return 0;
+			}
+			if (wParam == kProcessSearchTimerId) {
+				// 进程搜索防抖结束：唤醒抓取线程立即执行一次 FetchProcess
+				::KillTimer(m_hWnd, kProcessSearchTimerId);
+				if (ThreadFetchProcess) ThreadFetchProcess->trigger();
+				return 0;
+			}
+			if (wParam == kScriptSearchTimerId) {
+				// 插件搜索防抖结束：按最新关键字刷新列表
+				::KillTimer(m_hWnd, kScriptSearchTimerId);
+				RefreshScriptList();
+				return 0;
+			}
 			break;
 		}
 		case WM_ADDPROCESSITEM: {
@@ -197,7 +259,7 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 				List->RemoveAt(List->GetCount() - 1);
 			while (ProcessInfo_->size() > (std::size_t)List->GetCount()) {
 				auto* Item = AddCustomItem<CustomCheckVBox>(List, EVENT(HandleBasicItemClick_SelProc, CtrlEventArgs&));
-				Item->SetDataID(L"PROCESS_ITEM");
+				Item->SetDataID(_ProcessItem);
 				Item->SetFixedHeight(48);
 				Item->SetClass(L"ListItem");
 				auto* ItemContent = AddCustomItem<CustomCommonItem>(Item, nullptr);
@@ -219,6 +281,10 @@ LRESULT MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		}
 		case script::kScriptTaskMessage: {
 			HandleScriptTasks();
+			return 0;
+		}
+		case _Logger::kLogAppendMessage: {
+			_Logger::FlushLogToEdit();
 			return 0;
 		}
 		case WM_SETOWNER: {
@@ -266,6 +332,8 @@ std::wstring MainWindow::GetSkinFile() {
 bool MainWindow::InitElements() {
 	/* 登记运行期需要改属性/取值的控件（名字见 Common/CustomDefines.h），登记时顺带校验控件类型 */
 	if (!AddControl<ListBox>(_Tab) ||
+		!AddControl<ListBox>(_PluginList) ||
+		!AddControl<RichEdit>(_EditSearchPluginBox) ||
 		!AddControl<HBox>(_Title) ||
 		!AddControl<ListBox>(_SelProcList) ||
 		!AddControl<RichEdit>(_SearchProcessBox) ||
@@ -305,7 +373,8 @@ bool MainWindow::InitElements() {
 	SettingPage = pPageManager->GetPage(StrSettingPage, Find<ListContainerElement>(_TabSettingPage));
 	BasicPage = pPageManager->GetPage(StrBasicPage, Find<ListContainerElement>(_TabBasicFeaturePage));
 	HackerPage = pPageManager->GetPage(StrAdvacePage, Find<ListContainerElement>(_TabHackFeaturePage));
-	if (!SettingPage || !BasicPage || !HackerPage) return false;
+	LogPage = pPageManager->GetPage(StrLogPage, Find<ListContainerElement>(_TabLogPage));
+	if (!SettingPage || !BasicPage || !HackerPage || !LogPage) return false;
 
 	/* 子页 = 标题栏 + 内容；标题栏与内容容器只由 Page 持有，不需要登记 */
 	SettingPage->AddChild(Find<Control>(_TitleSetting), Find<Control>(_ContentSetting));
@@ -313,6 +382,13 @@ bool MainWindow::InitElements() {
 	BasicPage->AddChild(Find<Control>(_TitleBasic), Find<Control>(_ContentBasic));
 	BasicPage->AddChild(Find<Control>(_TitleSelectProcess), Find<Control>(_SelProcList));
 	HackerPage->AddChild(Find<Control>(_TitleHacker), Find<Control>(_ContentHacker));
+	LogPage->AddChild(Find<Control>(_TitleLog), Find<Control>(_ContentLog));
+	
+	/* 日志输入框指针 */
+	Log = Find<RichEdit>(_ContentLog);
+	if (!Log) return false;
+	// 绑定日志输入框：后台线程的日志由回调入队，再经 kLogAppendMessage 在 UI 线程写入 Log
+	_Logger::AttachLogEdit(m_hWnd, Log);
 
 	/* 热键项绑定的目标热键对象 */
 	auto* HidePanel = GetControl<CustomhKeyPanel>(_hKeyHidePanel);
@@ -335,6 +411,11 @@ bool MainWindow::InitElements() {
 	/* 普通 duilib 控件事件 */
 	if (auto* BtnAutoSelect = Find<Button>(_BtnAutoSelect))
 		BtnAutoSelect->AttachClick(EVENT(HandleBasicItemClick_SelProc, EventArgs*));
+
+	if (auto* BtnAutoSelect = Find<Button>(_OpenPluginFolderBtn))
+		BtnAutoSelect->AttachClick(EVENT(HandleSettingItemClick, EventArgs*));
+	if (auto* PluginSearchEdit = GetControl<RichEdit>(_EditSearchPluginBox))
+		PluginSearchEdit->AttachTextChange(EVENT(HandleSettingItemClick, EventArgs*));
 	if (auto* SearchEdit = GetControl<RichEdit>(_SearchProcessBox))
 		SearchEdit->AttachTextChange(EVENT(HandleBasicItemClick_SelProc, EventArgs*));
 	if (auto* RefushBtn = GetControl<Button>(_DeviceListRefushBtn))
@@ -364,23 +445,42 @@ bool MainWindow::InitElements() {
 	}
 	
 	/* 先隐藏所有页面，避免多个页面同时显示；再显示默认页面 */
-	for (Page* Page_ : { SettingPage, BasicPage, HackerPage }) Page_->SetVisible(false);
+	for (Page* Page_ : { SettingPage, BasicPage, HackerPage, LogPage }) Page_->SetVisible(false);
 	
-	RefushDisplayPID();
 	pPageManager->SelectPage(StrSettingPage);
 	BasicPage->SelectChildPage(0);
+	RefushDisplayPID();
 	return true;
 }
 void MainWindow::RefushDisplayPID() {
 	auto* OpenProcessButton = GetControl<CustomButton>(_BtnSelectProcess);
 	if (!OpenProcessButton) return;
-	std::wstring BtnText = _TT(Main::TargetPID ? L"TITLE_UNSELECT" : L"TITLE_SELECT");
+	bool loaded = Main::TargetPID != 0;
+	std::wstring BtnText = _TT(loaded ? L"TITLE_UNSELECT" : L"TITLE_SELECT");
 	std::wstring Title = _TT(L"FEATURE_SELECTPROCESS_CONTENT");
 	std::wstring ProcessName = win32::GetProcessName(Main::TargetPID);
 	if (ProcessName.empty()) ProcessName = L"无";
 	StringReplaceAll(L"%Process", ProcessName, Title);
 	OpenProcessButton->SetContentText(Title);
 	OpenProcessButton->SetButtonText(BtnText);
+	Find(_SwDisableRemoteControl)->SetEnabled(loaded);
+	Find(_SwDisableBlockInput)->SetEnabled(loaded);
+	Find(_SwDisableRemoteRun)->SetEnabled(loaded);
+	Find(_SwDisableRemoteShutdown)->SetEnabled(loaded);
+	Find(_SwDisableControlerTopmost)->SetEnabled(loaded);
+	Find(_SwDisableCloseProgram)->SetEnabled(loaded);
+	Find(_CbFilterCheckedProcesses)->SetEnabled(loaded);
+	Find(_FilterCheckedProcessesGroup)->SetEnabled(loaded);
+	Find(_FilterCheckedProcessesTitle)->SetEnabled(loaded);
+	Find(_FilterCheckedProcessesList)->SetEnabled(loaded);
+	Find(_ItemAddFilterProcItem)->SetEnabled(loaded);
+	Find(_SwModifyVideoStream)->SetEnabled(loaded);
+	Find(_BtnOpenVideoFile)->SetEnabled(loaded);
+	Find(_ModifyVideoPriviewGroup)->SetEnabled(loaded);
+	Find(_ModifyVideoPriviewFrame)->SetEnabled(loaded);
+	Find(_VideoPlayerView)->SetEnabled(loaded);
+	Find(_ModifyVideoPriviewControl)->SetEnabled(loaded);
+	Find(_SwPauseControler)->SetEnabled(loaded);
 }
 bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 	Control* Ctrl = args.GetControl();
@@ -421,9 +521,11 @@ bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 		if (auto* HidePanel = GetControl<CustomhKeyPanel>(_hKeyHidePanel)) HidePanel->KillFocus();
 		return true;
 	}
+	// 插件列表
 	else if (DataID == _PluginListBtn) {
 		if (SettingPage->GetChildPageCount() < 2) return false;
 		SettingPage->SelectChildPage(1);
+		RefreshScriptList();
 		return true;
 	}
 	else if (DataID == _PluginListBack) {
@@ -431,6 +533,159 @@ bool MainWindow::HandleSettingItemClick(CtrlEventArgs& args) {
 		if (!args.Msg || !args.Msg->pSender || args.Msg->pSender->GetName() != L"BackButton") return false;
 		if (SettingPage->GetChildPageCount() < 1) return false;
 		SettingPage->SelectChildPage(0);
+		return true;
+	}
+	return false;
+}
+bool MainWindow::HandleSettingItemClick_ScriptList(CtrlEventArgs& args) {
+	if (args.EventFrom != TypeCustomSwitch) return false;
+	auto* Item = dynamic_cast<CustomSwitch*>(args.EventCtrl);
+	if (!Item) return false;
+	Control* Ctrl = args.GetControl();
+	if (!Ctrl || Ctrl->GetDataID() != _PluginListItem) return false;
+
+	const auto FileIt = ScriptListItemFiles.find(Item);
+	if (FileIt == ScriptListItemFiles.end()) return false;
+	const auto ItemIt = ScriptListItems.find(FileIt->second);
+	if (ItemIt == ScriptListItems.end()) return false;
+	const std::wstring FullPath = ItemIt->second.FullPath;
+
+	script::ScriptRuntime& Runtime = script::ScriptRuntime::Get();
+	if (!Runtime.Engine()) {
+		Item->Check(false);
+		return true;
+	}
+
+	ScopedFlag Busy(ScriptOperationInProgress);
+	const bool WantEnabled = Item->GetCheck();
+	const bool CurrentlyEnabled = Runtime.IsScriptEnabled(FullPath);
+	std::string Error;
+	if (WantEnabled && !CurrentlyEnabled) {
+		Runtime.EnableScript(FullPath, &Error);
+	}
+	else if (!WantEnabled && CurrentlyEnabled) {
+		Runtime.DisableScript(FullPath, &Error);
+	}
+
+	// 以引擎实际状态为准同步开关（启用失败、或禁用时 OnDisable 出错都按实际状态显示）
+	const bool ActualEnabled = Runtime.IsScriptEnabled(FullPath);
+	if (Item->GetCheck() != ActualEnabled) Item->Check(ActualEnabled);
+
+	if (!Error.empty()) {
+		LOG_WARN_T("SCRIPT", "脚本操作失败：%s", Error.c_str());
+		const std::wstring WideError = ScriptTextToWide(Error);
+		MessageBoxW(m_hWnd, WideError.c_str(), L"脚本", MB_OK | MB_ICONERROR);
+	}
+	return true;
+}
+
+void MainWindow::RefreshScriptList() {
+	if (ScriptListRefreshing || ScriptOperationInProgress) return;
+	if (ConfirmOverlay && ConfirmOverlay->IsConfirming()) return;
+
+	script::ScriptRuntime& Runtime = script::ScriptRuntime::Get();
+	script::ScriptEngine* Engine = Runtime.Engine();
+	auto* List = GetControl<ListBox>(_PluginList);
+	if (!Engine || !List || !List->IsVisible()) return;
+
+	ScopedFlag Refreshing(ScriptListRefreshing);
+	const std::wstring FilterText = SearchPlugin;
+
+	std::vector<script::ScriptFileInfo> Files;
+	std::string ScanError;
+	if (!script::ListScriptFiles(Engine->ScriptRoot(), &Files, &ScanError)) {
+		LOG_WARN_T("SCRIPT", "扫描脚本目录失败：%s", ScanError.c_str());
+		return;
+	}
+
+	std::set<std::wstring> Seen;
+	for (const auto& File : Files) {
+		Seen.insert(File.fileName);
+		auto It = ScriptListItems.find(File.fileName);
+		if (It == ScriptListItems.end()) {
+			auto* Item = AddCustomItem<CustomSwitch>(List, EVENT(HandleSettingItemClick_ScriptList, CtrlEventArgs&));
+			if (!Item) continue;
+			Item->SetDataID(_PluginListItem);
+			ScriptListItem Entry;
+			Entry.Item = Item;
+			Entry.FullPath = File.fullPath;
+			Entry.WriteTime = File.writeTime;
+			Entry.Size = File.size;
+			LoadScriptDisplayText(File.fullPath, File.fileName, &Entry.Title, &Entry.Comment);
+			Item->SetTitleText(Entry.Title);
+			Item->SetContentText(Entry.Comment);
+			Item->Check(Runtime.IsScriptEnabled(File.fullPath));
+			Item->SetVisible(ScriptMatchesFilter(FilterText, File.fileName, Entry.Title, Entry.Comment));
+			ScriptListItems.emplace(File.fileName, std::move(Entry));
+			ScriptListItemFiles[Item] = File.fileName;
+			continue;
+		}
+
+		ScriptListItem& Entry = It->second;
+		Entry.FullPath = File.fullPath;
+		if (Entry.WriteTime != File.writeTime || Entry.Size != File.size) {
+			std::wstring Title;
+			std::wstring Comment;
+			LoadScriptDisplayText(File.fullPath, File.fileName, &Title, &Comment);
+			Entry.WriteTime = File.writeTime;
+			Entry.Size = File.size;
+			if (Entry.Item && Title != Entry.Title) {
+				Entry.Title = Title;
+				Entry.Item->SetTitleText(Title);
+			}
+			if (Entry.Item && Comment != Entry.Comment) {
+				Entry.Comment = Comment;
+				Entry.Item->SetContentText(Comment);
+			}
+		}
+		if (Entry.Item) {
+			const bool Enabled = Runtime.IsScriptEnabled(File.fullPath);
+			if (Entry.Item->GetCheck() != Enabled) Entry.Item->Check(Enabled);
+			Entry.Item->SetVisible(ScriptMatchesFilter(FilterText, File.fileName, Entry.Title, Entry.Comment));
+		}
+	}
+
+	// 删除已消失的脚本：若处于启用状态，先走禁用事件并卸载
+	for (auto It = ScriptListItems.begin(); It != ScriptListItems.end();) {
+		if (Seen.find(It->first) != Seen.end()) {
+			++It;
+			continue;
+		}
+		const std::wstring FullPath = It->second.FullPath;
+		CustomSwitch* Item = It->second.Item;
+		if (Runtime.IsScriptEnabled(FullPath)) {
+			std::string Error;
+			if (!Runtime.DisableScript(FullPath, &Error)) {
+				LOG_WARN_T("SCRIPT", "移除已启用脚本失败：%s", Error.c_str());
+			}
+		}
+		if (Item) ScriptListItemFiles.erase(Item);
+		It = ScriptListItems.erase(It);
+		if (!Item) continue;
+		for (int i = 0; i < List->GetCount(); ++i) {
+			if (dynamic_cast<CustomSwitch*>(List->GetItemAt(i)) == Item) {
+				List->RemoveAt(i);
+				break;
+			}
+		}
+	}
+}
+bool MainWindow::HandleSettingItemClick(EventArgs* args) {
+	if (!args || !args->pSender) return false;
+	std::wstring Tag = args->pSender->GetName();
+	if (Tag == _OpenPluginFolderBtn) {
+		std::wstring root = script::ScriptRuntime::Get().Engine()->ScriptRoot();
+		if (GetFileAttributesW(root.c_str()) == INVALID_FILE_ATTRIBUTES)
+			CreateDirectoryW(root);
+		ShellExecuteW(NULL, NULL, root.c_str(), NULL, NULL, SW_SHOWNORMAL);
+		return true;
+	}
+	else if (Tag == _EditSearchPluginBox) {
+		auto* SearchEdit = GetControl<RichEdit>(_EditSearchPluginBox);
+		if (!SearchEdit) return false;
+		SearchPlugin = MakeLowerString(SearchEdit->GetText());
+		// 输入变化后防抖：250ms 内没有新输入再刷新插件列表
+		::SetTimer(m_hWnd, kScriptSearchTimerId, kSearchDebounceMs, nullptr);
 		return true;
 	}
 	return false;
@@ -494,16 +749,17 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 	if (DataID == _FeatureOpenProcess) {
 		auto* c = AsCtrl<CustomButton>(args, TypeCustomButton);
 		if (!c) return false;
-		if (Main::TargetPID == 0) {
-			if (BasicPage->GetChildPageCount() < 2) return false;
-			BasicPage->SelectChildPage(1);
-			FetchProcess();
-			delete ThreadFetchProcess; // 重复进入时先停掉旧定时器，避免残留线程
-			ThreadFetchProcess = new ThreadTimer(EVENT_VOID(FetchProcess), 1000, false);
+		if (Main::TargetPID != 0) {
+			bool ret = Main::SetTargetPID(0);
+			RefushDisplayPID();
+			return ret;
 		}
-		bool ret = Main::SetTargetPID(0);
-		RefushDisplayPID();
-		return ret;
+		if (BasicPage->GetChildPageCount() < 2) return false;
+		BasicPage->SelectChildPage(1);
+		FetchProcess();
+		delete ThreadFetchProcess; // 重复进入时先停掉旧定时器，避免残留线程
+		ThreadFetchProcess = new ThreadTimer(EVENT_VOID(FetchProcess), 1000, false);
+		return true;
 	}
 	else if (DataID == _OnFulScreenWindowShow) {
 		auto* c = AsCtrl<CustomCombo>(args, TypeCustomCombo);
@@ -511,8 +767,7 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 		return Main::SetOnFullScreenWindowShow((Main::efswinshow)c->GetComboCurSel());
 	}
 	else if (DataID == _OpenModifyVideoStreamFile) {
-		ShowOpenVideoDialog();
-		return true;
+		return ShowOpenVideoDialog();
 	}
 	else if (DataID == _ModifyVideoStream) {
 		auto* c = AsCtrl<CustomSwitch>(args, TypeCustomSwitch);
@@ -578,12 +833,13 @@ bool MainWindow::HandleBasicItemClick(CtrlEventArgs& args) {
 	if (DataID == _DisableRemoteShutdown) return Main::SetFeatureofControler(Main::FeatureType::DisableRemoteShutdown, Checked);
 	if (DataID == _DisableControlerTopmost) return Main::SetFeatureofControler(Main::FeatureType::DisableControlerTopmost, Checked);
 	if (DataID == _DisableCloseProgram) return Main::SetFeatureofControler(Main::FeatureType::DisableCloseProgram, Checked);
+	Switch->Check(!Checked);
 	return false;
 }
 bool MainWindow::HandleBasicItemClick_SelProc(CtrlEventArgs& args) {
 	Control* Ctrl = args.GetControl();
 	if (!Ctrl) return false;
-	if (Ctrl->GetDataID() == L"PROCESS_ITEM") {
+	if (Ctrl->GetDataID() == _ProcessItem) {
 		auto* List = GetControl<ListBox>(_SelProcList);
 		if (!List) return false;
 		const int Count = List->GetCount();
@@ -681,9 +937,13 @@ bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 	else if (Tag == _SearchProcessBox) {
 		auto* SearchEdit = GetControl<RichEdit>(_SearchProcessBox);
 		if (!SearchEdit) return false;
-		std::lock_guard<std::mutex> lock(SearchProc_mtx); // 与抓取线程读取 SearchProc 互斥
-		SearchProc = SearchEdit->GetText();
-		LowerString(SearchProc);
+		{
+			std::lock_guard<std::mutex> lock(SearchProc_mtx); // 与抓取线程读取 SearchProc 互斥
+			SearchProc = SearchEdit->GetText();
+			LowerString(SearchProc);
+		}
+		// 输入变化后防抖：250ms 内没有新输入时再唤醒抓取线程立即刷新
+		if (ThreadFetchProcess) ::SetTimer(m_hWnd, kProcessSearchTimerId, kSearchDebounceMs, nullptr);
 		return true;
 	}
 	else if (Tag == L"BUTTONSELECT") {

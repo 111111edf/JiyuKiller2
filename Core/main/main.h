@@ -54,7 +54,7 @@ extern bool DisableRemoteRun;				  // 阻止受控端软件远程执行命令
 extern bool DisableCloseProgram;			  // 阻止受控端软件关闭自身窗口
 extern fcpsmode FilterCheckedProcesses;		  // 进程过滤模式 0：显示所有进程 1：只显示下列进程 2：只隐藏下列进程 3：隐藏所有进程
 extern std::string VideoSrc;				  // 视频文件的目录
-extern efswinshow OnFullScreenWindowShow;		  // 当检测到全屏窗口时，执行的操作
+extern efswinshow OnFullScreenWindowShow;	  // 当检测到全屏窗口时，执行的操作
 extern HWND FullScreenWindow;				  // 全屏窗口句柄
 extern HWND hWnd;							  // 自身窗口句柄
 extern HHOOK hHook;							  // 键盘监视Hook句柄（用于隐藏/显示的快捷键）

@@ -49,14 +49,16 @@ Main/
       ├─ ScriptEventBus.{h,cpp}      事件订阅、C++ 触发、回调分发
       ├─ ScriptEventTemplate.{h,cpp} 新增事件类型模板（默认不启用）
       ├─ ScriptApiTemplate.{h,cpp}   新增 API 模块模板（默认不注册）
+      ├─ ScriptCatalog.{h,cpp}       脚本根目录顶层 *.lua 枚举（插件列表数据源）
+      ├─ ScriptMetadata.{h,cpp}      脚本顶部 @title/@comment 元数据解析
       ├─ ScriptClasses.{h,cpp}       jk.Process：Lua 可见的 C++ 类
       ├─ ScriptConfirmOverlay.{h,cpp} 主窗口内的模态确认层（不新建原生窗口）
       ├─ ScriptDispatcher.{h,cpp}    后台结果投递到 UI 线程
       ├─ ScriptRuntime.{h,cpp}       组合根与 C++ 载入入口
       └─ ScriptTypes.{h,cpp}         C++/Lua 跨边界值类型
 
-运行目录 `Run\<Config>_<Platform>\scripts\` 下的 `test.lua` + `helper.lua` 是脚本层分项测试脚本，
-入口与验证矩阵见 `docs/07-main.md` 第 8.7 节。
+运行目录 `Run\<Config>_<Platform>\scripts\` 下的 `test.lua` + `lib/helper.lua` 是脚本层分项测试脚本，
+入口与验证矩阵见 `docs/07-main.md` 第 8.7 节；插件列表的逻辑与元数据格式见第 8.8 节。
 
 third_party/                         第三方源码（随工程编译，勿改）
 ├─ lua/                              Lua 5.5 源码（*.c 直接参与编译）

@@ -28,6 +28,10 @@
 					<Control minwidth="32" minheight="32"/>
 					<Label class="ContentWhite" margin="40,0,0,0" textid="TAB_HACKFEATURE_PAGE"/>
 				</ListContainerElement>
+				<ListContainerElement class="TabItem" name="TAB_LOG_PAGE">
+					<Control minwidth="32" minheight="32"/>
+					<Label class="ContentWhite" margin="40,0,0,0" textid="TAB_LOG_PAGE"/>
+				</ListContainerElement>
 			</VListBox>
 			<VBox name="RightView">
 				<!-- ==================== 程序设置页 ==================== -->
@@ -56,11 +60,13 @@
 				<!-- ==================== 程序设置 - 插件管理页 ==================== -->
 				<CustomTitleBar name="TitlePluginManage" dataid="FEATURE_PLUGINMANAGE_BACK"
 								titletextid="FEATURE_PLUGINLIST" backbutton="true" visible="false">
+					<Control width="8"/>
+					<Button class="Button ButtonText" name="BTN_OPENFOLDER" width="120" height="26" text="打开脚本目录"/>
 					<Control/>
 					<RichEdit class="Edit EditText" name="EDIT_SEARCHPLUGINBOX" width="200" height="26"
 							  autohscroll="true" valign="center" align="vcenter"/>
 				</CustomTitleBar>
-				<!-- 插件列表：列表项（含每项的操作按钮）由代码按进程数据动态创建 -->
+				<!-- 插件列表：列表项（开关按钮，开为启用，关为禁用）由代码按进程数据动态创建 -->
 				<VListBox name="PluginList" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false"/>
 
 				<!-- ==================== 基本功能页 ==================== -->
@@ -128,7 +134,8 @@
 
 				<!-- ==================== 高级功能页 ==================== -->
 				<CustomTitleBar name="TitleHacker" titletextid="TAB_HACKFEATURE_PAGE" backbutton="false" visible="false"/>
-				<VListBox name="ContentHacker" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">					<CustomEdit name="EditPort" dataid="FEATURE_SETPORT"
+				<VListBox name="ContentHacker" margin="8,8,8,0" vscrollbar="true" vscrollunit="48" visible="false">
+					<CustomEdit name="EditPort" dataid="FEATURE_SETPORT"
 								titletextid="FEATURE_SETPORT" contenttextid="FEATURE_SETPORT_CONTENT"
 								edittext="4705" editwidth="64" inputtype="number"/>
 					<CustomEdit name="EditChannel" dataid="FEATURE_SETCHANNEL"
@@ -190,6 +197,10 @@
 						</VBox>
 					</HBox>
 				</VListBox>
+
+				<!-- ==================== 运行日志页 ==================== -->
+				<CustomTitleBar name="TitleLog" titletextid="TAB_LOG_PAGE" backbutton="false" visible="false"/>
+				<RichEdit class="Edit EditText" name="ContentLog" margin="8,8,8,0" vscrollbar="true" visible="false" readonly="true"/>
 			</VBox>
 		</HBox>
 		<!-- 脚本高风险操作确认层：浮动覆盖整个客户区，默认隐藏，由 ScriptConfirmOverlay 控制 -->

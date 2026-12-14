@@ -53,3 +53,8 @@ void CustomCombo::SetAttribute(const std::wstring& Name, const std::wstring& Val
 	else if (Name == L"cursel") SetComboCurSel(_ttoi(Value.c_str()));
 	else CustomCommonItem::SetAttribute(Name, Value);
 }
+void CustomCombo::UpdateEnabled() {
+	Combo_->SetEnabled(m_bEnabled);
+	ComboContainer->SetEnabled(m_bEnabled);
+	ComboList->SetEnabled(m_bEnabled);
+}

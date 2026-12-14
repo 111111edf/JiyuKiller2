@@ -59,3 +59,9 @@ void CustomCommonItem::SetAttribute(const std::wstring& Name, const std::wstring
 	else if (Name == L"icon") SetIcon(Value);
 	else CustomBaseItem<HBox>::SetAttribute(Name, Value);
 }
+void CustomCommonItem::UpdateEnabled() {
+	TitleLabel->SetEnabled(m_bEnabled);
+	ContentLabel->SetEnabled(m_bEnabled);
+	TitleTextContainer->SetEnabled(m_bEnabled);
+	Icon->SetEnabled(m_bEnabled);
+}

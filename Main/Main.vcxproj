@@ -527,6 +527,7 @@
     <ClInclude Include="src\Script\ScriptApiHost.h" />
     <ClInclude Include="src\Script\ScriptApiNet.h" />
     <ClInclude Include="src\Script\ScriptApiTemplate.h" />
+    <ClInclude Include="src\Script\ScriptCatalog.h" />
     <ClInclude Include="src\Script\ScriptClasses.h" />
     <ClInclude Include="src\Script\ScriptConfirmOverlay.h" />
     <ClInclude Include="src\Script\ScriptDispatcher.h" />
@@ -535,6 +536,7 @@
     <ClInclude Include="src\Script\ScriptEvents.h" />
     <ClInclude Include="src\Script\ScriptEventTemplate.h" />
     <ClInclude Include="src\Script\ScriptGuard.h" />
+    <ClInclude Include="src\Script\ScriptMetadata.h" />
     <ClInclude Include="src\Script\ScriptRuntime.h" />
     <ClInclude Include="src\Script\ScriptSandbox.h" />
     <ClInclude Include="src\Script\ScriptTypes.h" />
@@ -639,6 +641,7 @@
     <ClCompile Include="src\Script\ScriptApiHost.cpp" />
     <ClCompile Include="src\Script\ScriptApiNet.cpp" />
     <ClCompile Include="src\Script\ScriptApiTemplate.cpp" />
+    <ClCompile Include="src\Script\ScriptCatalog.cpp" />
     <ClCompile Include="src\Script\ScriptClasses.cpp" />
     <ClCompile Include="src\Script\ScriptConfirmOverlay.cpp" />
     <ClCompile Include="src\Script\ScriptDispatcher.cpp" />
@@ -647,6 +650,7 @@
     <ClCompile Include="src\Script\ScriptEvents.cpp" />
     <ClCompile Include="src\Script\ScriptEventTemplate.cpp" />
     <ClCompile Include="src\Script\ScriptGuard.cpp" />
+    <ClCompile Include="src\Script\ScriptMetadata.cpp" />
     <ClCompile Include="src\Script\ScriptRuntime.cpp" />
     <ClCompile Include="src\Script\ScriptSandbox.cpp" />
     <ClCompile Include="src\Script\ScriptTypes.cpp" />

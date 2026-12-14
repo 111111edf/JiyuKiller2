@@ -223,7 +223,7 @@ SetTargetPID(pid) → StartInjectControler()
 ### 6.8 保护与定时器
 
 - `utils/Protect.*`：`GetHypervisorVendor`（CPUID 0x40000000）、`IsVMware`、`IsVirtualBox`、`IsVMwareByPCIDevice`（`VEN_15AD` / `VEN_80EE`）、`IsVMwareByProcess`（`vmtoolsd.exe` 等）、`IsVMBySMBIOSDirect`（`GetSystemFirmwareTable('RSMB')` 的 Type 1）。`IsVM()` 见 §9.1。
-- `ThreadTimer`：构造即起线程，`interval` **单位毫秒**（默认 5），`pause/resume/setWorkStatus` 用条件变量，析构置 `stop` 并 `join`。`AllowtopRunner = ThreadTimer(WindowOnTop)`、`EscapeCtrlRunner = ThreadTimer(CloseControlWindow)`（`vars.cpp:22-23`），均为默认间隔。
+- `ThreadTimer`：构造即起线程，`interval` **单位毫秒**（默认 5），`pause/resume/setWorkStatus` 用条件变量，析构置 `stop` 并 `join`；`trigger()` 立即唤醒工作线程执行一次回调并重置周期等待（用于搜索防抖后的主动刷新）。`AllowtopRunner = ThreadTimer(WindowOnTop)`、`EscapeCtrlRunner = ThreadTimer(CloseControlWindow)`（`vars.cpp:22-23`），均为默认间隔。
 
 ### 6.9 ZIP / 字符串 / 路径工具
 

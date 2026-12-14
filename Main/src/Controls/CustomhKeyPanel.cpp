@@ -78,6 +78,17 @@ void CustomhKeyPanel::KillFocus() {
 	Main::IsModifinghKey = IsModifinghKey;
 	UpdateButtonIcon();
 }
+void CustomhKeyPanel::UpdateEnabled() {
+	DisplayKeys->SetEnabled(m_bEnabled);
+	DisplayKeysContainer->SetEnabled(m_bEnabled);
+	ToolButtons->SetEnabled(m_bEnabled);
+	ToolButtonsContainer->SetEnabled(m_bEnabled);
+	ButtonClear->SetEnabled(m_bEnabled);
+	ButtonApply->SetEnabled(m_bEnabled);
+	ButtonCancel->SetEnabled(m_bEnabled);
+	Space1->SetEnabled(m_bEnabled);
+	Space2->SetEnabled(m_bEnabled);
+}
 void CustomhKeyPanel::AddDisplayKey(int key) {
 	Label* pLabel = new Label;
 	if (!pLabel) return;

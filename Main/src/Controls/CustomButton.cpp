@@ -33,3 +33,7 @@ void CustomButton::SetAttribute(const std::wstring& Name, const std::wstring& Va
 	else if (Name == L"buttontextid") SetButtonTextId(Value);
 	else CustomCommonItem::SetAttribute(Name, Value);
 }
+void CustomButton::UpdateEnabled() {
+	Button->SetEnabled(m_bEnabled);
+	ButtonContainer->SetEnabled(m_bEnabled);
+}

@@ -10,6 +10,8 @@ public:
     void pause();
     void resume();
     void setWorkStatus(bool val);
+    /// 立即唤醒工作线程执行一次回调，并重置下一次周期等待（用于防抖动后的主动刷新）
+    void trigger();
     bool stop;
     bool paused;   // true = 暂停，false = 运行
 private:
@@ -19,5 +21,6 @@ private:
     std::condition_variable cv;
     std::chrono::milliseconds interval;
     std::chrono::steady_clock::time_point next = std::chrono::steady_clock::now();
+    bool triggered = false;
     void Loop();
 };
