@@ -3,4 +3,4 @@
 #include "Core/utils/System.h"
 #pragma init_seg(lib)
 BOOLEAN EnabledDebug = FALSE;
-HINSTANCE g_hInstance = (HINSTANCE)&__ImageBase;
+HINSTANCE g_hInstance = NULL;

@@ -18,7 +18,12 @@ void HostBridge::Shutdown() {
 bool HostBridge::AttachControlerProcess() {
 	const std::vector<DWORD> processIds = win32::GetProcessIdByName(L"StudentMain.exe");
 	if (processIds.empty()) return false;
-	return Main::SetTargetPID(processIds.front());
+	for (auto& processId : processIds) {
+		if (!processId || processId == GetCurrentProcessId())
+			continue;
+		return Main::SetTargetPID(processId);
+	}
+	return false;
 }
 
 bool HostBridge::OpenVideo(const std::wstring& source) {
