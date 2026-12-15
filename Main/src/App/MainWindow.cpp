@@ -108,7 +108,6 @@ ProcDescInfo::ProcDescInfo(spImageInfo icon, std::wstring description, std::wstr
 ProcDescInfo::~ProcDescInfo() {
 	ProcessIcon.reset();
 }
-
 MainWindow::MainWindow()
 	: ClassName(GetRandomStringW(4))
 { }
@@ -578,7 +577,6 @@ bool MainWindow::HandleSettingItemClick_ScriptList(CtrlEventArgs& args) {
 	}
 	return true;
 }
-
 void MainWindow::RefreshScriptList() {
 	if (ScriptListRefreshing || ScriptOperationInProgress) return;
 	if (ConfirmOverlay && ConfirmOverlay->IsConfirming()) return;
@@ -854,8 +852,7 @@ bool MainWindow::HandleBasicItemClick_SelProc(CtrlEventArgs& args) {
 				continue;
 			}
 			Item->Selected(true);
-			if (Item->GetCount() == 2)
-				continue;
+			if (Item->GetCount() == 2) continue;
 			CurrentProc = (DWORD)Item->GetFlag();
 			Item->SetFixedHeight(80);
 
@@ -947,7 +944,7 @@ bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 		return true;
 	}
 	else if (Tag == L"BUTTONSELECT") {
-		if (!CurrentProc) return false;
+		if (!CurrentProc || CurrentProc == GetCurrentProcessId()) return false;
 		bool ret = Main::SetTargetPID(CurrentProc);
 		delete ThreadFetchProcess;
 		ThreadFetchProcess = nullptr;
@@ -958,15 +955,14 @@ bool MainWindow::HandleBasicItemClick_SelProc(EventArgs* args) {
 		return ret;
 	}
 	else if (Tag == L"BUTTONKILL") {
-		if (!CurrentProc) return false;
+		if (!CurrentProc || CurrentProc == GetCurrentProcessId()) return false;
 		HANDLE hProcess = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION | PROCESS_SET_INFORMATION, FALSE, CurrentProc);
 		if (!hProcess || hProcess == INVALID_HANDLE_VALUE) return false;
 		bool IsCritical = false;
 		if (!win32::IsCriticalProcess(hProcess, &IsCritical)) return false;
 		if (IsCritical) {
 			// 模态框，提示用户是取消操作，强行结束进程还是去掉标志并强行结束进程
-			if (!win32::SetCriticalProcess(hProcess, false))
-				return false;
+			if (!win32::SetCriticalProcess(hProcess, false)) return false;
 		}
 		bool ret = win32::NtTerminateProcessByProcessID(hProcess);
 		CloseHandle(hProcess);

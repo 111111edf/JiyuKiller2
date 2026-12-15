@@ -41,7 +41,10 @@ int LoadWindow(IN PWSTR lpCmdLine) {
 #ifdef _CPL_MODE
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
 	switch (ul_reason_for_call) {
-		case DLL_PROCESS_ATTACH: break;
+		case DLL_PROCESS_ATTACH: {
+			g_hInstance = hModule;
+			break;
+		}
 		case DLL_THREAD_ATTACH: break;
 		case DLL_THREAD_DETACH: break;
 		case DLL_PROCESS_DETACH: break;
@@ -74,6 +77,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance
 #ifdef _DEBUG
 	ShowConsole();
 #endif // _DEBUG
+	g_hInstance = hInstance;
 	return LoadWindow(lpCmdLine);
 }
 #endif
