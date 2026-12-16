@@ -177,6 +177,8 @@ void MainWindow::InitWindow() {
 	win32::DwmSetMargin(m_hWnd, 1, 1, 32, 1);
 
 	Main::InitSocket();
+	Main::BindPort(4705);
+	Main::SetChannel(1);
 }
 void MainWindow::HandleScriptTasks() {
 	if (!ScriptDispatcher_) return;
