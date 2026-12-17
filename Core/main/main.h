@@ -16,7 +16,6 @@
 #include "Core/utils/Tool.h"
 #include "Core/utils/ThreadTimer.h"
 #include "Core/utils/System.h"
-#include "Core/utils/ZipUtils.h"
 #include "Media/media/media.h"
 #include "Public/ShareMemory.h"
 #include "Base/network/socket.h"
