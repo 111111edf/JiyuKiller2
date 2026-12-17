@@ -26,6 +26,29 @@
 namespace nbase
 {
 
+#if defined(ARCH_CPU_X86_FAMILY)
+namespace {
+
+// Read XCR0 via the XGETBV instruction. Returns 0 when the instruction is
+// not supported (which is safe: the caller only reaches here after checking
+// OSXSAVE).
+unsigned long long GetXCR0()
+{
+#if defined(COMPILER_MSVC)
+	return _xgetbv(0);
+#elif defined(__GNUC__) || defined(__clang__)
+	unsigned int eax = 0;
+	unsigned int edx = 0;
+	__asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
+	return (static_cast<unsigned long long>(edx) << 32) | eax;
+#else
+	return 0;
+#endif
+}
+
+}  // namespace
+#endif  // ARCH_CPU_X86_FAMILY
+
 CPU::CPU()
 	: type_(0),
 	family_(0),
@@ -40,6 +63,7 @@ CPU::CPU()
 	has_ssse3_(false),
 	has_sse41_(false),
 	has_sse42_(false),
+	has_avx2_(false),
 	cpu_vendor_("unknown")
 {
 		Initialize();
@@ -135,6 +159,23 @@ void CPU::Initialize()
 		has_ssse3_  = (cpu_info[2] & 0x00000200) != 0;
 		has_sse41_  = (cpu_info[2] & 0x00080000) != 0;
 		has_sse42_  = (cpu_info[2] & 0x00100000) != 0;
+
+		// AVX2 detection:
+		// 1. CPUID.1:ECX.OSXSAVE (bit 27) and CPUID.1:ECX.AVX (bit 28)
+		// 2. XCR0[2:1] both set (OS saves XMM and YMM state)
+		// 3. CPUID.7.0:EBX.AVX2 (bit 5)
+		const bool os_xsave = (cpu_info[2] & 0x08000000) != 0;
+		const bool avx      = (cpu_info[2] & 0x10000000) != 0;
+		if (num_ids >= 7 && os_xsave && avx)
+		{
+			const unsigned long long xcr0 = GetXCR0();
+			// XCR0 bit 1 = SSE state, bit 2 = AVX (YMM) state
+			if ((xcr0 & 0x6) == 0x6)
+			{
+				__cpuidex(cpu_info, 7, 0);
+				has_avx2_ = (cpu_info[1] & 0x00000020) != 0;
+			}
+		}
 	}
 #endif
 }
