@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window size="580,420" mininfo="580,420" caption="0,4,90,36" shadowattached="false" sizebox="0,0,0,0">
-	<VBox padding="4,4,4,4" name="root" bkcolor="BackgroundDefault">
+	<VBox padding="0,0,0,0" name="root" bkcolor="BackgroundDefault">
 		<!-- 标题栏 -->
 		<HBox height="32" bkcolor="BackgroundDefault" name="titlebkg">
 			<HBox bkcolor="ThemeTransparent9" name="title">
