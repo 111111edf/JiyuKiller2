@@ -1014,8 +1014,6 @@ protected:
 	UINT m_uTimerID;
 	/** A WM_ENTERSIZEMOVE/WM_EXITSIZEMOVE move or size loop is running. */
 	bool m_bInteractiveResize;
-	/** 上一帧看到的显示亲和性，用于发现防截屏状态切换并修复窗口偏移。 */
-	DWORD m_lastDisplayAffinity;
 	/** WM_SIZE arrived during the loop; layout+repaint wait for the timer. */
 	bool m_bResizeArrangePending;
 	/** A WM_PAINT post is already queued for this layered window. */

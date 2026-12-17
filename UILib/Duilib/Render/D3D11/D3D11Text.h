@@ -9,6 +9,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "Render/D3D11/D3D11Geometry.h"
 
 namespace ui
 {
@@ -102,6 +103,13 @@ public:
 
 	bool GetGlyph(int face, uint16_t glyphIndex, D3D11Glyph& glyph);
 
+	/**
+	 * Appends the outline of one glyph (filled text) to contours. The outline
+	 * is placed at (originX, baselineY) in device pixels.
+	 */
+	bool AppendGlyphOutline(int face, uint16_t glyphIndex, float originX, float baselineY,
+		std::vector<d3d11::Contour>& contours);
+
 	ID3D11ShaderResourceView* AtlasView(int page) const;
 
 private:
@@ -140,7 +148,7 @@ private:
 	};
 
 	bool LayoutUncached(const std::wstring& text, const D3D11TextFormat& format, UINT style,
-		int maxWidth, bool ellipsis, bool lineLimit, D3D11TextLayout& layout);
+		int maxWidth, bool ellipsis, D3D11TextLayout& layout);
 	void ClearLayoutCache();
 	void CheckResourceGeneration();
 

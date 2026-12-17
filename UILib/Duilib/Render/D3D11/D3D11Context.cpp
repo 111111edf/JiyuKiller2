@@ -26,10 +26,12 @@ namespace ui
 namespace
 {
 
-constexpr int kMaxClipShapes = 8;
+// Must match the clip array size in the shader frame constants.
+constexpr int kMaxClipShapes = 32;
 constexpr float kFarPointDistance = 100000.0f;
 constexpr size_t kMaxImageCacheEntries = 256;
 constexpr size_t kMaxPixelEntries = 8;
+constexpr size_t kMaxShadowCacheEntries = 4;
 
 // GPU render targets are allocated in steps instead of tracking the window size
 // one pixel at a time. An interactive resize delivers a WM_SIZE per pixel, and
@@ -249,16 +251,44 @@ struct RenderContext_D3D11::Impl
 	{
 		ID3D11Texture2D* texture = nullptr;
 		ID3D11ShaderResourceView* view = nullptr;
-		int width = 0;
-		int height = 0;
 	};
 
 	struct PixelEntry
 	{
 		ID3D11Texture2D* texture = nullptr;
 		ID3D11ShaderResourceView* view = nullptr;
+	};
+
+	struct ShadowCacheKey
+	{
 		int width = 0;
 		int height = 0;
+		int roundX = 0;
+		int roundY = 0;
+		int blurRadius = 0;
+		int blurSize = 0;
+		int spreadSize = 0;
+		DWORD color = 0;
+		bool exclude = false;
+
+		bool operator<(const ShadowCacheKey& other) const
+		{
+			return std::tie(width, height, roundX, roundY, blurRadius, blurSize,
+				spreadSize, color, exclude) <
+				std::tie(other.width, other.height, other.roundX, other.roundY,
+					other.blurRadius, other.blurSize, other.spreadSize, other.color,
+					other.exclude);
+		}
+	};
+
+	struct ShadowCacheEntry
+	{
+		ID3D11Texture2D* texture = nullptr;
+		ID3D11RenderTargetView* rtv = nullptr;
+		ID3D11ShaderResourceView* srv = nullptr;
+		int capacityWidth = 0;
+		int capacityHeight = 0;
+		uint64_t lastUsed = 0;
 	};
 
 	int width = 0;
@@ -279,29 +309,38 @@ struct RenderContext_D3D11::Impl
 	ID3D11RenderTargetView* msaaRtv = nullptr;
 	ID3D11ShaderResourceView* contentSrv = nullptr;
 	ID3D11DepthStencilView* dsv = nullptr;
+	int depthWidth = 0;
+	int depthHeight = 0;
+	UINT depthSamples = 0;
 	mutable int stagingWidth = 0;
 	mutable int stagingHeight = 0;
 
+	// Device generation this context's resources belong to. A device loss bumps
+	// D3D11Device::DeviceGeneration(); every context then rebuilds its resources.
+	unsigned int deviceGeneration = 0;
+
 	HWND hostWindow = nullptr;
 	IDXGISwapChain* swapChain = nullptr;
+	// Cached back buffer views for the swap chain's buffers. Flip-model chains
+	// rotate two buffers, so the RTV is reused instead of recreated every frame.
+	struct BackBufferSlot
+	{
+		ID3D11Texture2D* texture = nullptr;
+		ID3D11RenderTargetView* rtv = nullptr;
+	};
+	BackBufferSlot backBufferSlots[2];
+	int nextBackBufferSlot = 0;
+	// Non-owning views of the slot used by the current frame.
 	ID3D11Texture2D* backBufferTexture = nullptr;
+	ID3D11RenderTargetView* backBufferRtv = nullptr;
 	int swapWidth = 0;
 	int swapHeight = 0;
 	bool swapFlipModel = false;
+	// A blt-model SEQUENTIAL chain keeps the back buffer contents across Present.
+	bool swapPreservesBackBuffer = false;
 	// 建链时的显示亲和性。DWM 在切换亲和性时不发任何消息，只能每帧查询后与它比对
 	DWORD swapAffinity = WDA_NONE;
-
-	// 受保护内容窗口的绘制补偿：DWM 的受保护路径不应用自定义非客户区（WM_NCCALCSIZE
-	// 内缩）的偏移，会按“整窗”合成交换链缓冲。所以缓冲要盖住整个窗口，界面内容按
-	// 非客户区厚度平移，把这份错位抵消掉。
-	int bufferWidth = 0;   // 交换链缓冲尺寸：未受保护时等于客户区，受保护时等于整窗
-	int bufferHeight = 0;
-	// 受保护内容窗口的平移量：改为 DISCARD 链后不再需要整窗平移，保留为 0。
-	// （绘制路径仍按这两个值平移，便于以后需要局部补偿时复用。）
-	int drawOffsetX = 0;
-	int drawOffsetY = 0;
-	int swapOffsetX = 0;   // 建链时使用的平移量（当前恒为 0）
-	int swapOffsetY = 0;
+	unsigned int swapGeneration = 0;
 
 	// Per-pixel alpha presentation through DirectComposition (Windows 8+).
 	bool compositionMode = false;
@@ -311,7 +350,6 @@ struct RenderContext_D3D11::Impl
 	IDCompositionVisual* compositionVisual = nullptr;
 	IDCompositionEffectGroup* compositionEffect = nullptr;
 	float compositionOpacity = -1.0f;
-	ID3D11RenderTargetView* backBufferRtv = nullptr;
 
 	bool transparent = false;
 	CPoint windowOrg;
@@ -325,27 +363,26 @@ struct RenderContext_D3D11::Impl
 	bool pipelineStateSet = false;
 	unsigned int pipelineStateSerial = 0;
 
+	// The bound render target, viewport and scissor rect live in D3D11Device
+	// (the immediate context is shared by every context). The frame constants
+	// buffer is also device-wide, so only the serial of the constants this
+	// context last uploaded is kept here.
+	mutable bool frameConstantsValid = false;
+	mutable unsigned int frameConstantsSerial = 0;
+
 	std::map<std::tuple<const IImageSource*, int, bool>, ImageEntry> imageCache;
 	std::map<uint64_t, PixelEntry> pixelCache;
 	unsigned int imageGeneration = 0;
 
-	ID3D11Texture2D* shadowTextureA = nullptr;
-	ID3D11Texture2D* shadowTextureB = nullptr;
-	ID3D11RenderTargetView* shadowRtvA = nullptr;
-	ID3D11RenderTargetView* shadowRtvB = nullptr;
-	ID3D11ShaderResourceView* shadowSrvA = nullptr;
-	ID3D11ShaderResourceView* shadowSrvB = nullptr;
-	int shadowCapacityWidth = 0;
-	int shadowCapacityHeight = 0;
-	bool shadowCacheValid = false;
-	int shadowCacheWidth = 0;
-	int shadowCacheHeight = 0;
-	int shadowCacheRoundX = 0;
-	int shadowCacheRoundY = 0;
-	int shadowCacheBlurRadius = 0;
-	int shadowCacheBlurSize = 0;
-	DWORD shadowCacheColor = 0;
-	bool shadowCacheExclude = false;
+	// Shared scratch target for the horizontal blur pass; each cache entry owns
+	// its own final shadow texture so several shadows can be cached at once.
+	ID3D11Texture2D* shadowScratchTexture = nullptr;
+	ID3D11RenderTargetView* shadowScratchRtv = nullptr;
+	ID3D11ShaderResourceView* shadowScratchSrv = nullptr;
+	int shadowScratchWidth = 0;
+	int shadowScratchHeight = 0;
+	std::map<ShadowCacheKey, ShadowCacheEntry> shadowCache;
+	uint64_t shadowCacheTick = 0;
 
 	Impl();
 	~Impl();
@@ -357,6 +394,7 @@ struct RenderContext_D3D11::Impl
 	void ReleasePixelCache();
 	bool CreateD3D();
 	bool CreateSurfaces(UINT samples, int capacityWidth, int capacityHeight);
+	bool EnsureDepthView(int targetWidth, int targetHeight, UINT samples);
 	bool ClearTargets(const UiRect& rcDirty = UiRect());
 
 	bool PresentToWindow(BYTE windowAlpha);
@@ -364,6 +402,10 @@ struct RenderContext_D3D11::Impl
 	bool EnsureCompositionSwapChain();
 	/** 窗口当前是否处于显示亲和性（防截屏）保护下 */
 	bool IsCaptureProtected() const;
+	/** True when the swap chain was built for a different display affinity. */
+	bool IsSwitchingSwapChain() const;
+	/** True when the context has to rebuild its device resources before drawing. */
+	bool NeedsDeviceRebuild() const;
 	/** Ordinary windows render straight into the swap-chain back buffer. */
 	bool UsesBackBuffer() const;
 	/** Acquires the current back buffer once per presented frame. */
@@ -385,8 +427,15 @@ struct RenderContext_D3D11::Impl
 		int targetWidth, int targetHeight, bool fullScissor);
 	void RestoreMainTarget();
 	ID3D11RenderTargetView* MainRtv() const;
+	int MainTargetWidth() const;
+	int MainTargetHeight() const;
+	void InvalidateDrawCache();
 
 	bool EnsureVertexCapacity(UINT count);
+	bool SubmitVertices(const Vertex* vertices, size_t count, ID3D11PixelShader* pixelShader,
+		ID3D11ShaderResourceView* srv, ID3D11SamplerState* sampler,
+		const D3D11DrawConstants& drawConstants, ID3D11BlendState* blend,
+		ID3D11DepthStencilState* depthStencil, UINT stencilRef);
 	bool SubmitVertices(const std::vector<Vertex>& vertices, ID3D11PixelShader* pixelShader,
 		ID3D11ShaderResourceView* srv, ID3D11SamplerState* sampler,
 		const D3D11DrawConstants& drawConstants, ID3D11BlendState* blend,
@@ -416,7 +465,9 @@ struct RenderContext_D3D11::Impl
 
 	D3D11DrawConstants MakeDrawConstants(DWORD color, BYTE fade) const;
 
-	bool EnsureShadowSurfaces(int targetWidth, int targetHeight);
+	bool EnsureShadowScratch(int targetWidth, int targetHeight);
+	ShadowCacheEntry* AcquireShadowEntry(const ShadowCacheKey& key,
+		int targetWidth, int targetHeight, bool& needsRender);
 	void ReleaseShadowSurfaces();
 	void DrawBoxShadowInternal(const UiRect& rc, const CSize& roundSize, const CPoint& offset,
 		int blurRadius, int blurSize, int spreadSize, DWORD color, bool exclude);
@@ -437,8 +488,9 @@ RenderContext_D3D11::Impl::~Impl()
 
 bool RenderContext_D3D11::Impl::UsesBackBuffer() const
 {
-	// Every HWND context renders straight into the swap-chain back buffer. Cache
-	// contexts have no host window and keep an offscreen color target.
+	// HWND contexts render into the swap-chain back buffer (directly, or into an
+	// MSAA target that is resolved and copied to the back buffer before present).
+	// Cache contexts have no host window and keep an offscreen color target.
 	return hostWindow != nullptr;
 }
 
@@ -447,6 +499,27 @@ ID3D11RenderTargetView* RenderContext_D3D11::Impl::MainRtv() const
 	if (UsesBackBuffer())
 		return sampleCount > 1 ? msaaRtv : backBufferRtv;
 	return sampleCount > 1 ? msaaRtv : contentRtv;
+}
+
+int RenderContext_D3D11::Impl::MainTargetWidth() const
+{
+	// MSAA and cache targets are allocated at surface capacity; the single
+	// sample window path renders straight into the exact-size back buffer.
+	if (UsesBackBuffer() && sampleCount <= 1)
+		return swapWidth > 0 ? swapWidth : width;
+	return surfaceWidth > 0 ? surfaceWidth : width;
+}
+
+int RenderContext_D3D11::Impl::MainTargetHeight() const
+{
+	if (UsesBackBuffer() && sampleCount <= 1)
+		return swapHeight > 0 ? swapHeight : height;
+	return surfaceHeight > 0 ? surfaceHeight : height;
+}
+
+void RenderContext_D3D11::Impl::InvalidateDrawCache()
+{
+	frameConstantsValid = false;
 }
 
 bool RenderContext_D3D11::Impl::BeginFrame()
@@ -497,15 +570,20 @@ void RenderContext_D3D11::Impl::ReleaseShadowSurfaces()
 			pointer = nullptr;
 		}
 	};
-	release(shadowSrvA);
-	release(shadowSrvB);
-	release(shadowRtvA);
-	release(shadowRtvB);
-	release(shadowTextureA);
-	release(shadowTextureB);
-	shadowCapacityWidth = 0;
-	shadowCapacityHeight = 0;
-	shadowCacheValid = false;
+	for (auto& item : shadowCache)
+	{
+		release(item.second.srv);
+		release(item.second.rtv);
+		release(item.second.texture);
+	}
+	shadowCache.clear();
+	release(shadowScratchSrv);
+	if (shadowScratchRtv && D3D11Device::Instance().IsRenderTargetBound(shadowScratchRtv))
+		D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+	release(shadowScratchRtv);
+	release(shadowScratchTexture);
+	shadowScratchWidth = 0;
+	shadowScratchHeight = 0;
 }
 
 void RenderContext_D3D11::Impl::ReleaseD3D()
@@ -534,6 +612,9 @@ void RenderContext_D3D11::Impl::ReleaseD3D()
 
 	ReleaseShadowSurfaces();
 	release(dsv);
+	depthWidth = 0;
+	depthHeight = 0;
+	depthSamples = 0;
 	release(contentSrv);
 	release(msaaRtv);
 	release(contentRtv);
@@ -551,6 +632,7 @@ void RenderContext_D3D11::Impl::ReleaseD3D()
 	surfacesInteractive = false;
 	surfaceWidth = 0;
 	surfaceHeight = 0;
+	frameConstantsValid = false;
 
 	if (context)
 		context->Flush();
@@ -566,14 +648,23 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 	if (!d3dDevice)
 		return false;
 
-	// 受保护内容窗口的缓冲比客户区大（整窗），容量按两者较大值算
-	const int capacityWidth = SurfaceCapacity((std::max)(width, bufferWidth));
-	const int capacityHeight = SurfaceCapacity((std::max)(height, bufferHeight));
+	// The shared device was reset after a GPU device loss: everything created
+	// on the old device (surfaces, swap chain, caches) is invalid.
+	if (deviceGeneration != device.DeviceGeneration())
+	{
+		ReleaseSwapChain();
+		ReleaseD3D();
+		ReleaseImageCache();
+		ReleasePixelCache();
+		deviceGeneration = device.DeviceGeneration();
+	}
+
+	const int capacityWidth = SurfaceCapacity(width);
+	const int capacityHeight = SurfaceCapacity(height);
 	if (d3dReady && surfacesInteractive == interactiveResize &&
 		surfaceWidth >= width && surfaceHeight >= height &&
 		surfaceWidth <= capacityWidth * kSurfaceShrinkRatio &&
-		surfaceHeight <= capacityHeight * kSurfaceShrinkRatio &&
-		(!UsesBackBuffer() || sampleCount == 1))
+		surfaceHeight <= capacityHeight * kSurfaceShrinkRatio)
 	{
 		return true;
 	}
@@ -582,10 +673,11 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 
 	UINT candidates[4] = { 0, 0, 0, 0 };
 	UINT candidateCount = 0;
-	// A direct back-buffer window cannot resolve a larger MSAA surface into the
-	// exact-size swap-chain buffer; keep it single-sample and copy-free. Cache
-	// and composition contexts still use MSAA.
-	if (!interactiveResize && !UsesBackBuffer())
+	// MSAA targets are allocated at surface capacity; the resolved frame is
+	// copied into the exact-size swap-chain back buffer when presenting.
+	// Offscreen cache contexts are composited as a textured quad and keep a
+	// single-sample target to avoid an extra MSAA surface and resolve per cache.
+	if (!interactiveResize && UsesBackBuffer())
 	{
 		const UINT areaCap = MaxSampleCountForArea(width, height);
 		for (UINT samples = (std::min)(device.SampleCount(), areaCap); samples > 1; samples /= 2)
@@ -598,6 +690,7 @@ bool RenderContext_D3D11::Impl::CreateD3D()
 		if (CreateSurfaces(candidates[index], capacityWidth, capacityHeight))
 		{
 			surfacesInteractive = interactiveResize;
+			deviceGeneration = device.DeviceGeneration();
 			return true;
 		}
 		ReleaseD3D();
@@ -642,10 +735,9 @@ bool RenderContext_D3D11::Impl::CreateSurfaces(UINT samples, int capacityWidth, 
 			return false;
 	}
 
-	// Ordinary windows draw directly into the swap-chain back buffer; the
-	// offscreen color target is only needed for composition and for cache
-	// contexts that have no host window.
-	if (!UsesBackBuffer())
+	// Cache contexts always need an offscreen color target; window contexts
+	// need one as the single-sample resolve target when MSAA is active.
+	if (!UsesBackBuffer() || samples > 1)
 	{
 		D3D11_TEXTURE2D_DESC contentDescription = description;
 		contentDescription.SampleDesc.Count = 1;
@@ -653,35 +745,21 @@ bool RenderContext_D3D11::Impl::CreateSurfaces(UINT samples, int capacityWidth, 
 		if (FAILED(result))
 			return false;
 
-		result = d3dDevice->CreateRenderTargetView(contentTexture, nullptr, &contentRtv);
-		if (FAILED(result))
-			return false;
+		if (!UsesBackBuffer())
+		{
+			result = d3dDevice->CreateRenderTargetView(contentTexture, nullptr, &contentRtv);
+			if (FAILED(result))
+				return false;
 
-		D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
-		viewDescription.Format = description.Format;
-		viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-		viewDescription.Texture2D.MipLevels = 1;
-		result = d3dDevice->CreateShaderResourceView(contentTexture, &viewDescription, &contentSrv);
-		if (FAILED(result))
-			return false;
+			D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+			viewDescription.Format = description.Format;
+			viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+			viewDescription.Texture2D.MipLevels = 1;
+			result = d3dDevice->CreateShaderResourceView(contentTexture, &viewDescription, &contentSrv);
+			if (FAILED(result))
+				return false;
+		}
 	}
-
-	D3D11_TEXTURE2D_DESC depthDescription{};
-	depthDescription.Width = static_cast<UINT>(capacityWidth);
-	depthDescription.Height = static_cast<UINT>(capacityHeight);
-	depthDescription.MipLevels = 1;
-	depthDescription.ArraySize = 1;
-	depthDescription.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-	depthDescription.SampleDesc.Count = samples;
-	depthDescription.Usage = D3D11_USAGE_DEFAULT;
-	depthDescription.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-	result = d3dDevice->CreateTexture2D(&depthDescription, nullptr, &depthTexture);
-	if (FAILED(result))
-		return false;
-
-	result = d3dDevice->CreateDepthStencilView(depthTexture, nullptr, &dsv);
-	if (FAILED(result))
-		return false;
 
 	d3dReady = true;
 	sampleCount = samples;
@@ -690,49 +768,171 @@ bool RenderContext_D3D11::Impl::CreateSurfaces(UINT samples, int capacityWidth, 
 	return true;
 }
 
+bool RenderContext_D3D11::Impl::EnsureDepthView(int targetWidth, int targetHeight, UINT samples)
+{
+	if (targetWidth <= 0 || targetHeight <= 0)
+		return false;
+	if (samples == 0)
+		samples = 1;
+	if (dsv && depthTexture && depthWidth == targetWidth && depthHeight == targetHeight &&
+		depthSamples == samples)
+	{
+		return true;
+	}
+
+	ID3D11Device* device = D3D11Device::Instance().Device();
+	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
+	if (!device || !context)
+		return false;
+
+	// The depth/stencil view may be bound as the current output; unbind before
+	// releasing it so D3D11 can destroy the old resource immediately.
+	D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+	if (dsv)
+	{
+		dsv->Release();
+		dsv = nullptr;
+	}
+	if (depthTexture)
+	{
+		depthTexture->Release();
+		depthTexture = nullptr;
+	}
+	depthWidth = 0;
+	depthHeight = 0;
+	depthSamples = 0;
+
+	D3D11_TEXTURE2D_DESC depthDescription{};
+	depthDescription.Width = static_cast<UINT>(targetWidth);
+	depthDescription.Height = static_cast<UINT>(targetHeight);
+	depthDescription.MipLevels = 1;
+	depthDescription.ArraySize = 1;
+	depthDescription.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	depthDescription.SampleDesc.Count = samples;
+	depthDescription.Usage = D3D11_USAGE_DEFAULT;
+	depthDescription.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	if (FAILED(device->CreateTexture2D(&depthDescription, nullptr, &depthTexture)) ||
+		!depthTexture)
+	{
+		depthTexture = nullptr;
+		return false;
+	}
+	if (FAILED(device->CreateDepthStencilView(depthTexture, nullptr, &dsv)) || !dsv)
+	{
+		depthTexture->Release();
+		depthTexture = nullptr;
+		return false;
+	}
+	depthWidth = targetWidth;
+	depthHeight = targetHeight;
+	depthSamples = samples;
+	return true;
+}
+
 bool RenderContext_D3D11::Impl::AcquireBackBuffer()
 {
 	if (!swapChain)
 		return false;
 
+	directFrameActive = false;
+	backBufferTexture = nullptr;
+	backBufferRtv = nullptr;
+
 	// Flip-model chains rotate their buffers on every Present: the texture behind
-	// index 0 is only the current back buffer for the frame that follows.
-	ReleaseBackBufferView();
-
+	// index 0 is only the current back buffer for the frame that follows. The
+	// render target view is cached per buffer so it is not recreated every frame.
+	ID3D11Texture2D* texture = nullptr;
 	if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
-		reinterpret_cast<void**>(&backBufferTexture))) || !backBufferTexture)
-	{
-		backBufferTexture = nullptr;
+		reinterpret_cast<void**>(&texture))) || !texture)
 		return false;
-	}
 
-	// Ordinary windows render into the back buffer; composition windows only
-	// draw into it when window opacity has to be applied.
-	if (UsesBackBuffer() || compositionMode)
+	int found = -1;
+	for (int i = 0; i < 2; ++i)
 	{
-		ID3D11Device* device = D3D11Device::Instance().Device();
-		if (device && FAILED(device->CreateRenderTargetView(backBufferTexture, nullptr,
-			&backBufferRtv)))
+		if (backBufferSlots[i].texture == texture)
 		{
-			backBufferRtv = nullptr;
+			found = i;
+			break;
 		}
 	}
+	if (found < 0)
+	{
+		int slot = 0;
+		if (!backBufferSlots[0].texture)
+			slot = 0;
+		else if (!backBufferSlots[1].texture)
+			slot = 1;
+		else
+		{
+			slot = nextBackBufferSlot;
+			nextBackBufferSlot = (nextBackBufferSlot + 1) % 2;
+		}
+
+		BackBufferSlot& entry = backBufferSlots[slot];
+		if (entry.rtv && D3D11Device::Instance().IsRenderTargetBound(entry.rtv))
+			D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+		if (entry.rtv)
+		{
+			entry.rtv->Release();
+			entry.rtv = nullptr;
+		}
+		if (entry.texture)
+		{
+			entry.texture->Release();
+			entry.texture = nullptr;
+		}
+
+		entry.texture = texture; // takes over the GetBuffer reference
+		found = slot;
+	}
+	else
+	{
+		// The slot already owns a reference to this texture.
+		texture->Release();
+	}
+
+	BackBufferSlot& current = backBufferSlots[found];
+	// Ordinary windows render into the back buffer; composition windows only
+	// draw into it when window opacity has to be applied. A slot whose view
+	// creation failed earlier retries here instead of caching a null view.
+	if ((UsesBackBuffer() || compositionMode) && !current.rtv)
+	{
+		ID3D11Device* device = D3D11Device::Instance().Device();
+		if (!device || FAILED(device->CreateRenderTargetView(current.texture, nullptr,
+			&current.rtv)) || !current.rtv)
+		{
+			current.rtv = nullptr;
+			return false;
+		}
+	}
+
+	backBufferTexture = current.texture;
+	backBufferRtv = current.rtv;
 	return true;
 }
 
 void RenderContext_D3D11::Impl::ReleaseBackBufferView()
 {
 	directFrameActive = false;
-	if (backBufferRtv)
+	// Unbinding also releases the immediate context's reference to the back
+	// buffer, which ResizeBuffers() and swap-chain destruction require.
+	D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+	backBufferTexture = nullptr;
+	backBufferRtv = nullptr;
+	for (BackBufferSlot& slot : backBufferSlots)
 	{
-		backBufferRtv->Release();
-		backBufferRtv = nullptr;
+		if (slot.rtv)
+		{
+			slot.rtv->Release();
+			slot.rtv = nullptr;
+		}
+		if (slot.texture)
+		{
+			slot.texture->Release();
+			slot.texture = nullptr;
+		}
 	}
-	if (backBufferTexture)
-	{
-		backBufferTexture->Release();
-		backBufferTexture = nullptr;
-	}
+	nextBackBufferSlot = 0;
 }
 
 void RenderContext_D3D11::Impl::ReleaseSwapChain()
@@ -773,11 +973,24 @@ void RenderContext_D3D11::Impl::ReleaseSwapChain()
 	swapWidth = 0;
 	swapHeight = 0;
 	swapFlipModel = false;
+	swapPreservesBackBuffer = false;
+	swapAffinity = WDA_NONE;
+	swapGeneration = 0;
 }
 
 bool RenderContext_D3D11::Impl::IsCaptureProtected() const
 {
 	return QueryDisplayAffinity(hostWindow) != WDA_NONE;
+}
+
+bool RenderContext_D3D11::Impl::IsSwitchingSwapChain() const
+{
+	return IsCaptureProtected() != (swapAffinity != WDA_NONE);
+}
+
+bool RenderContext_D3D11::Impl::NeedsDeviceRebuild() const
+{
+	return !d3dReady || deviceGeneration != D3D11Device::Instance().DeviceGeneration();
 }
 
 bool RenderContext_D3D11::Impl::EnsureSwapChain()
@@ -789,25 +1002,24 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	if ((exStyle & WS_EX_LAYERED) != 0)
 		return false;
 
+	// 显示亲和性（防截屏）一切换，DWM 就改走“受保护内容”的合成路径。这条路径
+	// 不认 flip 交换链的客户区定位（整窗画面会偏 (-left,-top)），只能退回经重定向
+	// 表面呈现的 blt 链（受保护时用 SEQUENTIAL 保留后台缓冲）：重定向表面由 USER
+	// 按客户区定位，画面不会偏移。
+	// 缓冲始终是客户区大小，边框带留给 DWM 画原生阴影，不再扩到整窗、也不留黑边。
+	// 系统不为亲和性切换发送任何消息，只能每帧查一次并与建链时比对。
+	// 设备重置（generation 变化）后旧链同样失效，必须重建。
+	const DWORD affinity = QueryDisplayAffinity(hostWindow);
+	if (swapChain && (affinity != swapAffinity ||
+		swapGeneration != D3D11Device::Instance().DeviceGeneration()))
+	{
+		ReleaseSwapChain();
+	}
+
 	// A window without a redirection surface is composed by DirectComposition;
 	// it needs a composition swap chain instead of a window swap chain.
 	if ((exStyle & WS_EX_NOREDIRECTIONBITMAP) != 0)
 		return EnsureCompositionSwapChain();
-
-	// 显示亲和性（防截屏）一切换，DWM 就改走“受保护内容”的合成路径。这条路径
-	// 不认 flip 交换链的客户区定位（整窗画面会偏 (-left,-top)），只能退回经重定向
-	// 表面呈现的 DISCARD 链：重定向表面由 USER 按客户区定位，画面不会偏移。
-	// 缓冲始终是客户区大小，边框带留给 DWM 画原生阴影，不再扩到整窗、也不留黑边。
-	// 系统不为亲和性切换发送任何消息，只能每帧查一次并与建链时比对。
-	const DWORD affinity = QueryDisplayAffinity(hostWindow);
-
-	drawOffsetX = 0;
-	drawOffsetY = 0;
-	bufferWidth = width;
-	bufferHeight = height;
-
-	if (swapChain && affinity != swapAffinity)
-		ReleaseSwapChain();
 
 	if (compositionMode)
 		ReleaseSwapChain();
@@ -823,8 +1035,7 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 		{
 			swapWidth = width;
 			swapHeight = height;
-			if (AcquireBackBuffer())
-				return true;
+			return true;
 		}
 		ReleaseSwapChain();
 	}
@@ -852,6 +1063,7 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 
 	IDXGISwapChain* chain = nullptr;
 	bool flipModel = false;
+	bool preservesBackBuffer = false;
 
 	bool allowFlipModel = true;
 	wchar_t legacyValue[8] = {};
@@ -860,8 +1072,8 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	{
 		allowFlipModel = false;
 	}
-	// 受保护内容窗口只能用经重定向表面呈现的 DISCARD 链：flip 链由 DWM 直接
-	// 合成，不认自定义非客户区的内缩，整窗画面会偏移；DISCARD 由 USER 按客户区
+	// 受保护内容窗口只能用经重定向表面呈现的 blt 链：flip 链由 DWM 直接
+	// 合成，不认自定义非客户区的内缩，整窗画面会偏移；blt 链由 USER 按客户区
 	// 定位重定向表面，画面与客户区一致。
 	if (affinity != WDA_NONE)
 		allowFlipModel = false;
@@ -896,6 +1108,8 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 	{
 		// DXGI_SWAP_EFFECT_DISCARD：Win7 没有 flip 模型；受保护内容窗口也走这里，
 		// 仍由 GPU 呈现，只是经重定向表面交给 DWM。
+		// 受保护内容窗口改用 SEQUENTIAL：同样经重定向表面呈现（画面不偏移），
+		// 但 Present 后保留后台缓冲内容，脏区绘制不必每帧退化成整窗重绘。
 		DXGI_SWAP_CHAIN_DESC description{};
 		description.BufferDesc.Width = static_cast<UINT>(width);
 		description.BufferDesc.Height = static_cast<UINT>(height);
@@ -905,12 +1119,17 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 		description.BufferCount = 2;
 		description.OutputWindow = hostWindow;
 		description.Windowed = TRUE;
-		description.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+		description.SwapEffect = affinity != WDA_NONE ? DXGI_SWAP_EFFECT_SEQUENTIAL
+			: DXGI_SWAP_EFFECT_DISCARD;
 		description.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
 		if (FAILED(factory->CreateSwapChain(d3dDevice, &description, &chain)))
 			chain = nullptr;
 		flipModel = false;
+		preservesBackBuffer = affinity != WDA_NONE && chain != nullptr;
 	}
+	// Alt+Enter must not make DXGI switch the window into exclusive fullscreen.
+	if (chain)
+		factory->MakeWindowAssociation(hostWindow, DXGI_MWA_NO_ALT_ENTER);
 	factory->Release();
 
 	if (!chain)
@@ -918,16 +1137,11 @@ bool RenderContext_D3D11::Impl::EnsureSwapChain()
 
 	swapChain = chain;
 	swapFlipModel = flipModel;
+	swapPreservesBackBuffer = preservesBackBuffer;
 	swapAffinity = affinity;
-	swapOffsetX = 0;
-	swapOffsetY = 0;
+	swapGeneration = D3D11Device::Instance().DeviceGeneration();
 	swapWidth = width;
 	swapHeight = height;
-	if (!AcquireBackBuffer())
-	{
-		ReleaseSwapChain();
-		return false;
-	}
 	return true;
 }
 
@@ -937,12 +1151,6 @@ bool RenderContext_D3D11::Impl::EnsureCompositionSwapChain()
 		return false;
 	if (!D3D11Device::Instance().SupportsComposition())
 		return false;
-
-	// 合成（无重定向表面）路径不走受保护内容的偏移补偿：缓冲就是客户区
-	bufferWidth = width;
-	bufferHeight = height;
-	drawOffsetX = 0;
-	drawOffsetY = 0;
 
 	ID3D11Device* d3dDevice = D3D11Device::Instance().Device();
 	if (!d3dDevice)
@@ -959,8 +1167,7 @@ bool RenderContext_D3D11::Impl::EnsureCompositionSwapChain()
 		{
 			swapWidth = width;
 			swapHeight = height;
-			if (AcquireBackBuffer())
-				return true;
+			return true;
 		}
 		ReleaseSwapChain();
 	}
@@ -1025,16 +1232,13 @@ bool RenderContext_D3D11::Impl::EnsureCompositionSwapChain()
 	swapWidth = width;
 	swapHeight = height;
 	swapFlipModel = true;
+	swapPreservesBackBuffer = false;
+	swapAffinity = QueryDisplayAffinity(hostWindow);
+	swapGeneration = D3D11Device::Instance().DeviceGeneration();
 
 	if (FAILED(compositionVisual->SetContent(chain)) ||
 		FAILED(compositionTarget->SetRoot(compositionVisual)) ||
 		FAILED(compositionDevice->Commit()))
-	{
-		ReleaseSwapChain();
-		return false;
-	}
-
-	if (!AcquireBackBuffer())
 	{
 		ReleaseSwapChain();
 		return false;
@@ -1046,19 +1250,38 @@ bool RenderContext_D3D11::Impl::PresentToWindow(BYTE windowAlpha)
 {
 	if (!hostWindow || !d3dReady || width <= 0 || height <= 0)
 		return false;
+	if (deviceGeneration != D3D11Device::Instance().DeviceGeneration())
+	{
+		ReleaseSwapChain();
+		ReleaseD3D();
+		return false;
+	}
 
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
 	if (!context)
 		return false;
 
-	// The frame was rendered straight into the swap-chain back buffer; presenting
-	// it needs no copy. Window opacity for composition windows is applied by the
-	// DirectComposition effect below, not by re-blitting the frame.
+	// The frame was rendered into the back buffer (or into the MSAA target,
+	// which is resolved and copied below). Window opacity for composition
+	// windows is applied by the DirectComposition effect, not by re-blitting.
 	if (!BeginFrame())
 		return false;
-	if (sampleCount > 1 && msaaTexture)
-		context->ResolveSubresource(backBufferTexture, 0, msaaTexture, 0,
+
+	// The swap chain cannot be presented while its back buffer is still bound as
+	// a render target, and ResolveSubresource must not run with the source or
+	// destination bound for output either.
+	D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+	ID3D11ShaderResourceView* nullView = nullptr;
+	context->PSSetShaderResources(0, 1, &nullView);
+
+	if (sampleCount > 1 && msaaTexture && contentTexture && backBufferTexture)
+	{
+		context->ResolveSubresource(contentTexture, 0, msaaTexture, 0,
 			DXGI_FORMAT_B8G8R8A8_UNORM);
+		const D3D11_BOX box = { 0, 0, 0, static_cast<UINT>(width),
+			static_cast<UINT>(height), 1 };
+		context->CopySubresourceRegion(backBufferTexture, 0, 0, 0, 0, contentTexture, 0, &box);
+	}
 
 	if (compositionMode && compositionEffect)
 	{
@@ -1070,13 +1293,7 @@ bool RenderContext_D3D11::Impl::PresentToWindow(BYTE windowAlpha)
 		}
 	}
 
-	// The swap chain cannot be presented while its back buffer is still bound as
-	// a render target.
-	context->OMSetRenderTargets(0, nullptr, nullptr);
-	ID3D11ShaderResourceView* nullView = nullptr;
-	context->PSSetShaderResources(0, 1, &nullView);
-
-	const HRESULT result = swapChain->Present(0, 0);
+	const HRESULT result = swapChain->Present(1, 0);
 	if (compositionMode && compositionDevice)
 		compositionDevice->Commit();
 	directFrameActive = false;
@@ -1085,7 +1302,14 @@ bool RenderContext_D3D11::Impl::PresentToWindow(BYTE windowAlpha)
 		return true;
 	if (result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET)
 	{
+		// Drop the swap chain and every device resource, then reset the shared
+		// device so the next frame creates a fresh one. Other contexts notice
+		// the generation change and rebuild their resources on their next draw.
 		ReleaseSwapChain();
+		ReleaseD3D();
+		ReleaseImageCache();
+		ReleasePixelCache();
+		D3D11Device::Instance().ResetDevice();
 		return false;
 	}
 	return SUCCEEDED(result);
@@ -1094,7 +1318,7 @@ bool RenderContext_D3D11::Impl::PresentToWindow(BYTE windowAlpha)
 bool RenderContext_D3D11::Impl::DrawCachedContent(const UiRect& dst, Impl* source,
 	const UiRect& src, BYTE alpha)
 {
-	if (!source || !source->d3dReady || !source->contentSrv || src.IsRectEmpty())
+	if (!source || source->NeedsDeviceRebuild() || !source->contentSrv || src.IsRectEmpty())
 		return false;
 
 	if (source->sampleCount > 1 && source->msaaTexture && source->contentTexture)
@@ -1153,9 +1377,16 @@ bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight)
 		newHeight = kMaxTargetSize;
 
 	const bool sizeChanged = newWidth != width || newHeight != height;
+	const bool deviceStale = NeedsDeviceRebuild();
 
 	// Unchanged size with working surfaces: Window::Paint keeps its dirty rect.
-	if (!sizeChanged && d3dReady && surfacesInteractive == interactiveResize)
+	if (!sizeChanged && !deviceStale && surfacesInteractive == interactiveResize)
+		return false;
+
+	// Entering interactive resize (WM_ENTERSIZEMOVE) without a size change (a
+	// pure window move) keeps the current surfaces; the sample count switch is
+	// deferred to the first real resize and restored on WM_EXITSIZEMOVE.
+	if (!sizeChanged && !deviceStale && interactiveResize && !surfacesInteractive)
 		return false;
 
 	if (sizeChanged)
@@ -1163,16 +1394,12 @@ bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight)
 		directFrameActive = false;
 		width = newWidth;
 		height = newHeight;
-		// 缺省（未受保护、非窗口上下文）：缓冲就是客户区，无偏移
-		bufferWidth = width;
-		bufferHeight = height;
-		drawOffsetX = 0;
-		drawOffsetY = 0;
 		clip = ClipState();
 		clip.bounds = UiRect(0, 0, width, height);
 		clipStack.clear();
 		saveStack.clear();
 		windowOrg = CPoint(0, 0);
+		InvalidateDrawCache();
 	}
 
 	// Reuses the current GPU surfaces whenever the new size fits them, so an
@@ -1184,7 +1411,8 @@ bool RenderContext_D3D11::Impl::Resize(int newWidth, int newHeight)
 		return sizeChanged;
 	}
 
-	ClearTargets();
+	// Clearing is the paint pass's job (Window::Paint calls Clear() with the
+	// dirty rect); the caller repaints the whole client when this returns true.
 	return true;
 }
 
@@ -1219,11 +1447,9 @@ bool RenderContext_D3D11::Impl::ClearTargets(const UiRect& rcDirty)
 	}
 
 	const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	// 带偏移的缓冲要把边框也清掉（首次和每帧整清），所以有偏移就整缓冲清。
-	const bool fullClear = drawOffsetX != 0 || drawOffsetY != 0 ||
-		rcDirty.IsRectEmpty() ||
+	const bool fullClear = rcDirty.IsRectEmpty() ||
 		(rcDirty.left <= 0 && rcDirty.top <= 0 &&
-		 rcDirty.right >= bufferWidth && rcDirty.bottom >= bufferHeight);
+		 rcDirty.right >= width && rcDirty.bottom >= height);
 
 	bool partialCleared = true;
 	if (fullClear)
@@ -1236,19 +1462,17 @@ bool RenderContext_D3D11::Impl::ClearTargets(const UiRect& rcDirty)
 		UiRect rc = rcDirty;
 		rc.left = (std::max)(static_cast<int>(rc.left), 0);
 		rc.top = (std::max)(static_cast<int>(rc.top), 0);
-		rc.right = (std::min)(static_cast<int>(rc.right), bufferWidth);
-		rc.bottom = (std::min)(static_cast<int>(rc.bottom), bufferHeight);
+		rc.right = (std::min)(static_cast<int>(rc.right), width);
+		rc.bottom = (std::min)(static_cast<int>(rc.bottom), height);
 		if (rc.right <= rc.left || rc.bottom <= rc.top)
 			return true;
 
-		ID3D11DeviceContext1* context1 = nullptr;
-		if (SUCCEEDED(context->QueryInterface(__uuidof(ID3D11DeviceContext1),
-			reinterpret_cast<void**>(&context1))) && context1)
+		ID3D11DeviceContext1* context1 = D3D11Device::Instance().Context1();
+		if (context1)
 		{
 			D3D11_RECT rect = { rc.left, rc.top, rc.right, rc.bottom };
 			for (UINT i = 0; i < targetCount; ++i)
 				context1->ClearView(targets[i], clearColor, &rect, 1);
-			context1->Release();
 		}
 		else
 		{
@@ -1297,14 +1521,6 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 	area.bottom = (std::min)(static_cast<int>(area.bottom), height);
 	if (IsRectEmpty(area))
 		return false;
-	// 受保护时缓冲是整窗、内容按边框厚度平移过，读回像素要按同一位移取
-	area.Offset(drawOffsetX, drawOffsetY);
-	area.left = (std::max)(static_cast<int>(area.left), 0);
-	area.top = (std::max)(static_cast<int>(area.top), 0);
-	area.right = (std::min)(static_cast<int>(area.right), bufferWidth);
-	area.bottom = (std::min)(static_cast<int>(area.bottom), bufferHeight);
-	if (IsRectEmpty(area))
-		return false;
 	const int rowBytes = area.GetWidth() * 4;
 	if (destinationStride < rowBytes)
 		return false;
@@ -1314,10 +1530,25 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 	if (!context || !device)
 		return false;
 
+	// The source texture must not be bound for output while it is resolved or
+	// copied, and the copy source must not be bound as a render target.
+	D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+	ID3D11ShaderResourceView* nullView = nullptr;
+	context->PSSetShaderResources(0, 1, &nullView);
+
 	ID3D11Texture2D* source = contentTexture;
 	if (UsesBackBuffer())
 	{
-		source = backBufferTexture;
+		if (sampleCount > 1 && msaaTexture && contentTexture)
+		{
+			context->ResolveSubresource(contentTexture, 0, msaaTexture, 0,
+				DXGI_FORMAT_B8G8R8A8_UNORM);
+			source = contentTexture;
+		}
+		else
+		{
+			source = backBufferTexture;
+		}
 	}
 	else if (sampleCount > 1 && msaaTexture)
 	{
@@ -1325,12 +1556,7 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 			DXGI_FORMAT_B8G8R8A8_UNORM);
 	}
 
-	// The source texture must not be bound for output while it is copied.
-	context->OMSetRenderTargets(0, nullptr, nullptr);
-	ID3D11ShaderResourceView* nullView = nullptr;
-	context->PSSetShaderResources(0, 1, &nullView);
-
-	if (stagingTexture && (stagingWidth < bufferWidth || stagingHeight < bufferHeight))
+	if (stagingTexture && (stagingWidth < width || stagingHeight < height))
 	{
 		stagingTexture->Release();
 		stagingTexture = nullptr;
@@ -1340,8 +1566,8 @@ bool RenderContext_D3D11::Impl::ReadPixels(const UiRect& rc, BYTE* destination,
 	if (!stagingTexture)
 	{
 		D3D11_TEXTURE2D_DESC stagingDescription{};
-		stagingDescription.Width = static_cast<UINT>(bufferWidth);
-		stagingDescription.Height = static_cast<UINT>(bufferHeight);
+		stagingDescription.Width = static_cast<UINT>(width);
+		stagingDescription.Height = static_cast<UINT>(height);
 		stagingDescription.MipLevels = 1;
 		stagingDescription.ArraySize = 1;
 		stagingDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -1449,32 +1675,38 @@ bool RenderContext_D3D11::Impl::DrawPixels(const UiRect& rcDest, const UiRect& r
 	const float u1 = static_cast<float>(source.right) / imageWidth;
 	const float v1 = static_cast<float>(source.bottom) / imageHeight;
 
-	std::vector<Vertex> quad = BuildQuadVertices(rcDest, u0, v0, u1, v1);
+	const Vertex quad[6] = {
+		{ static_cast<float>(rcDest.left),  static_cast<float>(rcDest.top),    u0, v0 },
+		{ static_cast<float>(rcDest.right), static_cast<float>(rcDest.top),    u1, v0 },
+		{ static_cast<float>(rcDest.right), static_cast<float>(rcDest.bottom), u1, v1 },
+		{ static_cast<float>(rcDest.left),  static_cast<float>(rcDest.top),    u0, v0 },
+		{ static_cast<float>(rcDest.right), static_cast<float>(rcDest.bottom), u1, v1 },
+		{ static_cast<float>(rcDest.left),  static_cast<float>(rcDest.bottom), u0, v1 },
+	};
 	D3D11DrawConstants draw{};
 	draw.color[0] = draw.color[1] = draw.color[2] = draw.color[3] = 1.0f;
 	draw.opacity = static_cast<float>(fade) / 255.0f;
 
 	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
-	return SubmitVertices(quad, pipeline.psTexture, view, pipeline.samplerClamp, draw,
+	return SubmitVertices(quad, 6, pipeline.psTexture, view, pipeline.samplerClamp, draw,
 		pipeline.blendPremultiplied, pipeline.depthDisabled, 0);
 }
 
 void RenderContext_D3D11::Impl::ApplyFrameConstants()
 {
 	D3D11FrameConstants constants{};
-	// 受保护内容窗口：内容整体平移 (drawOffsetX, drawOffsetY)，裁剪形状也要跟着平移
-	constants.originX = static_cast<float>(drawOffsetX - windowOrg.x);
-	constants.originY = static_cast<float>(drawOffsetY - windowOrg.y);
-	constants.targetWidth = static_cast<float>(bufferWidth);
-	constants.targetHeight = static_cast<float>(bufferHeight);
+	constants.originX = static_cast<float>(-windowOrg.x);
+	constants.originY = static_cast<float>(-windowOrg.y);
+	constants.targetWidth = static_cast<float>(width);
+	constants.targetHeight = static_cast<float>(height);
 
 	const size_t count = std::min<size_t>(clip.shapes.size(), kMaxClipShapes);
 	constants.clipCount = static_cast<UINT>(count);
 	for (size_t i = 0; i < count; ++i)
 	{
 		const ClipShape& shape = clip.shapes[i];
-		constants.clipGeometry[i].center[0] = shape.centerX + drawOffsetX;
-		constants.clipGeometry[i].center[1] = shape.centerY + drawOffsetY;
+		constants.clipGeometry[i].center[0] = shape.centerX;
+		constants.clipGeometry[i].center[1] = shape.centerY;
 		constants.clipGeometry[i].half[0] = shape.halfWidth;
 		constants.clipGeometry[i].half[1] = shape.halfHeight;
 		constants.clipRadius[i].radius[0] = shape.radiusX;
@@ -1482,7 +1714,13 @@ void RenderContext_D3D11::Impl::ApplyFrameConstants()
 		constants.clipRadius[i].round = shape.round ? 1.0f : 0.0f;
 	}
 
-	D3D11Device::Instance().SetFrameConstants(constants);
+	D3D11Device& device = D3D11Device::Instance();
+	const unsigned int before = device.FrameConstantsSerial();
+	device.SetFrameConstants(constants);
+	// SetFrameConstants() only bumps the serial when the upload succeeded; the
+	// serial is the single source of truth for every context sharing cbFrame.
+	frameConstantsSerial = device.FrameConstantsSerial();
+	frameConstantsValid = frameConstantsSerial != before;
 }
 
 void RenderContext_D3D11::Impl::ApplyOffscreenFrameConstants(int targetWidth, int targetHeight)
@@ -1494,6 +1732,8 @@ void RenderContext_D3D11::Impl::ApplyOffscreenFrameConstants(int targetWidth, in
 	constants.targetHeight = static_cast<float>(targetHeight);
 	constants.clipCount = 0;
 	D3D11Device::Instance().SetFrameConstants(constants);
+	// The main target's clip constants are gone; the next BeginDraw must reapply.
+	frameConstantsValid = false;
 }
 
 bool RenderContext_D3D11::Impl::ApplyViewportAndScissor()
@@ -1502,35 +1742,25 @@ bool RenderContext_D3D11::Impl::ApplyViewportAndScissor()
 	if (!context)
 		return false;
 
-	D3D11_VIEWPORT viewport{};
-	viewport.Width = static_cast<float>(bufferWidth);
-	viewport.Height = static_cast<float>(bufferHeight);
-	viewport.MinDepth = 0.0f;
-	viewport.MaxDepth = 1.0f;
-	context->RSSetViewports(1, &viewport);
-
-	// 客户区坐标的裁剪区平移到缓冲坐标（受保护时整窗缓冲有 (drawOffsetX, drawOffsetY) 的位移）
+	// The viewport is set together with the render target in SetTarget(); only
+	// the scissor rectangle depends on the clip state and is updated here.
 	UiRect bounds = clip.hasClip ? clip.bounds : UiRect(0, 0, width, height);
-	int left = bounds.left + drawOffsetX;
-	int top = bounds.top + drawOffsetY;
-	int right = bounds.right + drawOffsetX;
-	int bottom = bounds.bottom + drawOffsetY;
+	int left = std::max(0, static_cast<int>(bounds.left) - 1);
+	int top = std::max(0, static_cast<int>(bounds.top) - 1);
+	int right = std::min(width, static_cast<int>(bounds.right) + 1);
+	int bottom = std::min(height, static_cast<int>(bounds.bottom) + 1);
 
-	left = std::max(0, left - 1);
-	top = std::max(0, top - 1);
-	right = std::min(bufferWidth, right + 1);
-	bottom = std::min(bufferHeight, bottom + 1);
-
-	if (right <= left || bottom <= top)
+	const bool visible = right > left && bottom > top;
+	D3D11_RECT scissor{ 0, 0, 0, 0 };
+	if (visible)
 	{
-		D3D11_RECT empty{ 0, 0, 0, 0 };
-		context->RSSetScissorRects(1, &empty);
-		return false;
+		scissor.left = left;
+		scissor.top = top;
+		scissor.right = right;
+		scissor.bottom = bottom;
 	}
-
-	D3D11_RECT scissor{ left, top, right, bottom };
-	context->RSSetScissorRects(1, &scissor);
-	return true;
+	D3D11Device::Instance().SetScissorRect(scissor);
+	return visible;
 }
 
 void RenderContext_D3D11::Impl::SetTarget(ID3D11RenderTargetView* rtv,
@@ -1543,22 +1773,20 @@ void RenderContext_D3D11::Impl::SetTarget(ID3D11RenderTargetView* rtv,
 	ID3D11ShaderResourceView* nullView = nullptr;
 	context->PSSetShaderResources(0, 1, &nullView);
 
-	if (rtv)
-		context->OMSetRenderTargets(1, &rtv, depthView);
-	else
-		context->OMSetRenderTargets(0, nullptr, nullptr);
-
-	D3D11_VIEWPORT viewport{};
-	viewport.Width = static_cast<float>(targetWidth);
-	viewport.Height = static_cast<float>(targetHeight);
-	viewport.MinDepth = 0.0f;
-	viewport.MaxDepth = 1.0f;
-	context->RSSetViewports(1, &viewport);
+	D3D11Device& device = D3D11Device::Instance();
+	device.BindRenderTarget(rtv, rtv ? depthView : nullptr);
+	device.EnsureViewport(targetWidth, targetHeight);
 
 	if (fullScissor)
 	{
 		D3D11_RECT scissor{ 0, 0, targetWidth, targetHeight };
-		context->RSSetScissorRects(1, &scissor);
+		device.SetScissorRect(scissor);
+	}
+	else
+	{
+		// The clip state decides the real scissor; force ApplyViewportAndScissor()
+		// to issue it even when it matches the previously tracked rect.
+		device.InvalidateScissor();
 	}
 }
 
@@ -1569,23 +1797,46 @@ void RenderContext_D3D11::Impl::RestoreMainTarget()
 	ID3D11RenderTargetView* target = MainRtv();
 	if (!target)
 		return;
-	SetTarget(target, dsv, bufferWidth, bufferHeight, false);
-	ApplyFrameConstants();
+
+	D3D11Device& device = D3D11Device::Instance();
+	SetTarget(target, nullptr, width, height, false);
+	if (!frameConstantsValid || frameConstantsSerial != device.FrameConstantsSerial())
+		ApplyFrameConstants();
 	ApplyViewportAndScissor();
 }
 
 bool RenderContext_D3D11::Impl::BeginDraw()
 {
-	if (!d3dReady || width <= 0 || height <= 0)
+	if (width <= 0 || height <= 0)
 		return false;
+	// The shared device was reset after a GPU device loss (or the surfaces were
+	// dropped): rebuild this context's swap chain and surfaces before drawing.
+	if (!d3dReady || deviceGeneration != D3D11Device::Instance().DeviceGeneration())
+	{
+		CreateD3D();
+		if (!d3dReady)
+			return false;
+		ClearTargets();
+	}
 	if (!BeginFrame())
 		return false;
 
 	ID3D11RenderTargetView* target = MainRtv();
 	if (!target)
 		return false;
-	SetTarget(target, dsv, bufferWidth, bufferHeight, false);
-	ApplyFrameConstants();
+
+	// The immediate context is shared by every render context: the render
+	// target, viewport and scissor tracked in D3D11Device may have been changed
+	// by another context (or dropped by its ClearState) since the last draw.
+	D3D11Device& device = D3D11Device::Instance();
+	if (!device.IsRenderTargetBound(target))
+		SetTarget(target, nullptr, width, height, false);
+	else
+		device.EnsureViewport(width, height);
+
+	if (!frameConstantsValid || frameConstantsSerial != device.FrameConstantsSerial())
+		ApplyFrameConstants();
+
 	return ApplyViewportAndScissor();
 }
 
@@ -1633,12 +1884,12 @@ bool RenderContext_D3D11::Impl::EnsureVertexCapacity(UINT count)
 	return true;
 }
 
-bool RenderContext_D3D11::Impl::SubmitVertices(const std::vector<Vertex>& vertices,
+bool RenderContext_D3D11::Impl::SubmitVertices(const Vertex* vertices, size_t count,
 	ID3D11PixelShader* pixelShader, ID3D11ShaderResourceView* srv, ID3D11SamplerState* sampler,
 	const D3D11DrawConstants& drawConstants, ID3D11BlendState* blend,
 	ID3D11DepthStencilState* depthStencil, UINT stencilRef)
 {
-	if (vertices.empty() || !pixelShader)
+	if (!vertices || count == 0 || !pixelShader)
 		return false;
 
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
@@ -1646,14 +1897,14 @@ bool RenderContext_D3D11::Impl::SubmitVertices(const std::vector<Vertex>& vertic
 	if (!context || !pipeline.vsMain || !pipeline.inputLayout)
 		return false;
 
-	if (!EnsureVertexCapacity(static_cast<UINT>(vertices.size())))
+	if (!EnsureVertexCapacity(static_cast<UINT>(count)))
 		return false;
 
 	D3D11_MAPPED_SUBRESOURCE mapped{};
 	if (FAILED(context->Map(vertexBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
 		return false;
 
-	std::memcpy(mapped.pData, vertices.data(), vertices.size() * sizeof(Vertex));
+	std::memcpy(mapped.pData, vertices, count * sizeof(Vertex));
 	context->Unmap(vertexBuffer, 0);
 
 	D3D11Device::Instance().SetDrawConstants(drawConstants);
@@ -1667,6 +1918,16 @@ bool RenderContext_D3D11::Impl::SubmitVertices(const std::vector<Vertex>& vertic
 		context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 		context->VSSetShader(pipeline.vsMain, nullptr, 0);
 		context->RSSetState(pipeline.rasterizer);
+		// ClearState unbinds the constant buffers but keeps their contents, so
+		// re-binding restores the frame/pass constants already uploaded for this
+		// target. (cbDraw is bound by SetDrawConstants below.)
+		if (pipeline.cbFrame)
+		{
+			context->VSSetConstantBuffers(0, 1, &pipeline.cbFrame);
+			context->PSSetConstantBuffers(0, 1, &pipeline.cbFrame);
+		}
+		if (pipeline.cbPass)
+			context->PSSetConstantBuffers(2, 1, &pipeline.cbPass);
 		pipelineStateSet = true;
 		pipelineStateSerial = stateSerial;
 	}
@@ -1681,8 +1942,17 @@ bool RenderContext_D3D11::Impl::SubmitVertices(const std::vector<Vertex>& vertic
 	context->OMSetBlendState(blend ? blend : pipeline.blendPremultiplied, nullptr, 0xFFFFFFFF);
 	context->OMSetDepthStencilState(depthStencil ? depthStencil : pipeline.depthDisabled, stencilRef);
 
-	context->Draw(static_cast<UINT>(vertices.size()), 0);
+	context->Draw(static_cast<UINT>(count), 0);
 	return true;
+}
+
+bool RenderContext_D3D11::Impl::SubmitVertices(const std::vector<Vertex>& vertices,
+	ID3D11PixelShader* pixelShader, ID3D11ShaderResourceView* srv, ID3D11SamplerState* sampler,
+	const D3D11DrawConstants& drawConstants, ID3D11BlendState* blend,
+	ID3D11DepthStencilState* depthStencil, UINT stencilRef)
+{
+	return SubmitVertices(vertices.data(), vertices.size(), pixelShader, srv, sampler,
+		drawConstants, blend, depthStencil, stencilRef);
 }
 
 void RenderContext_D3D11::Impl::DrawSolidTriangles(const std::vector<d3d11::Vec2>& triangles,
@@ -1705,8 +1975,16 @@ void RenderContext_D3D11::Impl::FillTriangleSoup(const std::vector<d3d11::Vec2>&
 
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
 	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
-	if (!context || !dsv)
+	ID3D11RenderTargetView* target = MainRtv();
+	if (!context || !target)
 		return;
+
+	// Stencil marking needs a depth/stencil view that matches the current target.
+	if (!EnsureDepthView(MainTargetWidth(), MainTargetHeight(), sampleCount))
+		return;
+	ID3D11ShaderResourceView* nullView = nullptr;
+	context->PSSetShaderResources(0, 1, &nullView);
+	D3D11Device::Instance().BindRenderTarget(target, dsv);
 
 	context->ClearDepthStencilView(dsv, D3D11_CLEAR_STENCIL, 1.0f, 0);
 
@@ -1761,8 +2039,15 @@ void RenderContext_D3D11::Impl::FillPathStencil(const std::vector<d3d11::Contour
 
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
 	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
-	if (!context || !dsv)
+	ID3D11RenderTargetView* target = MainRtv();
+	if (!context || !target)
 		return;
+
+	if (!EnsureDepthView(MainTargetWidth(), MainTargetHeight(), sampleCount))
+		return;
+	ID3D11ShaderResourceView* nullView = nullptr;
+	context->PSSetShaderResources(0, 1, &nullView);
+	D3D11Device::Instance().BindRenderTarget(target, dsv);
 
 	std::vector<d3d11::Vec2> edges;
 	d3d11::BuildPathEdges(contours, edges);
@@ -1908,29 +2193,33 @@ bool RenderContext_D3D11::Impl::GetImageTexture(const IImageSource* image, int f
 		upload = opaque.data();
 	}
 
+	// Mipmaps keep downscaled images from shimmering. Mip generation requires a
+	// render-target bindable texture created without initial data: upload level 0
+	// with UpdateSubresource and let the runtime build the rest.
 	D3D11_TEXTURE2D_DESC description{};
 	description.Width = static_cast<UINT>(imageWidth);
 	description.Height = static_cast<UINT>(imageHeight);
-	description.MipLevels = 1;
+	description.MipLevels = 0;
 	description.ArraySize = 1;
 	description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
 	description.SampleDesc.Count = 1;
 	description.Usage = D3D11_USAGE_DEFAULT;
-	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+	description.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
 
-	D3D11_SUBRESOURCE_DATA initial{};
-	initial.pSysMem = upload;
-	initial.SysMemPitch = sourcePitch;
+	ID3D11Device* device = D3D11Device::Instance().Device();
+	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
+	if (!device || !context)
+		return false;
 
 	ID3D11Texture2D* texture = nullptr;
-	ID3D11Device* device = D3D11Device::Instance().Device();
-	if (!device || FAILED(device->CreateTexture2D(&description, &initial, &texture)))
+	if (FAILED(device->CreateTexture2D(&description, nullptr, &texture)) || !texture)
 		return false;
 
 	D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
 	viewDescription.Format = description.Format;
 	viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-	viewDescription.Texture2D.MipLevels = 1;
+	viewDescription.Texture2D.MipLevels = static_cast<UINT>(-1);
 
 	ID3D11ShaderResourceView* textureView = nullptr;
 	if (FAILED(device->CreateShaderResourceView(texture, &viewDescription, &textureView)))
@@ -1939,14 +2228,15 @@ bool RenderContext_D3D11::Impl::GetImageTexture(const IImageSource* image, int f
 		return false;
 	}
 
+	context->UpdateSubresource(texture, 0, nullptr, upload, sourcePitch, 0);
+	context->GenerateMips(textureView);
+
 	if (imageCache.size() >= kMaxImageCacheEntries)
 		ReleaseImageCache();
 
 	ImageEntry entry;
 	entry.texture = texture;
 	entry.view = textureView;
-	entry.width = imageWidth;
-	entry.height = imageHeight;
 	imageCache[key] = entry;
 
 	*view = textureView;
@@ -2000,8 +2290,6 @@ ID3D11ShaderResourceView* RenderContext_D3D11::Impl::GetPixelTexture(int imageWi
 	PixelEntry entry;
 	entry.texture = texture;
 	entry.view = view;
-	entry.width = imageWidth;
-	entry.height = imageHeight;
 	pixelCache[key] = entry;
 	return view;
 }
@@ -2025,14 +2313,20 @@ void RenderContext_D3D11::Impl::DrawImagePiece(const UiRect& dest, const UiRect&
 	float u1 = static_cast<float>(clamped.right) / imageWidth;
 	float v1 = static_cast<float>(clamped.bottom) / imageHeight;
 
-	std::vector<Vertex> vertices = BuildQuadVertices(dest, u0, v0, u1, v1);
+	const Vertex vertices[6] = {
+		{ static_cast<float>(dest.left),  static_cast<float>(dest.top),    u0, v0 },
+		{ static_cast<float>(dest.right), static_cast<float>(dest.top),    u1, v0 },
+		{ static_cast<float>(dest.right), static_cast<float>(dest.bottom), u1, v1 },
+		{ static_cast<float>(dest.left),  static_cast<float>(dest.top),    u0, v0 },
+		{ static_cast<float>(dest.right), static_cast<float>(dest.bottom), u1, v1 },
+		{ static_cast<float>(dest.left),  static_cast<float>(dest.bottom), u0, v1 },
+	};
 	D3D11DrawConstants draw{};
 	draw.color[0] = draw.color[1] = draw.color[2] = draw.color[3] = 1.0f;
 	draw.opacity = opacity;
-	SubmitVertices(vertices, D3D11Device::Instance().Pipeline().psTexture, view,
-		D3D11Device::Instance().Pipeline().samplerClamp, draw,
-		D3D11Device::Instance().Pipeline().blendPremultiplied,
-		D3D11Device::Instance().Pipeline().depthDisabled, 0);
+	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
+	SubmitVertices(vertices, 6, pipeline.psTexture, view, pipeline.samplerClamp, draw,
+		pipeline.blendPremultiplied, pipeline.depthDisabled, 0);
 }
 
 void RenderContext_D3D11::Impl::DrawImageInternal(const UiRect& rcPaint,
@@ -2203,6 +2497,9 @@ void RenderContext_D3D11::Impl::SetClipShape(const UiRect& rc, bool round,
 	shape.radiusX = shape.round ? roundWidth * 0.5f : 0.0f;
 	shape.radiusY = shape.round ? roundHeight * 0.5f : 0.0f;
 
+	// When the shader array is full the extra shape is dropped, but its
+	// axis-aligned bounds are still folded into clip.bounds below, so the
+	// scissor rect keeps the clip conservative instead of failing open.
 	if (clip.shapes.size() < kMaxClipShapes)
 		clip.shapes.push_back(shape);
 
@@ -2211,6 +2508,7 @@ void RenderContext_D3D11::Impl::SetClipShape(const UiRect& rc, bool round,
 		newBounds = IntersectRect(clip.bounds, newBounds);
 	clip.bounds = newBounds;
 	clip.hasClip = true;
+	InvalidateDrawCache();
 }
 
 void RenderContext_D3D11::Impl::SaveState()
@@ -2234,29 +2532,44 @@ void RenderContext_D3D11::Impl::RestoreState()
 	clipStack = state.clipStack;
 	windowOrg = state.windowOrg;
 	transparent = state.transparent;
+	InvalidateDrawCache();
 }
 
-bool RenderContext_D3D11::Impl::EnsureShadowSurfaces(int targetWidth, int targetHeight)
+bool RenderContext_D3D11::Impl::EnsureShadowScratch(int targetWidth, int targetHeight)
 {
 	if (targetWidth <= 0 || targetHeight <= 0)
 		return false;
-
-	if (shadowTextureA && shadowTextureB &&
-		shadowCapacityWidth >= targetWidth && shadowCapacityHeight >= targetHeight)
+	if (shadowScratchTexture && shadowScratchRtv && shadowScratchSrv &&
+		shadowScratchWidth >= targetWidth && shadowScratchHeight >= targetHeight)
+	{
 		return true;
+	}
 
-	ReleaseShadowSurfaces();
+	auto release = [](auto*& pointer) {
+		if (pointer)
+		{
+			pointer->Release();
+			pointer = nullptr;
+		}
+	};
+	release(shadowScratchSrv);
+	if (shadowScratchRtv && D3D11Device::Instance().IsRenderTargetBound(shadowScratchRtv))
+		D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+	release(shadowScratchRtv);
+	release(shadowScratchTexture);
+	shadowScratchWidth = 0;
+	shadowScratchHeight = 0;
 
 	ID3D11Device* device = D3D11Device::Instance().Device();
 	if (!device)
 		return false;
 
-	shadowCapacityWidth = std::max(targetWidth, 64);
-	shadowCapacityHeight = std::max(targetHeight, 64);
+	shadowScratchWidth = std::max(targetWidth, 64);
+	shadowScratchHeight = std::max(targetHeight, 64);
 
 	D3D11_TEXTURE2D_DESC description{};
-	description.Width = static_cast<UINT>(shadowCapacityWidth);
-	description.Height = static_cast<UINT>(shadowCapacityHeight);
+	description.Width = static_cast<UINT>(shadowScratchWidth);
+	description.Height = static_cast<UINT>(shadowScratchHeight);
 	description.MipLevels = 1;
 	description.ArraySize = 1;
 	description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -2264,27 +2577,99 @@ bool RenderContext_D3D11::Impl::EnsureShadowSurfaces(int targetWidth, int target
 	description.Usage = D3D11_USAGE_DEFAULT;
 	description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
 
-	auto create = [&](ID3D11Texture2D** texture, ID3D11RenderTargetView** rtv,
-		ID3D11ShaderResourceView** srv) -> bool {
-		if (FAILED(device->CreateTexture2D(&description, nullptr, texture)))
-			return false;
-		if (FAILED(device->CreateRenderTargetView(*texture, nullptr, rtv)))
-			return false;
-		D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
-		viewDescription.Format = description.Format;
-		viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-		viewDescription.Texture2D.MipLevels = 1;
-		return SUCCEEDED(device->CreateShaderResourceView(*texture, &viewDescription, srv));
-	};
+	D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+	viewDescription.Format = description.Format;
+	viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+	viewDescription.Texture2D.MipLevels = 1;
 
-	if (!create(&shadowTextureA, &shadowRtvA, &shadowSrvA) ||
-		!create(&shadowTextureB, &shadowRtvB, &shadowSrvB))
+	if (FAILED(device->CreateTexture2D(&description, nullptr, &shadowScratchTexture)) ||
+		!shadowScratchTexture ||
+		FAILED(device->CreateRenderTargetView(shadowScratchTexture, nullptr, &shadowScratchRtv)) ||
+		!shadowScratchRtv ||
+		FAILED(device->CreateShaderResourceView(shadowScratchTexture, &viewDescription,
+			&shadowScratchSrv)) || !shadowScratchSrv)
 	{
-		ReleaseShadowSurfaces();
+		release(shadowScratchSrv);
+		release(shadowScratchRtv);
+		release(shadowScratchTexture);
+		shadowScratchWidth = 0;
+		shadowScratchHeight = 0;
 		return false;
 	}
-
 	return true;
+}
+
+RenderContext_D3D11::Impl::ShadowCacheEntry* RenderContext_D3D11::Impl::AcquireShadowEntry(
+	const ShadowCacheKey& key, int targetWidth, int targetHeight, bool& needsRender)
+{
+	needsRender = true;
+	auto found = shadowCache.find(key);
+	if (found != shadowCache.end() && found->second.texture && found->second.rtv &&
+		found->second.srv)
+	{
+		found->second.lastUsed = ++shadowCacheTick;
+		needsRender = false;
+		return &found->second;
+	}
+
+	ID3D11Device* device = D3D11Device::Instance().Device();
+	if (!device)
+		return nullptr;
+
+	if (shadowCache.size() >= kMaxShadowCacheEntries)
+	{
+		auto oldest = shadowCache.begin();
+		for (auto it = shadowCache.begin(); it != shadowCache.end(); ++it)
+		{
+			if (it->second.lastUsed < oldest->second.lastUsed)
+				oldest = it;
+		}
+		if (oldest->second.srv)
+			oldest->second.srv->Release();
+		if (oldest->second.rtv && D3D11Device::Instance().IsRenderTargetBound(oldest->second.rtv))
+			D3D11Device::Instance().BindRenderTarget(nullptr, nullptr);
+		if (oldest->second.rtv)
+			oldest->second.rtv->Release();
+		if (oldest->second.texture)
+			oldest->second.texture->Release();
+		shadowCache.erase(oldest);
+	}
+
+	ShadowCacheEntry entry;
+	entry.capacityWidth = std::max(targetWidth, 64);
+	entry.capacityHeight = std::max(targetHeight, 64);
+
+	D3D11_TEXTURE2D_DESC description{};
+	description.Width = static_cast<UINT>(entry.capacityWidth);
+	description.Height = static_cast<UINT>(entry.capacityHeight);
+	description.MipLevels = 1;
+	description.ArraySize = 1;
+	description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_DEFAULT;
+	description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+
+	D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+	viewDescription.Format = description.Format;
+	viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+	viewDescription.Texture2D.MipLevels = 1;
+
+	if (FAILED(device->CreateTexture2D(&description, nullptr, &entry.texture)) || !entry.texture ||
+		FAILED(device->CreateRenderTargetView(entry.texture, nullptr, &entry.rtv)) || !entry.rtv ||
+		FAILED(device->CreateShaderResourceView(entry.texture, &viewDescription, &entry.srv)) ||
+		!entry.srv)
+	{
+		if (entry.srv)
+			entry.srv->Release();
+		if (entry.rtv)
+			entry.rtv->Release();
+		if (entry.texture)
+			entry.texture->Release();
+		return nullptr;
+	}
+	entry.lastUsed = ++shadowCacheTick;
+	auto inserted = shadowCache.emplace(key, entry);
+	return &inserted.first->second;
 }
 
 void RenderContext_D3D11::Impl::DrawBoxShadowInternal(const UiRect& rc, const CSize& roundSize,
@@ -2293,8 +2678,18 @@ void RenderContext_D3D11::Impl::DrawBoxShadowInternal(const UiRect& rc, const CS
 	if (!BeginDraw() || width <= 0 || height <= 0)
 		return;
 
-	UiRect dest = rc;
-	dest.Offset(offset.x, offset.y);
+	// The shadow shape is the element rectangle offset and grown by spreadSize;
+	// blurSize padding is added around it for the blur kernel.
+	UiRect shape = rc;
+	shape.Offset(offset.x, offset.y);
+	if (spreadSize != 0)
+	{
+		shape.left -= spreadSize;
+		shape.top -= spreadSize;
+		shape.right += spreadSize;
+		shape.bottom += spreadSize;
+	}
+	UiRect dest = shape;
 	dest.left -= blurSize;
 	dest.top -= blurSize;
 	dest.right += blurSize;
@@ -2305,7 +2700,23 @@ void RenderContext_D3D11::Impl::DrawBoxShadowInternal(const UiRect& rc, const CS
 
 	int targetWidth = dest.GetWidth();
 	int targetHeight = dest.GetHeight();
-	if (!EnsureShadowSurfaces(targetWidth, targetHeight))
+	if (!EnsureShadowScratch(targetWidth, targetHeight))
+		return;
+
+	ShadowCacheKey key;
+	key.width = targetWidth;
+	key.height = targetHeight;
+	key.roundX = roundSize.cx;
+	key.roundY = roundSize.cy;
+	key.blurRadius = blurRadius;
+	key.blurSize = blurSize;
+	key.spreadSize = spreadSize;
+	key.color = color;
+	key.exclude = exclude;
+
+	bool needsRender = false;
+	ShadowCacheEntry* entry = AcquireShadowEntry(key, targetWidth, targetHeight, needsRender);
+	if (!entry)
 		return;
 
 	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
@@ -2317,13 +2728,7 @@ void RenderContext_D3D11::Impl::DrawBoxShadowInternal(const UiRect& rc, const CS
 	white.color[0] = white.color[1] = white.color[2] = white.color[3] = 1.0f;
 	white.opacity = 1.0f;
 
-	const bool cacheHit = shadowCacheValid &&
-		shadowCacheWidth == targetWidth && shadowCacheHeight == targetHeight &&
-		shadowCacheRoundX == roundSize.cx && shadowCacheRoundY == roundSize.cy &&
-		shadowCacheBlurRadius == blurRadius && shadowCacheBlurSize == blurSize &&
-		shadowCacheColor == color && shadowCacheExclude == exclude;
-
-	if (!cacheHit)
+	if (needsRender)
 	{
 		D3D11PassConstants pass{};
 		pass.a[0] = 0.0f;
@@ -2342,55 +2747,68 @@ void RenderContext_D3D11::Impl::DrawBoxShadowInternal(const UiRect& rc, const CS
 		pass.c[2] = static_cast<float>(blurRadius);
 		UnpackColor(color, pass.d);
 
-		SetTarget(shadowRtvA, nullptr, targetWidth, targetHeight, true);
+		SetTarget(entry->rtv, nullptr, targetWidth, targetHeight, true);
 		const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-		context->ClearRenderTargetView(shadowRtvA, clearColor);
+		context->ClearRenderTargetView(entry->rtv, clearColor);
 		ApplyOffscreenFrameConstants(targetWidth, targetHeight);
 		D3D11Device::Instance().SetPassConstants(pass);
 
-		std::vector<Vertex> fullscreen = BuildQuadVertices(
-			UiRect(0, 0, targetWidth, targetHeight), 0.0f, 0.0f, 1.0f, 1.0f);
-		SubmitVertices(fullscreen, pipeline.psShadowRing, nullptr, pipeline.samplerClamp, white,
-			pipeline.blendDisabled, pipeline.depthDisabled, 0);
+		const float fw = static_cast<float>(targetWidth);
+		const float fh = static_cast<float>(targetHeight);
+		const Vertex fullscreen[6] = {
+			{ 0.0f, 0.0f, 0.0f, 0.0f },
+			{ fw, 0.0f, 1.0f, 0.0f },
+			{ fw, fh, 1.0f, 1.0f },
+			{ 0.0f, 0.0f, 0.0f, 0.0f },
+			{ fw, fh, 1.0f, 1.0f },
+			{ 0.0f, fh, 0.0f, 1.0f },
+		};
+		SubmitVertices(fullscreen, 6, pipeline.psShadowRing, nullptr, pipeline.samplerClamp,
+			white, pipeline.blendDisabled, pipeline.depthDisabled, 0);
 
 		if (blurRadius > 0)
 		{
 			pass.a[0] = static_cast<float>(blurRadius);
-			pass.a[1] = 1.0f / static_cast<float>(shadowCapacityWidth);
-			pass.a[2] = 1.0f / static_cast<float>(shadowCapacityHeight);
 			pass.a[3] = 0.0f;
+			// The horizontal pass samples the shadow ring texture, whose size is
+			// the entry capacity (not the scratch size, which may be larger).
+			pass.a[1] = 1.0f / static_cast<float>(entry->capacityWidth);
+			pass.a[2] = 1.0f / static_cast<float>(entry->capacityHeight);
 
-			SetTarget(shadowRtvB, nullptr, targetWidth, targetHeight, true);
-			context->ClearRenderTargetView(shadowRtvB, clearColor);
+			SetTarget(shadowScratchRtv, nullptr, targetWidth, targetHeight, true);
+			context->ClearRenderTargetView(shadowScratchRtv, clearColor);
 			ApplyOffscreenFrameConstants(targetWidth, targetHeight);
 			D3D11Device::Instance().SetPassConstants(pass);
-			SubmitVertices(fullscreen, pipeline.psBlurH, shadowSrvA, pipeline.samplerClamp, white,
-				pipeline.blendDisabled, pipeline.depthDisabled, 0);
+			SubmitVertices(fullscreen, 6, pipeline.psBlurH, entry->srv, pipeline.samplerClamp,
+				white, pipeline.blendDisabled, pipeline.depthDisabled, 0);
 
-			SetTarget(shadowRtvA, nullptr, targetWidth, targetHeight, true);
+			// The vertical pass samples the scratch texture, so its texel size
+			// follows the scratch allocation.
+			pass.a[1] = 1.0f / static_cast<float>(shadowScratchWidth);
+			pass.a[2] = 1.0f / static_cast<float>(shadowScratchHeight);
+
+			SetTarget(entry->rtv, nullptr, targetWidth, targetHeight, true);
 			ApplyOffscreenFrameConstants(targetWidth, targetHeight);
 			D3D11Device::Instance().SetPassConstants(pass);
-			SubmitVertices(fullscreen, pipeline.psBlurV, shadowSrvB, pipeline.samplerClamp, white,
-				pipeline.blendDisabled, pipeline.depthDisabled, 0);
+			SubmitVertices(fullscreen, 6, pipeline.psBlurV, shadowScratchSrv,
+				pipeline.samplerClamp, white, pipeline.blendDisabled,
+				pipeline.depthDisabled, 0);
 		}
-
-		shadowCacheWidth = targetWidth;
-		shadowCacheHeight = targetHeight;
-		shadowCacheRoundX = roundSize.cx;
-		shadowCacheRoundY = roundSize.cy;
-		shadowCacheBlurRadius = blurRadius;
-		shadowCacheBlurSize = blurSize;
-		shadowCacheColor = color;
-		shadowCacheExclude = exclude;
-		shadowCacheValid = true;
 	}
 
 	RestoreMainTarget();
 
-	float u1 = static_cast<float>(targetWidth) / static_cast<float>(shadowCapacityWidth);
-	float v1 = static_cast<float>(targetHeight) / static_cast<float>(shadowCapacityHeight);
-	std::vector<Vertex> composite = BuildQuadVertices(dest, 0.0f, 0.0f, u1, v1);
-	SubmitVertices(composite, pipeline.psCopy, shadowSrvA, pipeline.samplerClamp, white,
+	float u1 = static_cast<float>(targetWidth) / static_cast<float>(entry->capacityWidth);
+	float v1 = static_cast<float>(targetHeight) / static_cast<float>(entry->capacityHeight);
+	const Vertex composite[6] = {
+		{ static_cast<float>(dest.left),  static_cast<float>(dest.top),    0.0f, 0.0f },
+		{ static_cast<float>(dest.right), static_cast<float>(dest.top),    u1, 0.0f },
+		{ static_cast<float>(dest.right), static_cast<float>(dest.bottom), u1, v1 },
+		{ static_cast<float>(dest.left),  static_cast<float>(dest.top),    0.0f, 0.0f },
+		{ static_cast<float>(dest.right), static_cast<float>(dest.bottom), u1, v1 },
+		{ static_cast<float>(dest.left),  static_cast<float>(dest.bottom), 0.0f, v1 },
+	};
+	SubmitVertices(composite, 6, pipeline.psCopy, entry->srv, pipeline.samplerClamp, white,
 		pipeline.blendPremultiplied, pipeline.depthDisabled, 0);
 }
 
@@ -2460,43 +2878,39 @@ bool RenderContext_D3D11::SupportsPartialClear() const
 {
 	if (!impl_->d3dReady)
 		return false;
-
-	ID3D11DeviceContext* context = D3D11Device::Instance().Context();
-	if (!context)
-		return false;
-
-	ID3D11DeviceContext1* context1 = nullptr;
-	HRESULT hr = context->QueryInterface(__uuidof(ID3D11DeviceContext1),
-		reinterpret_cast<void**>(&context1));
-	if (SUCCEEDED(hr) && context1)
-	{
-		context1->Release();
-		return true;
-	}
-	return false;
+	// ID3D11DeviceContext1::ClearView() is the only sub-rect clear; D3D11Device
+	// caches the QueryInterface result for the lifetime of the device.
+	return D3D11Device::Instance().Context1() != nullptr;
 }
 
 bool RenderContext_D3D11::RequiresFullRepaint() const
 {
 	// A DISCARD swap chain (Windows 7) leaves the new back buffer undefined;
-	// only a flip-model chain can reuse the previous frame's pixels.
-	// 带偏移的缓冲（受保护内容窗口）每帧整窗重绘：缓冲要整块清掉（含边框），且
-	// 换链那一帧的尺寸/偏移都对不上，不能只补脏区。
+	// only a flip-model chain or a blt SEQUENTIAL chain can reuse the previous
+	// frame's pixels. A device rebuild or an affinity switch rebuilds the
+	// surfaces/chain, so that frame cannot rely on the old back buffer either.
 	if (!impl_->UsesBackBuffer())
 		return false;
-	const bool chainOffset = impl_->swapOffsetX != 0 || impl_->swapOffsetY != 0;
-	const bool switching = impl_->IsCaptureProtected() != chainOffset;
-	return !impl_->swapFlipModel || chainOffset || switching;
+	if (impl_->NeedsDeviceRebuild() || impl_->IsSwitchingSwapChain())
+		return true;
+	return !impl_->swapFlipModel && !impl_->swapPreservesBackBuffer;
 }
 
 int RenderContext_D3D11::GetBackBufferAge() const
 {
 	// Flip-model chains use two buffers: the current back buffer was presented
-	// two frames ago. 带偏移的缓冲和换链那一帧都按 0 处理，避免按轮换规则补绘。
-	const bool chainOffset = impl_->swapOffsetX != 0 || impl_->swapOffsetY != 0;
-	const bool switching = impl_->IsCaptureProtected() != chainOffset;
-	return impl_->UsesBackBuffer() && impl_->swapFlipModel && !chainOffset && !switching
-		? 2 : 0;
+	// two frames ago. A blt SEQUENTIAL chain keeps the previous frame in the
+	// same back buffer, so its age is one frame. A rebuilt device or a chain
+	// switch starts from undefined contents, and the MSAA path copies the whole
+	// resolved frame into the back buffer every Present, so both report age 0.
+	if (!impl_->UsesBackBuffer() || impl_->NeedsDeviceRebuild() ||
+		impl_->IsSwitchingSwapChain() || impl_->sampleCount > 1)
+	{
+		return 0;
+	}
+	if (impl_->swapFlipModel)
+		return 2;
+	return impl_->swapPreservesBackBuffer ? 1 : 0;
 }
 
 std::unique_ptr<IRenderContext> RenderContext_D3D11::Clone()
@@ -2506,8 +2920,26 @@ std::unique_ptr<IRenderContext> RenderContext_D3D11::Clone()
 	{
 		clone->Resize(impl_->width, impl_->height);
 		clone->SetRenderTransparent(impl_->transparent);
-		clone->impl_->DrawCachedContent(UiRect(0, 0, impl_->width, impl_->height),
-			impl_.get(), UiRect(0, 0, impl_->width, impl_->height), 255);
+
+		bool copied = false;
+		if (impl_->UsesBackBuffer())
+		{
+			// Window contexts have no shader-readable content texture; read the
+			// current frame back and re-upload it into the clone's offscreen target.
+			const int w = impl_->width;
+			const int h = impl_->height;
+			std::vector<BYTE> pixels(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0);
+			if (impl_->ReadPixels(UiRect(0, 0, w, h), pixels.data(), w * 4))
+			{
+				copied = clone->impl_->DrawPixels(UiRect(0, 0, w, h), UiRect(0, 0, w, h),
+					pixels.data(), w, h, w * 4, true, 255);
+			}
+		}
+		if (!copied)
+		{
+			clone->impl_->DrawCachedContent(UiRect(0, 0, impl_->width, impl_->height),
+				impl_.get(), UiRect(0, 0, impl_->width, impl_->height), 255);
+		}
 	}
 	return clone;
 }
@@ -2548,8 +2980,15 @@ void RenderContext_D3D11::ClearAlpha(const UiRect& rcDirty, int alpha)
 
 	// Clearing alpha only: write transparent black with the requested alpha.
 	const DWORD color = static_cast<DWORD>(static_cast<BYTE>(alpha)) << 24;
-	std::vector<Vertex> vertices = BuildQuadVertices(area, 0.0f, 0.0f, 0.0f, 0.0f);
-	impl_->SubmitVertices(vertices, D3D11Device::Instance().Pipeline().psSolid, nullptr,
+	const Vertex vertices[6] = {
+		{ static_cast<float>(area.left),  static_cast<float>(area.top),    0.0f, 0.0f },
+		{ static_cast<float>(area.right), static_cast<float>(area.top),    0.0f, 0.0f },
+		{ static_cast<float>(area.right), static_cast<float>(area.bottom), 0.0f, 0.0f },
+		{ static_cast<float>(area.left),  static_cast<float>(area.top),    0.0f, 0.0f },
+		{ static_cast<float>(area.right), static_cast<float>(area.bottom), 0.0f, 0.0f },
+		{ static_cast<float>(area.left),  static_cast<float>(area.bottom), 0.0f, 0.0f },
+	};
+	impl_->SubmitVertices(vertices, 6, D3D11Device::Instance().Pipeline().psSolid, nullptr,
 		D3D11Device::Instance().Pipeline().samplerClamp, impl_->MakeDrawConstants(color, 255),
 		D3D11Device::Instance().Pipeline().blendDisabled,
 		D3D11Device::Instance().Pipeline().depthDisabled, 0);
@@ -2557,7 +2996,6 @@ void RenderContext_D3D11::ClearAlpha(const UiRect& rcDirty, int alpha)
 
 void RenderContext_D3D11::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcShadowPadding, int alpha)
 {
-	(void)alpha;
 	if (!impl_->BeginDraw())
 		return;
 	if (rcDirty.IsRectEmpty())
@@ -2570,13 +3008,21 @@ void RenderContext_D3D11::RestoreAlpha(const UiRect& rcDirty, const UiRect& rcSh
 
 	// Force the interior alpha to opaque while the shadow padding corners stay
 	// untouched. The two bands form the same union as ClearAlpha/RestoreAlpha.
+	const DWORD color = (static_cast<DWORD>(static_cast<BYTE>(alpha)) << 24) | 0x00FFFFFF;
 	auto drawAlpha = [&](const UiRect& band) {
 		if (band.IsRectEmpty())
 			return;
-		std::vector<Vertex> vertices = BuildQuadVertices(band, 0.0f, 0.0f, 0.0f, 0.0f);
-		impl_->SubmitVertices(vertices, D3D11Device::Instance().Pipeline().psSolid, nullptr,
+		const Vertex vertices[6] = {
+			{ static_cast<float>(band.left),  static_cast<float>(band.top),    0.0f, 0.0f },
+			{ static_cast<float>(band.right), static_cast<float>(band.top),    0.0f, 0.0f },
+			{ static_cast<float>(band.right), static_cast<float>(band.bottom), 0.0f, 0.0f },
+			{ static_cast<float>(band.left),  static_cast<float>(band.top),    0.0f, 0.0f },
+			{ static_cast<float>(band.right), static_cast<float>(band.bottom), 0.0f, 0.0f },
+			{ static_cast<float>(band.left),  static_cast<float>(band.bottom), 0.0f, 0.0f },
+		};
+		impl_->SubmitVertices(vertices, 6, D3D11Device::Instance().Pipeline().psSolid, nullptr,
 			D3D11Device::Instance().Pipeline().samplerClamp,
-			impl_->MakeDrawConstants(0xFFFFFFFF, 255),
+			impl_->MakeDrawConstants(color, 255),
 			D3D11Device::Instance().Pipeline().blendAlphaOnly,
 			D3D11Device::Instance().Pipeline().depthDisabled, 0);
 	};
@@ -2619,6 +3065,7 @@ CPoint RenderContext_D3D11::OffsetWindowOrg(CPoint ptOffset)
 	CPoint old = impl_->windowOrg;
 	impl_->windowOrg.x += ptOffset.x;
 	impl_->windowOrg.y += ptOffset.y;
+	impl_->InvalidateDrawCache();
 	return old;
 }
 
@@ -2626,6 +3073,7 @@ CPoint RenderContext_D3D11::SetWindowOrg(CPoint ptOffset)
 {
 	CPoint old = impl_->windowOrg;
 	impl_->windowOrg = ptOffset;
+	impl_->InvalidateDrawCache();
 	return old;
 }
 
@@ -2656,6 +3104,7 @@ void RenderContext_D3D11::ClearClip()
 		impl_->clip = ClipState();
 		impl_->clip.bounds = UiRect(0, 0, impl_->width, impl_->height);
 	}
+	impl_->InvalidateDrawCache();
 }
 
 void RenderContext_D3D11::DrawImage(const UiRect& rcPaint, const IImageSource* image, int frame,
@@ -2670,10 +3119,27 @@ void RenderContext_D3D11::DrawImage(const UiRect& rcPaint, const IImageSource* i
 void RenderContext_D3D11::DrawImageRotated(const UiRect& rcPaint, const IImageSource* image,
 	int frame, const UiRect& rcDest, float angleDegrees, bool bAlphaChannel, BYTE uFade)
 {
-	UiRect intersection;
-	if (!::IntersectRect(&intersection, &rcDest, &rcPaint))
-		return;
 	if (IsRectEmpty(rcDest))
+		return;
+
+	// The rotated quad can extend outside rcDest; cull against its bounding box,
+	// not the unrotated destination rectangle.
+	std::vector<Vertex> quad = BuildRotatedQuadVertices(rcDest, angleDegrees, 0.0f, 0.0f, 1.0f, 1.0f);
+	float minX = quad[0].x;
+	float maxX = quad[0].x;
+	float minY = quad[0].y;
+	float maxY = quad[0].y;
+	for (const Vertex& vertex : quad)
+	{
+		minX = std::min(minX, vertex.x);
+		maxX = std::max(maxX, vertex.x);
+		minY = std::min(minY, vertex.y);
+		maxY = std::max(maxY, vertex.y);
+	}
+	UiRect rotatedBounds(static_cast<LONG>(std::floor(minX)), static_cast<LONG>(std::floor(minY)),
+		static_cast<LONG>(std::ceil(maxX)), static_cast<LONG>(std::ceil(maxY)));
+	UiRect intersection;
+	if (!::IntersectRect(&intersection, &rotatedBounds, &rcPaint))
 		return;
 
 	ID3D11ShaderResourceView* view = nullptr;
@@ -2684,7 +3150,6 @@ void RenderContext_D3D11::DrawImageRotated(const UiRect& rcPaint, const IImageSo
 	if (!impl_->BeginDraw())
 		return;
 
-	std::vector<Vertex> quad = BuildRotatedQuadVertices(rcDest, angleDegrees, 0.0f, 0.0f, 1.0f, 1.0f);
 	D3D11DrawConstants draw{};
 	draw.color[0] = draw.color[1] = draw.color[2] = draw.color[3] = 1.0f;
 	draw.opacity = static_cast<float>(uFade) / 255.0f;
@@ -2730,7 +3195,9 @@ void RenderContext_D3D11::DrawLine(const IPen* pen, int x1, int y1, int x2, int 
 {
 	if (!pen)
 		return;
-	const Pen_D3D11* d3dPen = static_cast<const Pen_D3D11*>(pen);
+	const Pen_D3D11* d3dPen = dynamic_cast<const Pen_D3D11*>(pen);
+	if (!d3dPen)
+		return;
 	std::vector<d3d11::Contour> contours(1);
 	contours[0].points.push_back(d3d11::Vec2(static_cast<float>(x1), static_cast<float>(y1)));
 	contours[0].points.push_back(d3d11::Vec2(static_cast<float>(x2), static_cast<float>(y2)));
@@ -2744,7 +3211,9 @@ void RenderContext_D3D11::DrawBezier(const IPen* pen, int x1, int y1, int x2, in
 {
 	if (!pen)
 		return;
-	const Pen_D3D11* d3dPen = static_cast<const Pen_D3D11*>(pen);
+	const Pen_D3D11* d3dPen = dynamic_cast<const Pen_D3D11*>(pen);
+	if (!d3dPen)
+		return;
 
 	d3d11::Vec2 p0(static_cast<float>(x1), static_cast<float>(y1));
 	d3d11::Vec2 p1(static_cast<float>(x2), static_cast<float>(y2));
@@ -2792,6 +3261,20 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 	if (strText.empty())
 		return;
 
+	// Text clipped to rc can only produce pixels inside rc (device space). When
+	// that rect does not intersect the current clip bounds, the new clip is
+	// empty and the layout would draw nothing; skip the DirectWrite work.
+	if ((uStyle & DT_NOCLIP) == 0)
+	{
+		UiRect deviceRect = rc;
+		deviceRect.Offset(-impl_->windowOrg.x, -impl_->windowOrg.y);
+		const UiRect clipBounds = impl_->clip.hasClip
+			? impl_->clip.bounds
+			: UiRect(0, 0, impl_->width, impl_->height);
+		if (IsRectEmpty(IntersectRect(deviceRect, clipBounds)))
+			return;
+	}
+
 	D3D11TextEngine* textEngine = D3D11Device::Instance().TextEngine();
 	if (!textEngine)
 		return;
@@ -2805,7 +3288,6 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 	format.underline = spec.underline;
 	format.strikeout = spec.strikeout;
 
-	const bool singleLine = (uStyle & DT_SINGLELINE) != 0;
 	const bool ellipsis = (uStyle & DT_END_ELLIPSIS) != 0;
 	int maxWidth = rc.GetWidth();
 	if (maxWidth < 0)
@@ -2824,19 +3306,61 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 		clipChanged = true;
 	}
 
-	if (!impl_->BeginDraw())
-	{
-		if (clipChanged)
-			impl_->clip = savedClip;
-		return;
-	}
-
 	int totalHeight = static_cast<int>(layout.height + 0.5f);
 	int top = rc.top;
 	if ((uStyle & DT_VCENTER) != 0)
 		top = rc.top + (rc.GetHeight() - totalHeight) / 2;
 	else if ((uStyle & DT_BOTTOM) != 0)
 		top = rc.bottom - totalHeight;
+
+	auto lineLeft = [&](const D3D11TextLine& line) -> int {
+		if ((uStyle & DT_CENTER) != 0)
+			return rc.left + (rc.GetWidth() - static_cast<int>(line.width + 0.5f)) / 2;
+		if ((uStyle & DT_RIGHT) != 0)
+			return rc.right - static_cast<int>(line.width + 0.5f);
+		return rc.left;
+	};
+
+	if (bFillPath)
+	{
+		// Filled text: collect the DirectWrite glyph outlines and fill them
+		// through the stencil path instead of blending glyph atlas quads.
+		std::vector<d3d11::Contour> contours;
+		for (size_t lineIndex = 0; lineIndex < layout.lines.size(); ++lineIndex)
+		{
+			const D3D11TextLine& line = layout.lines[lineIndex];
+			// line.baseline is already relative to the layout top.
+			const float lineBaseline = static_cast<float>(top) + line.baseline;
+			if (bLineLimit && lineBaseline + layout.descent > rc.bottom + 1)
+				break;
+
+			const int lineX = lineLeft(line);
+			for (const D3D11TextGlyph& character : line.glyphs)
+			{
+				textEngine->AppendGlyphOutline(character.face, character.index,
+					static_cast<float>(lineX) + character.x,
+					static_cast<float>(top) + character.baseline, contours);
+			}
+		}
+		if (!contours.empty())
+			impl_->FillPathStencil(contours, true, dwTextColor, uFade, nullptr, 0, 0);
+		if (clipChanged)
+		{
+			impl_->clip = savedClip;
+			impl_->InvalidateDrawCache();
+		}
+		return;
+	}
+
+	if (!impl_->BeginDraw())
+	{
+		if (clipChanged)
+		{
+			impl_->clip = savedClip;
+			impl_->InvalidateDrawCache();
+		}
+		return;
+	}
 
 	const D3D11Pipeline& pipeline = D3D11Device::Instance().Pipeline();
 	D3D11DrawConstants draw = impl_->MakeDrawConstants(dwTextColor, uFade);
@@ -2852,19 +3376,14 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 		batch.clear();
 	};
 
-	float lineTop = static_cast<float>(top);
 	for (size_t lineIndex = 0; lineIndex < layout.lines.size(); ++lineIndex)
 	{
 		const D3D11TextLine& line = layout.lines[lineIndex];
-		float baseline = lineTop + line.baseline;
-		if (bLineLimit && baseline + layout.descent > rc.bottom + 1)
+		const float lineBaseline = static_cast<float>(top) + line.baseline;
+		if (bLineLimit && lineBaseline + layout.descent > rc.bottom + 1)
 			break;
 
-		int lineX = rc.left;
-		if ((uStyle & DT_CENTER) != 0)
-			lineX = rc.left + (rc.GetWidth() - static_cast<int>(line.width + 0.5f)) / 2;
-		else if ((uStyle & DT_RIGHT) != 0)
-			lineX = rc.right - static_cast<int>(line.width + 0.5f);
+		const int lineX = lineLeft(line);
 
 		for (const D3D11TextGlyph& character : line.glyphs)
 		{
@@ -2878,6 +3397,7 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 				currentPage = glyph.page;
 			}
 
+			const float baseline = static_cast<float>(top) + character.baseline;
 			int left = lineX + static_cast<int>(character.x + 0.5f) + glyph.offsetX;
 			int topPosition = static_cast<int>(baseline + 0.5f) + glyph.offsetY;
 			int right = left + glyph.width;
@@ -2898,7 +3418,7 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 
 			if (layout.underline)
 			{
-				int underlineY = static_cast<int>(baseline + layout.underlineOffset + 0.5f);
+				int underlineY = static_cast<int>(lineBaseline + layout.underlineOffset + 0.5f);
 				UiRect underline(static_cast<LONG>(lineX), underlineY,
 					static_cast<LONG>(lineX + line.width),
 					underlineY + static_cast<int>(layout.underlineThickness + 0.5f));
@@ -2914,7 +3434,7 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 			}
 			if (layout.strikeout)
 			{
-				int strikeY = static_cast<int>(baseline + layout.strikeoutOffset + 0.5f);
+				int strikeY = static_cast<int>(lineBaseline + layout.strikeoutOffset + 0.5f);
 				UiRect strike(static_cast<LONG>(lineX), strikeY,
 					static_cast<LONG>(lineX + line.width),
 					strikeY + static_cast<int>(layout.strikeoutThickness + 0.5f));
@@ -2929,15 +3449,15 @@ void RenderContext_D3D11::DrawText(const UiRect& rc, const std::wstring& strText
 				impl_->DrawSolidTriangles(triangles, dwTextColor, uFade);
 			}
 		}
-
-		lineTop += layout.lineHeight;
 	}
 
 	flushBatch();
 
 	if (clipChanged)
+	{
 		impl_->clip = savedClip;
-	(void)bFillPath;
+		impl_->InvalidateDrawCache();
+	}
 }
 
 void RenderContext_D3D11::DrawEllipse(const UiRect& rc, int nSize, DWORD dwColor)
@@ -2990,8 +3510,10 @@ void RenderContext_D3D11::DrawPath(const IPath* path, const IPen* pen)
 {
 	if (!path || !pen)
 		return;
-	const Path_D3D11* d3dPath = static_cast<const Path_D3D11*>(path);
-	const Pen_D3D11* d3dPen = static_cast<const Pen_D3D11*>(pen);
+	const Path_D3D11* d3dPath = dynamic_cast<const Path_D3D11*>(path);
+	const Pen_D3D11* d3dPen = dynamic_cast<const Pen_D3D11*>(pen);
+	if (!d3dPath || !d3dPen)
+		return;
 	if (d3dPath->GetContours().empty())
 		return;
 
@@ -3004,8 +3526,10 @@ void RenderContext_D3D11::FillPath(const IPath* path, const IBrush* brush)
 {
 	if (!path || !brush)
 		return;
-	const Path_D3D11* d3dPath = static_cast<const Path_D3D11*>(path);
-	const Brush_D3D11* d3dBrush = static_cast<const Brush_D3D11*>(brush);
+	const Path_D3D11* d3dPath = dynamic_cast<const Path_D3D11*>(path);
+	const Brush_D3D11* d3dBrush = dynamic_cast<const Brush_D3D11*>(brush);
+	if (!d3dPath || !d3dBrush)
+		return;
 	if (d3dPath->GetContours().empty())
 		return;
 

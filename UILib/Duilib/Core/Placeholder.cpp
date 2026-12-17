@@ -381,7 +381,26 @@ void PlaceHolder::Invalidate()
 	if (!IsVisible()) return;
 
 	SetCacheDirty(true);
-	UiRect rcInvalidate = GetPosWithScrollOffset();
+	// A parent that paints its children into its own alpha cache (Control::
+	// AlphaPaint, IsAlpha branch) must redraw that cache when any descendant
+	// changes; otherwise the stale cache keeps hiding the new content.
+	for (Box* parent = GetParent(); parent != NULL; parent = parent->GetParent()) {
+		if (parent->IsAlpha())
+			parent->SetCacheDirty(true);
+	}
+	// Prefer the paint bounds: they include the box shadow and the render offset.
+	// PlaceHolder itself does not own paint bounds; only Control (and Box) do.
+	const Control* self = dynamic_cast<const Control*>(this);
+	UiRect rcInvalidate;
+	if (self != NULL)
+		rcInvalidate = self->GetPaintBounds();
+	if (rcInvalidate.IsRectEmpty()) {
+		rcInvalidate = GetPosWithScrollOffset();
+	}
+	else {
+		CPoint offset = GetScrollOffset();
+		rcInvalidate.Offset(-offset.x, -offset.y);
+	}
 	if (m_pWindow != NULL) m_pWindow->Invalidate(rcInvalidate);
 }
 

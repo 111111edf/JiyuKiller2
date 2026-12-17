@@ -710,6 +710,8 @@ protected:
 	bool m_bTouchClickCanceled;			// 拖动开始后是否已取消子控件的点击
 	bool m_bScrollAnimationUpdating;	// 是否正在由滚动动画回调更新滚动位置
 	nbase::WeakCallbackFlag m_touchIdleFlag;	// 拖动静止检测定时器的取消标记
+	/** Per-instance first-paint flag: preload the image cache once on first paint. */
+	bool m_bFirstPaint;
 };
 
 } // namespace ui

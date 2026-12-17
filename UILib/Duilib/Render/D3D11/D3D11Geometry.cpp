@@ -43,7 +43,7 @@ void AddQuad(std::vector<Vec2>& out, const Vec2& a, const Vec2& b, const Vec2& c
 	AddTriangle(out, a, c, d);
 }
 
-void AddDisk(std::vector<Vec2>& out, const Vec2& center, float radius, int segments = 12)
+void AddDisk(std::vector<Vec2>& out, const Vec2& center, float radius, int segments = 24)
 {
 	if (radius <= 0.0f)
 		return;
@@ -189,8 +189,8 @@ void FlattenArc(const Vec2& center, float radiusX, float radiusY, float startAng
 	if (std::fabs(sweepAngle) < 1e-3f || radiusX <= 0.0f || radiusY <= 0.0f)
 		return;
 
-	int steps = static_cast<int>(std::ceil(std::fabs(sweepAngle) / 3.0f));
-	steps = std::max(4, std::min(steps, 240));
+	int steps = static_cast<int>(std::ceil(std::fabs(sweepAngle) / 2.0f));
+	steps = std::max(4, std::min(steps, 360));
 
 	double start = startAngle * kPi / 180.0;
 	double sweep = sweepAngle * kPi / 180.0;
@@ -218,8 +218,8 @@ void BuildEllipseContour(float left, float top, float right, float bottom, Conto
 
 	Vec2 center((left + right) * 0.5f, (top + bottom) * 0.5f);
 
-	int steps = static_cast<int>(std::ceil(std::max(radiusX, radiusY) * 2.0f));
-	steps = std::max(16, std::min(steps, 256));
+	int steps = static_cast<int>(std::ceil(std::max(radiusX, radiusY) * 4.0f));
+	steps = std::max(32, std::min(steps, 512));
 
 	out.points.clear();
 	out.points.reserve(steps);
@@ -550,10 +550,12 @@ float DistanceToStroke(const std::vector<Contour>& contours, const Vec2& point)
 		if (contour.points.size() < 2)
 			continue;
 
-		for (size_t i = 0; i < contour.points.size(); ++i)
+		const size_t count = contour.points.size();
+		const size_t segmentCount = contour.closed ? count : count - 1;
+		for (size_t i = 0; i < segmentCount; ++i)
 		{
 			Vec2 a = contour.points[i];
-			Vec2 b = contour.points[(i + 1) % contour.points.size()];
+			Vec2 b = contour.points[(i + 1) % count];
 			Vec2 delta = b - a;
 			float lengthSquared = Dot(delta, delta);
 			float t = lengthSquared > 1e-6f ? Dot(point - a, delta) / lengthSquared : 0.0f;

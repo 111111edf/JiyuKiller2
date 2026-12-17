@@ -80,7 +80,7 @@ bool ComputeBounds(const std::vector<Contour>& contours, UiRect& bounds);
 /** Even-odd point containment test over all contours (open contours are closed). */
 bool ContainsPoint(const std::vector<Contour>& contours, const Vec2& point, bool winding);
 
-/** Distance from a point to the closest stroke edge; caps are ignored. */
+/** Distance from a point to the closest stroke edge; caps and dash gaps are ignored. */
 float DistanceToStroke(const std::vector<Contour>& contours, const Vec2& point);
 
 } // namespace d3d11

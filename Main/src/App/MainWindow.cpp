@@ -156,7 +156,8 @@ void MainWindow::InitWindow() {
 	Main::hWnd = m_hWnd;
 	Winver = win32::GetWindowsVer();
 	if (Winver <= 9908) {
-		// 旧系统由本窗口自绘边框，标题栏不画背景色（此时 Controls 尚未登记，直接用 Find 取用）
+		// 旧系统由本窗口自绘边框，标题栏与根布局都不画背景色（此时 Controls 尚未登记，直接用 Find 取用）
+		if (auto* Root = Find<Control>(_Root)) Root->SetBkColor(L"");
 		if (auto* Title = Find<HBox>(_Title)) Title->SetBkColor(L"");
 		if (auto* TitleBkg = Find<Control>(_TitleBkg)) TitleBkg->SetBkColor(L"");
 	}
@@ -174,7 +175,6 @@ void MainWindow::InitWindow() {
 		LOG_WARN_T("SCRIPT", "脚本列表定时器启动失败");
 	}
 	InitIcon();
-	win32::DwmSetMargin(m_hWnd, 1, 1, 32, 1);
 
 	Main::InitSocket();
 	Main::BindPort(4705);

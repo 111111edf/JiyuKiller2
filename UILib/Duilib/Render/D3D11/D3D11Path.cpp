@@ -283,7 +283,10 @@ ui::UiRect Path_D3D11::GetBound(const IPen* pen)
 
 	if (pen)
 	{
-		int inflate = (std::max)(1, static_cast<const Pen_D3D11*>(pen)->WidthValue() / 2 + 1);
+		const Pen_D3D11* d3dPen = dynamic_cast<const Pen_D3D11*>(pen);
+		if (!d3dPen)
+			return bounds;
+		int inflate = (std::max)(1, d3dPen->WidthValue() / 2 + 1);
 		bounds.left -= inflate;
 		bounds.top -= inflate;
 		bounds.right += inflate;
@@ -303,10 +306,13 @@ bool Path_D3D11::IsStrokeContainsPoint(int x, int y, const IPen* pen)
 {
 	if (!pen)
 		return false;
+	const Pen_D3D11* d3dPen = dynamic_cast<const Pen_D3D11*>(pen);
+	if (!d3dPen)
+		return false;
 
 	float distance = d3d11::DistanceToStroke(contours_,
 		d3d11::Vec2(static_cast<float>(x), static_cast<float>(y)));
-	return distance <= (std::max)(0.5f, static_cast<float>(static_cast<const Pen_D3D11*>(pen)->WidthValue()) * 0.5f);
+	return distance <= (std::max)(0.5f, static_cast<float>(d3dPen->WidthValue()) * 0.5f);
 }
 
 void Path_D3D11::Transform(const IMatrix* matrix)
@@ -314,7 +320,9 @@ void Path_D3D11::Transform(const IMatrix* matrix)
 	if (!matrix)
 		return;
 
-	const Matrix_D3D11* d3dMatrix = static_cast<const Matrix_D3D11*>(matrix);
+	const Matrix_D3D11* d3dMatrix = dynamic_cast<const Matrix_D3D11*>(matrix);
+	if (!d3dMatrix)
+		return;
 	for (d3d11::Contour& contour : contours_)
 	{
 		for (d3d11::Vec2& point : contour.points)
