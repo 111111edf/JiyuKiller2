@@ -78,29 +78,11 @@
     <ClCompile Include="utils\UIAccess.cpp">
       <Filter>utils</Filter>
     </ClCompile>
-    <ClCompile Include="utils\ZipUtils.cpp">
-      <Filter>utils</Filter>
-    </ClCompile>
     <ClCompile Include="image\picture_util.cpp">
       <Filter>image</Filter>
     </ClCompile>
     <ClCompile Include="..\Public\ShareMemory.cpp">
       <Filter>Public</Filter>
-    </ClCompile>
-    <ClCompile Include="third_party\miniz\ioapi.c">
-      <Filter>third_party\miniz</Filter>
-    </ClCompile>
-    <ClCompile Include="third_party\miniz\iowin32.c">
-      <Filter>third_party\miniz</Filter>
-    </ClCompile>
-    <ClCompile Include="third_party\miniz\mztools.c">
-      <Filter>third_party\miniz</Filter>
-    </ClCompile>
-    <ClCompile Include="third_party\miniz\unzip.c">
-      <Filter>third_party\miniz</Filter>
-    </ClCompile>
-    <ClCompile Include="third_party\miniz\zip.c">
-      <Filter>third_party\miniz</Filter>
     </ClCompile>
     <ClCompile Include="main\NetWork.cpp" />
   </ItemGroup>
@@ -162,44 +144,11 @@
     <ClInclude Include="utils\Tool.h">
       <Filter>utils</Filter>
     </ClInclude>
-    <ClInclude Include="utils\ZipUtils.h">
-      <Filter>utils</Filter>
-    </ClInclude>
     <ClInclude Include="image\picture_util.h">
       <Filter>image</Filter>
     </ClInclude>
     <ClInclude Include="..\Public\ShareMemory.h">
       <Filter>Public</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\crypt.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\ints.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\ioapi.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\iowin32.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\mztools.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\skipset.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\unzip.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\zconf.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\zip.h">
-      <Filter>third_party\miniz</Filter>
-    </ClInclude>
-    <ClInclude Include="third_party\miniz\zlib.h">
-      <Filter>third_party\miniz</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

@@ -180,7 +180,6 @@
     <ClCompile Include="utils\ThreadTimer.cpp" />
     <ClCompile Include="utils\Tool.cpp" />
     <ClCompile Include="utils\UIAccess.cpp" />
-    <ClCompile Include="utils\ZipUtils.cpp" />
     <ClCompile Include="image\picture_util.cpp" />
     <ClCompile Include="..\Public\ShareMemory.cpp" />
   </ItemGroup>
@@ -205,28 +204,8 @@
     <ClInclude Include="utils\System.h" />
     <ClInclude Include="utils\ThreadTimer.h" />
     <ClInclude Include="utils\Tool.h" />
-    <ClInclude Include="utils\ZipUtils.h" />
     <ClInclude Include="image\picture_util.h" />
     <ClInclude Include="..\Public\ShareMemory.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="third_party\miniz\ioapi.c" />
-    <ClCompile Include="third_party\miniz\iowin32.c" />
-    <ClCompile Include="third_party\miniz\mztools.c" />
-    <ClCompile Include="third_party\miniz\unzip.c" />
-    <ClCompile Include="third_party\miniz\zip.c" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="third_party\miniz\crypt.h" />
-    <ClInclude Include="third_party\miniz\ints.h" />
-    <ClInclude Include="third_party\miniz\ioapi.h" />
-    <ClInclude Include="third_party\miniz\iowin32.h" />
-    <ClInclude Include="third_party\miniz\mztools.h" />
-    <ClInclude Include="third_party\miniz\skipset.h" />
-    <ClInclude Include="third_party\miniz\unzip.h" />
-    <ClInclude Include="third_party\miniz\zconf.h" />
-    <ClInclude Include="third_party\miniz\zip.h" />
-    <ClInclude Include="third_party\miniz\zlib.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
