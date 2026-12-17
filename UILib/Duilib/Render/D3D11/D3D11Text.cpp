@@ -7,6 +7,7 @@
 #include "Render/D3D11/D3D11Text.h"
 
 #include <dwrite_1.h>
+#include <d2d1.h>
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,10 @@ namespace
 constexpr int kAtlasSize = 1024;
 constexpr int kGlyphPadding = 1;
 constexpr size_t kMaxLayoutCacheEntries = 512;
+// Upper bounds so long running sessions cannot grow the font table or the
+// glyph atlas without limit. Caches are cleared in bulk when a bound is hit.
+constexpr size_t kMaxFaces = 128;
+constexpr size_t kMaxAtlasPages = 32;
 
 std::wstring NormalizeText(const std::wstring& text)
 {
@@ -64,12 +69,118 @@ struct D3D11TextEngine::FontEntry
 {
 	IDWriteFontFace* face = nullptr;
 	float emSize = 12.0f;
+	// Structural identity used to deduplicate faces: DirectWrite may hand out
+	// different IDWriteFontFace instances for the same font across layouts.
+	UINT16 faceIndex = 0;
+	UINT32 glyphCount = 0;
+	DWRITE_FONT_SIMULATIONS simulations = DWRITE_FONT_SIMULATIONS_NONE;
+	DWRITE_FONT_METRICS metrics{};
 	float underlineOffset = 0.0f;
 	float underlineThickness = 1.0f;
 	float strikeoutOffset = 0.0f;
 	float strikeoutThickness = 1.0f;
 	std::unordered_map<uint16_t, D3D11Glyph> glyphs;
 };
+
+namespace
+{
+
+/** Collects glyph outline figures into flattened contours. */
+class GlyphOutlineSink : public ID2D1SimplifiedGeometrySink
+{
+public:
+	GlyphOutlineSink(std::vector<d3d11::Contour>& contours, float originX, float originY)
+		: contours_(contours), originX_(originX), originY_(originY)
+	{
+	}
+
+	HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override
+	{
+		if (!object)
+			return E_INVALIDARG;
+		if (riid == __uuidof(IUnknown) || riid == __uuidof(ID2D1SimplifiedGeometrySink))
+		{
+			*object = static_cast<ID2D1SimplifiedGeometrySink*>(this);
+			AddRef();
+			return S_OK;
+		}
+		*object = nullptr;
+		return E_NOINTERFACE;
+	}
+
+	ULONG STDMETHODCALLTYPE AddRef() override
+	{
+		return ++refCount_;
+	}
+
+	ULONG STDMETHODCALLTYPE Release() override
+	{
+		const ULONG count = --refCount_;
+		if (count == 0)
+			delete this;
+		return count;
+	}
+
+	void STDMETHODCALLTYPE SetFillMode(D2D1_FILL_MODE) override {}
+	void STDMETHODCALLTYPE SetSegmentFlags(D2D1_PATH_SEGMENT) override {}
+
+	void STDMETHODCALLTYPE BeginFigure(D2D1_POINT_2F startPoint,
+		D2D1_FIGURE_BEGIN) override
+	{
+		contours_.push_back(d3d11::Contour());
+		contours_.back().points.push_back(
+			d3d11::Vec2(startPoint.x + originX_, startPoint.y + originY_));
+	}
+
+	void STDMETHODCALLTYPE AddLines(const D2D1_POINT_2F* points, UINT32 pointsCount) override
+	{
+		if (contours_.empty() || !points)
+			return;
+		std::vector<d3d11::Vec2>& out = contours_.back().points;
+		for (UINT32 i = 0; i < pointsCount; ++i)
+		{
+			out.push_back(d3d11::Vec2(points[i].x + originX_, points[i].y + originY_));
+		}
+	}
+
+	void STDMETHODCALLTYPE AddBeziers(const D2D1_BEZIER_SEGMENT* beziers,
+		UINT32 beziersCount) override
+	{
+		if (contours_.empty() || !beziers)
+			return;
+		std::vector<d3d11::Vec2>& out = contours_.back().points;
+		for (UINT32 i = 0; i < beziersCount; ++i)
+		{
+			if (out.empty())
+				break;
+			const d3d11::Vec2 p0 = out.back();
+			const d3d11::Vec2 p1(beziers[i].point1.x + originX_, beziers[i].point1.y + originY_);
+			const d3d11::Vec2 p2(beziers[i].point2.x + originX_, beziers[i].point2.y + originY_);
+			const d3d11::Vec2 p3(beziers[i].point3.x + originX_, beziers[i].point3.y + originY_);
+			d3d11::FlattenCubic(p0, p1, p2, p3, out);
+		}
+	}
+
+	void STDMETHODCALLTYPE EndFigure(D2D1_FIGURE_END figureEnd) override
+	{
+		if (contours_.empty())
+			return;
+		contours_.back().closed = figureEnd == D2D1_FIGURE_END_CLOSED;
+	}
+
+	HRESULT STDMETHODCALLTYPE Close() override
+	{
+		return S_OK;
+	}
+
+private:
+	ULONG refCount_ = 1;
+	std::vector<d3d11::Contour>& contours_;
+	float originX_ = 0.0f;
+	float originY_ = 0.0f;
+};
+
+} // namespace
 
 /** Collects positioned glyphs from an IDWriteTextLayout. */
 struct D3D11TextRunCollector : public IDWriteTextRenderer
@@ -169,15 +280,22 @@ struct D3D11TextRunCollector : public IDWriteTextRenderer
 			? glyphRun->fontEmSize / static_cast<float>(metrics.designUnitsPerEm)
 			: 0.0f;
 
-		float x = baselineOriginX;
+		float penX = baselineOriginX;
 		for (UINT32 i = 0; i < glyphRun->glyphCount; ++i)
 		{
 			const uint16_t glyphIndex = glyphRun->glyphIndices[i];
 			D3D11TextGlyph glyph;
 			glyph.face = face;
 			glyph.index = glyphIndex;
-			glyph.x = x;
+			glyph.x = penX;
 			glyph.baseline = baselineOriginY;
+			if (glyphRun->glyphOffsets)
+			{
+				// Combining marks and other positioned glyphs carry offsets
+				// relative to the pen position; ascenderOffset is positive up.
+				glyph.x += glyphRun->glyphOffsets[i].advanceOffset;
+				glyph.baseline -= glyphRun->glyphOffsets[i].ascenderOffset;
+			}
 
 			float advance = 0.0f;
 			if (glyphRun->glyphAdvances)
@@ -193,12 +311,12 @@ struct D3D11TextRunCollector : public IDWriteTextRenderer
 					advance = static_cast<float>(glyphMetrics.advanceWidth) * scale;
 				}
 			}
-			x += advance;
+			penX += advance;
 			line->glyphs.push_back(glyph);
 		}
 
-		line->width = (std::max)(line->width, x);
-		layout_->width = (std::max)(layout_->width, x);
+		line->width = (std::max)(line->width, penX);
+		layout_->width = (std::max)(layout_->width, penX);
 		primaryFace_ = face;
 		return S_OK;
 	}
@@ -317,20 +435,44 @@ int D3D11TextEngine::RegisterFace(IDWriteFontFace* face, float emSize)
 	if (!face)
 		return -1;
 
+	DWRITE_FONT_METRICS metrics{};
+	face->GetMetrics(&metrics);
+	const UINT16 faceIndex = face->GetIndex();
+	const UINT32 glyphCount = face->GetGlyphCount();
+	const DWRITE_FONT_SIMULATIONS simulations = face->GetSimulations();
+
 	for (size_t i = 0; i < faces_.size(); ++i)
 	{
 		FontEntry* entry = faces_[i].get();
-		if (entry->face == face && std::fabs(entry->emSize - emSize) < 0.01f)
+		if (std::fabs(entry->emSize - emSize) >= 0.01f)
+			continue;
+		if (entry->face == face)
 			return static_cast<int>(i);
+		// Same font re-created by DirectWrite for another layout: compare the
+		// structural identity so glyphs and atlas entries are shared.
+		if (entry->faceIndex == faceIndex && entry->glyphCount == glyphCount &&
+			entry->simulations == simulations &&
+			entry->metrics.designUnitsPerEm == metrics.designUnitsPerEm &&
+			entry->metrics.ascent == metrics.ascent &&
+			entry->metrics.descent == metrics.descent &&
+			entry->metrics.capHeight == metrics.capHeight &&
+			entry->metrics.xHeight == metrics.xHeight &&
+			entry->metrics.underlinePosition == metrics.underlinePosition &&
+			entry->metrics.strikethroughPosition == metrics.strikethroughPosition)
+		{
+			return static_cast<int>(i);
+		}
 	}
 
 	FontEntry* entry = new FontEntry();
 	entry->face = face;
 	face->AddRef();
 	entry->emSize = emSize;
+	entry->faceIndex = faceIndex;
+	entry->glyphCount = glyphCount;
+	entry->simulations = simulations;
+	entry->metrics = metrics;
 
-	DWRITE_FONT_METRICS metrics{};
-	face->GetMetrics(&metrics);
 	const float scale = metrics.designUnitsPerEm > 0
 		? emSize / static_cast<float>(metrics.designUnitsPerEm)
 		: 0.0f;
@@ -389,6 +531,13 @@ void D3D11TextEngine::ClearLayoutCache()
 bool D3D11TextEngine::Layout(const std::wstring& text, const D3D11TextFormat& format, UINT style,
 	int maxWidth, bool ellipsis, bool lineLimit, D3D11TextLayout& layout)
 {
+	// Resource invalidation happens here, before a layout starts, never in the
+	// middle of drawing glyphs (GetGlyph no longer invalidates), so an active
+	// draw call always finishes with a consistent face table and atlas.
+	CheckResourceGeneration();
+	if (faces_.size() >= kMaxFaces || pages_.size() >= kMaxAtlasPages)
+		Invalidate();
+
 	LayoutCacheKey key;
 	key.text = text;
 	key.family = format.family;
@@ -410,7 +559,7 @@ bool D3D11TextEngine::Layout(const std::wstring& text, const D3D11TextFormat& fo
 		return true;
 	}
 
-	if (!LayoutUncached(text, format, style, maxWidth, ellipsis, lineLimit, layout))
+	if (!LayoutUncached(text, format, style, maxWidth, ellipsis, layout))
 		return false;
 
 	if (layoutCache_.size() >= kMaxLayoutCacheEntries)
@@ -440,7 +589,7 @@ bool D3D11TextEngine::Layout(const std::wstring& text, const D3D11TextFormat& fo
 }
 
 bool D3D11TextEngine::LayoutUncached(const std::wstring& text, const D3D11TextFormat& format,
-	UINT style, int maxWidth, bool ellipsis, bool lineLimit, D3D11TextLayout& layout)
+	UINT style, int maxWidth, bool ellipsis, D3D11TextLayout& layout)
 {
 	layout = D3D11TextLayout();
 	layout.underline = format.underline;
@@ -453,9 +602,6 @@ bool D3D11TextEngine::LayoutUncached(const std::wstring& text, const D3D11TextFo
 
 	const bool singleLine = (style & DT_SINGLELINE) != 0;
 	const std::wstring normalized = NormalizeText(text);
-
-	DWRITE_TEXT_ALIGNMENT alignment = DWRITE_TEXT_ALIGNMENT_LEADING;
-	(void)alignment;
 
 	// Some callers used to add the bold weight to the normal weight (1100),
 	// which is not a valid DWRITE_FONT_WEIGHT and made CreateTextFormat fail.
@@ -546,8 +692,31 @@ bool D3D11TextEngine::LayoutUncached(const std::wstring& text, const D3D11TextFo
 	if (ellipsisSign)
 		ellipsisSign->Release();
 	textLayout->Release();
-	(void)lineLimit;
 	return true;
+}
+
+bool D3D11TextEngine::AppendGlyphOutline(int face, uint16_t glyphIndex, float originX,
+	float baselineY, std::vector<d3d11::Contour>& contours)
+{
+	FontEntry* entry = GetFontEntry(face);
+	if (!entry || !entry->face || glyphIndex == 0)
+		return false;
+
+	DWRITE_GLYPH_RUN run{};
+	run.fontFace = entry->face;
+	run.fontEmSize = entry->emSize;
+	run.glyphCount = 1;
+	run.glyphIndices = &glyphIndex;
+	run.glyphAdvances = nullptr;
+	run.glyphOffsets = nullptr;
+	run.isSideways = FALSE;
+	run.bidiLevel = 0;
+
+	GlyphOutlineSink* sink = new GlyphOutlineSink(contours, originX, baselineY);
+	const HRESULT hr = entry->face->GetGlyphRunOutline(entry->emSize, &glyphIndex,
+		nullptr, nullptr, 1, FALSE, FALSE, sink);
+	sink->Release();
+	return SUCCEEDED(hr);
 }
 
 bool D3D11TextEngine::RasterizeGlyph(FontEntry& font, uint16_t glyphIndex, D3D11Glyph& glyph)
@@ -609,8 +778,9 @@ bool D3D11TextEngine::RasterizeGlyph(FontEntry& font, uint16_t glyphIndex, D3D11
 bool D3D11TextEngine::GetGlyph(int face, uint16_t glyphIndex, D3D11Glyph& glyph)
 {
 	glyph = D3D11Glyph();
-	CheckResourceGeneration();
-
+	// Do not check the resource generation here: invalidating the atlas while
+	// DrawText is walking its glyph batches would drop the remaining glyphs of
+	// the current frame. Layout() performs the check before a layout starts.
 	FontEntry* entry = GetFontEntry(face);
 	if (!entry)
 		return false;
@@ -653,6 +823,8 @@ bool D3D11TextEngine::AddGlyphCoverage(const BYTE* coverage, int width, int heig
 	}
 	if (page->y + height + kGlyphPadding > kAtlasSize)
 	{
+		if (pages_.size() >= kMaxAtlasPages)
+			return false;
 		page = CreateAtlasPage();
 		if (!page)
 			return false;

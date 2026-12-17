@@ -144,12 +144,46 @@ void D3D11Device::Shutdown()
 	ReleasePipeline();
 	SafeRelease(device_);
 	SafeRelease(context_);
+	SafeRelease(context1_);
+	context1Checked_ = false;
+	ResetImmediateState();
 
 	ready_ = false;
 	attempted_ = false;
 	sampleCount_ = 1;
 	compositionChecked_ = false;
 	compositionSupported_ = false;
+	++stateSerial_;
+	++generation_;
+	++frameConstantsSerial_;
+}
+
+void D3D11Device::ResetDevice()
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+
+	if (textEngine_)
+	{
+		textEngine_->Shutdown();
+		textEngine_.reset();
+	}
+
+	ReleasePipeline();
+	SafeRelease(device_);
+	SafeRelease(context_);
+	SafeRelease(context1_);
+	context1Checked_ = false;
+	ResetImmediateState();
+
+	ready_ = false;
+	attempted_ = false;
+	sampleCount_ = 1;
+	compositionChecked_ = false;
+	compositionSupported_ = false;
+	lastError_.clear();
+	++stateSerial_;
+	++generation_;
+	++frameConstantsSerial_;
 }
 
 bool D3D11Device::SupportsComposition()
@@ -425,7 +459,7 @@ bool D3D11Device::CreatePipeline()
 		return false;
 	}
 
-	auto createStencilState = [this, &depthDescription](bool mark, D3D11_STENCIL_OP passOperation,
+	auto createStencilState = [this, &depthDescription](D3D11_STENCIL_OP passOperation,
 		D3D11_COMPARISON_FUNC comparison, UINT8 readMask, UINT8 writeMask,
 		ID3D11DepthStencilState** state) -> bool {
 		depthDescription.DepthEnable = FALSE;
@@ -437,19 +471,18 @@ bool D3D11Device::CreatePipeline()
 		depthDescription.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
 		depthDescription.FrontFace.StencilPassOp = passOperation;
 		depthDescription.BackFace = depthDescription.FrontFace;
-		(void)mark;
 		return SUCCEEDED(device_->CreateDepthStencilState(&depthDescription, state));
 	};
 
-	if (!createStencilState(true, D3D11_STENCIL_OP_INVERT, D3D11_COMPARISON_ALWAYS, 0xFF, 0xFF,
+	if (!createStencilState(D3D11_STENCIL_OP_INVERT, D3D11_COMPARISON_ALWAYS, 0xFF, 0xFF,
 			&pipeline_.stencilMarkInvert) ||
-		!createStencilState(true, D3D11_STENCIL_OP_INCR, D3D11_COMPARISON_ALWAYS, 0xFF, 0xFF,
+		!createStencilState(D3D11_STENCIL_OP_INCR, D3D11_COMPARISON_ALWAYS, 0xFF, 0xFF,
 			&pipeline_.stencilMarkIncr) ||
-		!createStencilState(true, D3D11_STENCIL_OP_DECR, D3D11_COMPARISON_ALWAYS, 0xFF, 0xFF,
+		!createStencilState(D3D11_STENCIL_OP_DECR, D3D11_COMPARISON_ALWAYS, 0xFF, 0xFF,
 			&pipeline_.stencilMarkDecr) ||
-		!createStencilState(false, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_NOT_EQUAL, 0x01, 0x00,
+		!createStencilState(D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_NOT_EQUAL, 0x01, 0x00,
 			&pipeline_.stencilCoverEvenOdd) ||
-		!createStencilState(false, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_NOT_EQUAL, 0xFF, 0x00,
+		!createStencilState(D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_NOT_EQUAL, 0xFF, 0x00,
 			&pipeline_.stencilCoverNonZero))
 	{
 		SetError(L"CreateDepthStencilState failed");
@@ -525,11 +558,92 @@ void D3D11Device::SetFrameConstants(const D3D11FrameConstants& constants)
 	context_->Unmap(pipeline_.cbFrame, 0);
 	context_->VSSetConstantBuffers(0, 1, &pipeline_.cbFrame);
 	context_->PSSetConstantBuffers(0, 1, &pipeline_.cbFrame);
+	++frameConstantsSerial_;
 }
 
 void D3D11Device::InvalidateDeviceState()
 {
 	++stateSerial_;
+	ResetImmediateState();
+}
+
+void D3D11Device::ResetImmediateState()
+{
+	currentRtv_ = nullptr;
+	currentDsv_ = nullptr;
+	viewportWidth_ = 0;
+	viewportHeight_ = 0;
+	scissorValid_ = false;
+	scissorRect_ = D3D11_RECT{ 0, 0, 0, 0 };
+}
+
+void D3D11Device::BindRenderTarget(ID3D11RenderTargetView* rtv, ID3D11DepthStencilView* dsv)
+{
+	if (!context_)
+		return;
+	if (currentRtv_ == rtv && currentDsv_ == (rtv ? dsv : nullptr))
+		return;
+
+	if (rtv)
+		context_->OMSetRenderTargets(1, &rtv, dsv);
+	else
+		context_->OMSetRenderTargets(0, nullptr, nullptr);
+	currentRtv_ = rtv;
+	currentDsv_ = rtv ? dsv : nullptr;
+}
+
+bool D3D11Device::IsRenderTargetBound(ID3D11RenderTargetView* rtv) const
+{
+	return rtv != nullptr && currentRtv_ == rtv;
+}
+
+void D3D11Device::EnsureViewport(int width, int height)
+{
+	if (!context_ || width <= 0 || height <= 0)
+		return;
+	if (viewportWidth_ == width && viewportHeight_ == height)
+		return;
+
+	D3D11_VIEWPORT viewport{};
+	viewport.Width = static_cast<float>(width);
+	viewport.Height = static_cast<float>(height);
+	viewport.MinDepth = 0.0f;
+	viewport.MaxDepth = 1.0f;
+	context_->RSSetViewports(1, &viewport);
+	viewportWidth_ = width;
+	viewportHeight_ = height;
+}
+
+void D3D11Device::SetScissorRect(const D3D11_RECT& rect)
+{
+	if (!context_)
+		return;
+	if (scissorValid_ && rect.left == scissorRect_.left && rect.top == scissorRect_.top &&
+		rect.right == scissorRect_.right && rect.bottom == scissorRect_.bottom)
+	{
+		return;
+	}
+	context_->RSSetScissorRects(1, &rect);
+	scissorRect_ = rect;
+	scissorValid_ = true;
+}
+
+void D3D11Device::InvalidateScissor()
+{
+	scissorValid_ = false;
+}
+
+ID3D11DeviceContext1* D3D11Device::Context1()
+{
+	if (!context_)
+		return nullptr;
+	if (!context1Checked_)
+	{
+		context1Checked_ = true;
+		context_->QueryInterface(__uuidof(ID3D11DeviceContext1),
+			reinterpret_cast<void**>(&context1_));
+	}
+	return context1_;
 }
 
 void D3D11Device::SetDrawConstants(const D3D11DrawConstants& constants)

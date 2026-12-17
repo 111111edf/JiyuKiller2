@@ -56,9 +56,13 @@ private:
 	void Tick()
 	{
 		// Callbacks can stop/complete/start other players, so iterate a snapshot.
+		// A callback may also destroy another player (its destructor removes it
+		// from the set), so re-check membership before dereferencing each entry.
 		std::vector<AnimationPlayerBase*> snapshot(players_.begin(), players_.end());
 		for (AnimationPlayerBase* player : snapshot)
 		{
+			if (players_.find(player) == players_.end())
+				continue;
 			if (player->m_bPlaying)
 				player->Play();
 		}

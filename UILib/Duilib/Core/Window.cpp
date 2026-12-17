@@ -9,24 +9,6 @@
 namespace ui
 {
 
-namespace
-{
-	// 本工程的 _WIN32_WINNT 是 XP，GetWindowDisplayAffinity 在头文件里没有声明，
-	// 只能运行时从 user32 取入口。
-	DWORD QueryDisplayAffinity(HWND hwnd)
-	{
-		using Fn = BOOL(WINAPI*)(HWND, DWORD*);
-		static const Fn entry = []() -> Fn {
-			HMODULE user32 = ::GetModuleHandleW(L"user32.dll");
-			return user32 ? reinterpret_cast<Fn>(::GetProcAddress(user32, "GetWindowDisplayAffinity")) : nullptr;
-		}();
-		DWORD affinity = 0;
-		if (entry != nullptr && hwnd != nullptr && entry(hwnd, &affinity))
-			return affinity;
-		return 0;
-	}
-}
-
 // One layout+repaint pass per ~60Hz while the user drags a window border; the
 // WM_SIZE storm from the mouse moves is coalesced into the latest size.
 constexpr UINT kResizeArrangeIntervalMs = 16;
@@ -77,7 +59,6 @@ Window::Window() :
 	m_rcCaption(),
 	m_uTimerID(0x1000),
 	m_bInteractiveResize(false),
-	m_lastDisplayAffinity(0),
 	m_bResizeArrangePending(false),
 	m_bPaintPosted(false),
 	m_pendingPaintRect(),
@@ -394,6 +375,12 @@ void Window::AttachWindowClose(const EventCallback& callback)
 
 void Window::OnFinalMessage(HWND hWnd)
 {
+	// __WndProc nulls m_hWnd before this runs, so release the paint DC with the
+	// real window handle here instead of leaking it in the destructor.
+	if (m_hDcPaint != NULL) {
+		::ReleaseDC(hWnd, m_hDcPaint);
+		m_hDcPaint = NULL;
+	}
 	UnregisterTouchWindowWrapper(m_hWnd);
 	SendNotify(kEventWindowClose);
 
@@ -517,7 +504,11 @@ bool Window::AttachDialog(Box* pRoot)
 	m_bFirstLayout = true;
 	m_bFocusNeeded = true;
 	// Initiate all control
-	return InitControls(m_pRoot);
+	const bool inited = InitControls(m_pRoot);
+	// The new root must be painted even if the window already consumed a
+	// WM_PAINT while m_pRoot was still null (layered windows rely on this post).
+	Invalidate(UiRect());
+	return inited;
 }
 
 bool Window::InitControls(Control* pControl, Box* pParent /*= NULL*/)
@@ -1070,17 +1061,14 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 	case WM_PAINT:
 	{
 		Paint();
+		// If painting requested another arrange, repaint the whole window once
+		// more. Invalidate() handles both layered and ordinary windows.
+		if (m_bIsArranged) {
+			Invalidate(UiRect());
+		}
 		handled = true;
 		return 0;
-
 	}
-	// If any of the painting requested a resize again, we'll need
-	// to invalidate the entire window once more.
-	if (m_bIsArranged) {
-		::InvalidateRect(m_hWnd, NULL, FALSE);
-	}
-	handled = true;
-	return 0;
 	case WM_SIZE:
 	{
 		if (m_pFocus != NULL) {
@@ -1094,7 +1082,14 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 			m_shadow.MaximizedOrRestored(false);
 		}
 
-		if (m_bInteractiveResize && wParam != SIZE_MINIMIZED) {
+		if (wParam == SIZE_MINIMIZED) {
+			// The client area is empty while minimized; arranging the tree to
+			// 0x0 would only invalidate every control for nothing.
+			handled = true;
+			return 0;
+		}
+
+		if (m_bInteractiveResize) {
 			// A border drag delivers one WM_SIZE per mouse move. Coalesce layout
 			// and repaint into one pass per timer tick (the latest size wins)
 			// instead of doing the whole pipeline for every intermediate size.
@@ -1991,8 +1986,12 @@ ui::IRenderContext* Window::GetRenderContext() const
 void Window::Invalidate(const UiRect& rcItem)
 {
 	GlobalManager::AssertUIThread();
+	if (m_hWnd == NULL)
+		return;
 
-	::InvalidateRect(m_hWnd, &rcItem, FALSE);
+	// An empty rect means "whole window" (same as the layered path below); a
+	// pointer to an empty rect would make InvalidateRect() a no-op instead.
+	::InvalidateRect(m_hWnd, rcItem.IsRectEmpty() ? NULL : &rcItem, FALSE);
 	// InvalidateRect() does not make a layered window receive WM_PAINT, so post
 	// it explicitly. Only one post is needed: Paint() consumes the whole dirty
 	// region, and a resize storm would otherwise queue one redundant WM_PAINT
@@ -2029,32 +2028,6 @@ void Window::Paint()
 		return;
 	}
 
-	// 防截屏（显示亲和性）切换会让 DWM 的受保护合成路径按“窗口原点”合成内容，
-	// 不认自定义非客户区的内缩：整个界面会偏 (-left,-top)，而且 DWM 要等客户区
-	// 重新计算后才纠正。这里用一个不可见的 1px 尺寸往返强制重算客户区（两次
-	// SetWindowPos 在同一个调用栈内完成，中间尺寸不会真的绘制），然后再画本帧。
-	if (!m_bIsLayeredWindow && m_hWnd != nullptr) {
-		const DWORD affinity = QueryDisplayAffinity(m_hWnd);
-		if (affinity != m_lastDisplayAffinity) {
-			m_lastDisplayAffinity = affinity;
-			RECT rcWindow = { 0 };
-			RECT rcClient = { 0 };
-			POINT ptClient = { 0, 0 };
-			if (::GetWindowRect(m_hWnd, &rcWindow) && ::GetClientRect(m_hWnd, &rcClient)) {
-				::ClientToScreen(m_hWnd, &ptClient);
-				const int width = rcWindow.right - rcWindow.left;
-				const int height = rcWindow.bottom - rcWindow.top;
-				const bool hasNcInset = (ptClient.x != rcWindow.left || ptClient.y != rcWindow.top);
-				if (hasNcInset && !::IsZoomed(m_hWnd) && width > 0 && height > 0) {
-					::SetWindowPos(m_hWnd, nullptr, 0, 0, width + 1, height,
-						SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOREDRAW);
-					::SetWindowPos(m_hWnd, nullptr, 0, 0, width, height,
-						SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOREDRAW | SWP_FRAMECHANGED);
-				}
-			}
-		}
-	}
-
 	if (m_bIsArranged && m_pRoot->IsArranged() && (m_pRoot->GetFixedWidth() == DUI_LENGTH_AUTO || m_pRoot->GetFixedHeight() == DUI_LENGTH_AUTO)) {
 		CSize maxSize(0x10000, 0x10000);
 		CSize needSize = m_pRoot->EstimateSize(maxSize);
@@ -2064,7 +2037,11 @@ void Window::Paint()
 		if (needSize.cy > m_pRoot->GetMaxHeight()) needSize.cy = m_pRoot->GetMaxHeight();
 		UiRect rect;
 		::GetWindowRect(m_hWnd, &rect);
-		::MoveWindow(m_hWnd, rect.left, rect.top, needSize.cx, needSize.cy, TRUE);
+		// Do not ask MoveWindow to repaint from inside WM_PAINT: WM_SIZE (sent
+		// synchronously) already invalidates the client, and bRepaint=TRUE would
+		// add a redundant nested repaint request.
+		if (needSize.cx != rect.GetWidth() || needSize.cy != rect.GetHeight())
+			::MoveWindow(m_hWnd, rect.left, rect.top, needSize.cx, needSize.cy, FALSE);
 	}
 
 	// Should we paint? A DirectComposition window has no redirection surface and
@@ -2184,10 +2161,22 @@ void Window::Paint()
 		rcPaint.bottom = height;
 	}
 
-	// An empty update rect on the first layout means "paint everything"; an
-	// empty dirty rect must never turn into a full clear otherwise.
-	if (rcPaint.IsRectEmpty())
-		rcPaint = rcClient;
+	// An empty update rect on the first layout (or an explicit full invalidate)
+	// means "paint everything"; an empty dirty rect that was merely clipped away
+	// must not turn into a full clear. Validate the update region so the system
+	// does not keep posting WM_PAINT.
+	if (rcPaint.IsRectEmpty()) {
+		if (firstLayout || pendingFull) {
+			rcPaint = rcClient;
+		}
+		else {
+			// EndPaint validates the (empty) update region so the system stops
+			// posting WM_PAINT. The PAINTSTRUCT from BeginPaint above must be
+			// closed; starting a second BeginPaint pair here is not allowed.
+			::EndPaint(m_hWnd, &ps);
+			return;
+		}
+	}
 
 	// A flip-model back buffer was presented two frames ago, so the previous
 	// frame's damage is still stale in it. Redraw that pair instead of the whole
@@ -2223,9 +2212,6 @@ void Window::Paint()
 	m_lastPaintRect = requestedPaint;
 
 	// 去掉alpha通道
-	if (m_bIsLayeredWindow) {
-		m_renderContext->ClearAlpha(rcPaint);
-	}
 	m_renderContext->Clear(rcPaint);
 	// 缁樺埗
 	AutoClip rectClip(m_renderContext.get(), rcPaint, true);

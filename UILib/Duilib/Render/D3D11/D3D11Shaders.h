@@ -26,8 +26,8 @@ cbuffer Frame : register(b0)
     float2 g_targetSize;    // render target size, in pixels
     uint   g_clipCount;
     uint3  g_clipPad;
-    float4 g_clipCenter[8]; // xy = center, zw = half extents (logical pixels)
-    float4 g_clipRadius[8]; // xy = corner radius, z = rounded flag
+    float4 g_clipCenter[32]; // xy = center, zw = half extents (logical pixels)
+    float4 g_clipRadius[32]; // xy = corner radius, z = rounded flag
 };
 
 cbuffer Draw : register(b1)
@@ -85,7 +85,7 @@ float ClipCoverage(float2 pixelPos)
     // Unrolled with constant indices: some drivers mishandle dynamic indexing of
     // a second cbuffer array in a loop, and this form is also cheaper.
     [unroll]
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 32; ++i)
     {
         if (i >= (int)g_clipCount)
             break;
@@ -180,11 +180,11 @@ float4 PSBlurHorizontal(float4 screenPosition : SV_Position) : SV_Target
         return g_texture.Sample(g_sampler, uv);
 
     float sigma = max(radius * 0.5, 0.5);
-    int kernelRadius = min((int)ceil(sigma * 3.0), 16);
+    int kernelRadius = min((int)ceil(sigma * 3.0), 32);
     float4 sum = 0.0;
     float weightSum = 0.0;
     [loop]
-    for (int i = -16; i <= 16; ++i)
+    for (int i = -32; i <= 32; ++i)
     {
         if (abs(i) > kernelRadius)
             continue;
@@ -204,11 +204,11 @@ float4 PSBlurVertical(float4 screenPosition : SV_Position) : SV_Target
         return g_texture.Sample(g_sampler, uv);
 
     float sigma = max(radius * 0.5, 0.5);
-    int kernelRadius = min((int)ceil(sigma * 3.0), 16);
+    int kernelRadius = min((int)ceil(sigma * 3.0), 32);
     float4 sum = 0.0;
     float weightSum = 0.0;
     [loop]
-    for (int i = -16; i <= 16; ++i)
+    for (int i = -32; i <= 32; ++i)
     {
         if (abs(i) > kernelRadius)
             continue;

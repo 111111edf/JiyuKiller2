@@ -840,7 +840,8 @@ ScrollableBox::ScrollableBox(Layout* pLayout) :
 	m_dwLastTouchTime(0),
 	m_fTouchVelocityY(0.0f),
 	m_bTouchClickCanceled(false),
-	m_bScrollAnimationUpdating(false)
+	m_bScrollAnimationUpdating(false),
+	m_bFirstPaint(true)
 {
 	m_rcScrollBarPadding.left = m_rcScrollBarPadding.top = m_rcScrollBarPadding.right = m_rcScrollBarPadding.bottom = 0;
 }
@@ -861,7 +862,8 @@ ScrollableBox::ScrollableBox(const ScrollableBox& r):
 	m_dwLastTouchTime(0),
 	m_fTouchVelocityY(0.0f),
 	m_bTouchClickCanceled(false),
-	m_bScrollAnimationUpdating(false)
+	m_bScrollAnimationUpdating(false),
+	m_bFirstPaint(true)
 {
 	m_pVerticalScrollBar.reset(new ScrollBar(*m_pVerticalScrollBar.get()));
 	m_pVerticalScrollBar->SetOwner(this);
@@ -1199,9 +1201,8 @@ void ScrollableBox::PaintChild(IRenderContext* pRender, const UiRect& rcPaint)
 		m_pVerticalScrollBar->AlphaPaint(pRender, rcPaint);
 	}
 		
-	static bool bFirstPaint = true;
-	if (bFirstPaint) {
-		bFirstPaint = false;
+	if (m_bFirstPaint) {
+		m_bFirstPaint = false;
 		LoadImageCache(true);
 	}
 }

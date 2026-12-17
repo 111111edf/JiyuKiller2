@@ -17,6 +17,10 @@ namespace ui
 namespace
 {
 
+// TEMPORARY: force the GDI+ backend for every window, bypassing D3D11.
+// Set back to false to restore the normal D3D11-first backend selection.
+constexpr bool kForceGdiPlusBackend = false;
+
 RenderOptions g_options;
 IRenderFactory* g_override = nullptr;
 
@@ -74,6 +78,9 @@ IRenderFactory* RenderBackendRegistry::GetDefaultFactory()
 	if (g_override)
 		return g_override;
 
+	if (kForceGdiPlusBackend)
+		return GetGdiFactory();
+
 	if (IRenderFactory* factory = GetD3DFactory())
 		return factory;
 
@@ -89,6 +96,9 @@ IRenderFactory* RenderBackendRegistry::GetFactoryForWindow(bool layered)
 {
 	if (g_override)
 		return g_override;
+
+	if (kForceGdiPlusBackend)
+		return GetGdiFactory();
 
 	if (!layered)
 		return GetDefaultFactory();

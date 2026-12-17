@@ -4,6 +4,7 @@
 #pragma once
 
 #include <d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi.h>
 #include "Render/D3D11/D3D11Composition.h"
 #include <memory>
@@ -36,10 +37,10 @@ struct D3D11FrameConstants
 	float targetHeight = 1.0f;
 	UINT clipCount = 0;
 	UINT pad[3] = { 0, 0, 0 };
-	// Matches the HLSL cbuffer layout: eight float4 center/half vectors followed
-	// by eight float4 radius/round vectors.
-	D3D11ClipGeometry clipGeometry[8];
-	D3D11ClipRadius clipRadius[8];
+	// Matches the HLSL cbuffer layout: thirty-two float4 center/half vectors
+	// followed by thirty-two float4 radius/round vectors.
+	D3D11ClipGeometry clipGeometry[32];
+	D3D11ClipRadius clipRadius[32];
 };
 
 struct D3D11DrawConstants
@@ -113,6 +114,16 @@ public:
 	/** Releases every device resource. Contexts must be destroyed first. */
 	void Shutdown();
 
+	/**
+	 * Drops the device and pipeline after a GPU device loss so the next
+	 * Initialize() creates a fresh device. Contexts detect the generation
+	 * change and rebuild their own device resources.
+	 */
+	void ResetDevice();
+
+	/** Incremented whenever the device is destroyed or reset. */
+	unsigned int DeviceGeneration() const { return generation_; }
+
 	ID3D11Device* Device() const { return device_; }
 	ID3D11DeviceContext* Context() const { return context_; }
 	UINT SampleCount() const { return sampleCount_; }
@@ -124,6 +135,28 @@ public:
 	void SetFrameConstants(const D3D11FrameConstants& constants);
 	void SetDrawConstants(const D3D11DrawConstants& constants);
 	void SetPassConstants(const D3D11PassConstants& constants);
+
+	/**
+	 * Incremented on every SetFrameConstants() call. The frame constant buffer is
+	 * device-wide, so every context compares its own applied serial against this
+	 * value before drawing and re-uploads when another context overwrote it.
+	 */
+	unsigned int FrameConstantsSerial() const { return frameConstantsSerial_; }
+
+	/**
+	 * Immediate context output state. The context is shared by every render
+	 * context, so the currently bound render targets, viewport and scissor rect
+	 * are tracked here (single source of truth) instead of per context.
+	 */
+	void BindRenderTarget(ID3D11RenderTargetView* rtv, ID3D11DepthStencilView* dsv);
+	bool IsRenderTargetBound(ID3D11RenderTargetView* rtv) const;
+	void EnsureViewport(int width, int height);
+	void SetScissorRect(const D3D11_RECT& rect);
+	/** Marks the tracked scissor rect stale so the next SetScissorRect() always issues. */
+	void InvalidateScissor();
+
+	/** Cached ID3D11DeviceContext1 for ClearView(); NULL when unavailable. */
+	ID3D11DeviceContext1* Context1();
 
 	/**
 	 * True when this system exposes DirectComposition for the device, i.e. the
@@ -160,6 +193,7 @@ private:
 	bool CompileShader(const char* entry, const char* target, ID3DBlob** blob);
 	void ReleasePipeline();
 	void SetError(const std::wstring& error);
+	void ResetImmediateState();
 
 private:
 	std::mutex mutex_;
@@ -180,6 +214,19 @@ private:
 	D3D11DrawConstants lastDrawConstants_{};
 	bool drawConstantsValid_ = false;
 	unsigned int stateSerial_ = 0;
+	unsigned int generation_ = 0;
+	unsigned int frameConstantsSerial_ = 0;
+
+	// Tracked immediate context output state (shared by every context).
+	ID3D11RenderTargetView* currentRtv_ = nullptr;
+	ID3D11DepthStencilView* currentDsv_ = nullptr;
+	int viewportWidth_ = 0;
+	int viewportHeight_ = 0;
+	bool scissorValid_ = false;
+	D3D11_RECT scissorRect_ = { 0, 0, 0, 0 };
+
+	ID3D11DeviceContext1* context1_ = nullptr;
+	bool context1Checked_ = false;
 
 	bool compositionChecked_ = false;
 	bool compositionSupported_ = false;

@@ -1487,15 +1487,21 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 		return;
 	}
 
+	// Cull against the paint bounds (which include the box shadow and the render
+	// offset), not the bare item rect: a dirty region that only overlaps the
+	// shadow still has to repaint it.
+	UiRect rcBounds = GetPaintBounds();
+	if (!::IntersectRect(&rcBounds, &rcPaint, &rcBounds)) return;
+
 	UiRect rcUnion;
-	if( !::IntersectRect(&rcUnion, &rcPaint, &m_rcItem) ) return;
+	const bool itemDamaged = ::IntersectRect(&rcUnion, &rcPaint, &m_rcItem) != FALSE;
 
 	bool bRoundClip = false;
 	if (m_cxyBorderRound.cx > 0 || m_cxyBorderRound.cy > 0) {
 		bRoundClip = true;
 	}
 
-	if (IsAlpha()) {
+	if (itemDamaged && IsAlpha()) {
 		CSize size;
 		size.cx = m_rcItem.right - m_rcItem.left;
 		size.cy = m_rcItem.bottom - m_rcItem.top;
@@ -1538,7 +1544,7 @@ void Control::AlphaPaint(IRenderContext* pRender, const UiRect& rcPaint)
 			// cache useless. It is released when the control is hidden.
 		}
 	}
-	else if (IsUseCache()) {
+	else if (itemDamaged && IsUseCache()) {
 		CSize size;
 		size.cx = m_rcItem.right - m_rcItem.left;
 		size.cy = m_rcItem.bottom - m_rcItem.top;
@@ -1606,9 +1612,16 @@ void Control::UpdatePaintBounds()
 
 void Control::Paint(IRenderContext* pRender, const UiRect& rcPaint)
 {
-	if( !::IntersectRect(&m_rcPaint, &rcPaint, &m_rcItem) ) return;
+	UiRect rcBounds = GetPaintBounds();
+	if (!::IntersectRect(&rcBounds, &rcPaint, &rcBounds)) return;
 
-	PaintShadow(pRender);
+	const bool itemDamaged = ::IntersectRect(&m_rcPaint, &rcPaint, &m_rcItem) != FALSE;
+	// The shadow lives outside the item rect and is derived from the full item
+	// rectangle, so it must neither be skipped nor shrunk by the dirty rect.
+	if (m_boxShadow.HasShadow())
+		PaintShadow(pRender);
+	if (!itemDamaged) return;
+
 	PaintBkColor(pRender);
 	PaintBkImage(pRender);
 	PaintStatusColor(pRender);
@@ -1623,7 +1636,7 @@ void Control::PaintShadow(IRenderContext* pRender)
 	if (!m_boxShadow.HasShadow())
 		return;
 
-	pRender->DrawBoxShadow(m_rcPaint,
+	pRender->DrawBoxShadow(m_rcItem,
 		m_cxyBorderRound,
 		m_boxShadow.m_cpOffset,
 		m_boxShadow.m_nBlurRadius,
@@ -1810,23 +1823,50 @@ void Control::SetTabStop(bool enable)
 
 void Control::SetRenderOffset(CPoint renderOffset)
 {
+	if (m_renderOffset.x == renderOffset.x && m_renderOffset.y == renderOffset.y)
+		return;
+	// Invalidate both the old and the new paint bounds: the offset moves the
+	// control (and its shadow) without changing m_rcItem, so invalidating only
+	// the item rect would leave the previous frame's pixels behind.
+	const UiRect oldBounds = GetPaintBounds();
 	m_renderOffset = renderOffset;
+	UpdatePaintBounds();
 	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
-	Invalidate();
+	if (!IsVisible()) return;
+	UiRect dirty = oldBounds;
+	dirty.Union(GetPaintBounds());
+	SetCacheDirty(true);
+	if (m_pWindow) m_pWindow->Invalidate(dirty);
 }
 
 void Control::SetRenderOffsetX(int renderOffsetX)
 {
+	if (m_renderOffset.x == renderOffsetX)
+		return;
+	const UiRect oldBounds = GetPaintBounds();
 	m_renderOffset.x = renderOffsetX;
+	UpdatePaintBounds();
 	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
-	Invalidate();
+	if (!IsVisible()) return;
+	UiRect dirty = oldBounds;
+	dirty.Union(GetPaintBounds());
+	SetCacheDirty(true);
+	if (m_pWindow) m_pWindow->Invalidate(dirty);
 }
 
 void Control::SetRenderOffsetY(int renderOffsetY)
 {
+	if (m_renderOffset.y == renderOffsetY)
+		return;
+	const UiRect oldBounds = GetPaintBounds();
 	m_renderOffset.y = renderOffsetY;
+	UpdatePaintBounds();
 	if (m_pWindow) m_pWindow->MarkPaintBoundsDirty();
-	Invalidate();
+	if (!IsVisible()) return;
+	UiRect dirty = oldBounds;
+	dirty.Union(GetPaintBounds());
+	SetCacheDirty(true);
+	if (m_pWindow) m_pWindow->Invalidate(dirty);
 }
 
 void Control::GifPlay()
