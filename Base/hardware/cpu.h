@@ -30,6 +30,7 @@ public:
 	int has_ssse3() const { return has_ssse3_; }
 	int has_sse41() const { return has_sse41_; }
 	int has_sse42() const { return has_sse42_; }
+	int has_avx2() const { return has_avx2_; }
 
 private:
 	// Query the processor for CPUID information.
@@ -48,6 +49,7 @@ private:
 	bool has_ssse3_;
 	bool has_sse41_;
 	bool has_sse42_;
+	bool has_avx2_;
 	std::string cpu_vendor_;
 };
 
