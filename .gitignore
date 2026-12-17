@@ -484,3 +484,4 @@ Main/resources/Style.zip
 /cpltest/
 /cpltest/cpltest.vcxproj
 /cpltest/cpltest.vcxproj.filters
+*.md
