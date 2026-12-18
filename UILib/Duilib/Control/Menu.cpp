@@ -1,4 +1,5 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
+
 
 namespace ui {
 
@@ -631,6 +632,16 @@ LRESULT MenuWndEx::OnKillFocus(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bH
 {
 	HWND hFocusWnd = (HWND)wParam;
 
+	// 菜单项回调正在执行时（m_bItemActivating），焦点被回调里弹出的模态对话框（如“打开/另存为”）
+	// 抢走会触发 WM_KILLFOCUS。此时不能关闭菜单：Close 投递的 WM_CLOSE 会在对话框的模态消息循环里
+	// 被处理，菜单窗口在回调栈尚未返回时就被销毁（OnFinalMessage -> delete this），
+	// 回调返回后继续访问已释放的 MenuElement/Window 会崩溃。
+	// 这里只隐藏菜单窗口，等回调返回后由 MenuElement::ButtonUp 走正常的关闭流程销毁。
+	if (m_bItemActivating) {
+		::ShowWindow(m_hWnd, SW_HIDE);
+		return 0;
+	}
+
 	BOOL bInMenuWindowList = FALSE;
 	ContextMenuParam param;
 	param.hWnd = GetHWND();
@@ -957,6 +968,22 @@ bool MenuElement::ButtonUp(EventArgs& msg)
 		}
 	}
 	return false;
+}
+
+void MenuElement::Activate()
+{
+	// 激活过程中会同步触发 kEventClick / kEventSelect 回调，回调里可能弹出模态对话框。
+	// 标记所属菜单窗口，使其在回调执行期间收到 WM_KILLFOCUS 时只隐藏不销毁（见 MenuWndEx::OnKillFocus）。
+	MenuWndEx* pMenuWnd = dynamic_cast<MenuWndEx*>(m_pWindow);
+	std::weak_ptr<nbase::WeakFlag> weakFlag;
+	if (pMenuWnd) {
+		weakFlag = pMenuWnd->GetWeakFlag();
+		pMenuWnd->m_bItemActivating = true;
+	}
+	__super::Activate();
+	if (pMenuWnd && !weakFlag.expired()) {
+		pMenuWnd->m_bItemActivating = false;
+	}
 }
 
 void MenuElement::HandleMessage(EventArgs& event)

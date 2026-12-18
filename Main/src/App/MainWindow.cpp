@@ -1325,14 +1325,14 @@ bool MainWindow::ShowOpenVideoDialog() {
 	}
 	bool ret = HostBridge::OpenVideo(szBuffer);
 	free(szBuffer);
-	if (!ret) goto l1;
-	if (!Main::pShareProps) goto l1;
+	if (!ret) goto err;
+	if (!Main::pShareProps) goto err;
 	if (auto* Player = GetControl<VideoPlayerControl>(_VideoPlayerView)) {
 		Player->SetVideoSize(Main::EnableModifyVideoStream ? Main::pShareProps->Width : 0, Main::EnableModifyVideoStream ? Main::pShareProps->Height : 0);
 		Player->SetVideoDC(Main::EnableModifyVideoStream ? Main::hVideoFrameDC : 0);
 	}
 	return true;
-l1:
+err:
 	std::wstring ErrMsg = GetErrorMessage(Main::Lasterr);
 	if (Main::Lasterr == CORE_FFMPEG_ERROR) ErrMsg += Main::GetFFmpegErrorW();
 	MessageBoxW(Main::hWnd, ErrMsg.c_str(), L"提示", MB_OK | MB_ICONERROR);
