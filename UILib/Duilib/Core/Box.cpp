@@ -936,6 +936,25 @@ void ScrollableBox::SetPos(UiRect rc)
 	}
 }
 
+void ScrollableBox::UpdatePaintBounds()
+{
+	Box::UpdatePaintBounds();
+
+	// Scrollbars are not in m_items, so Box::UpdatePaintBounds never visits
+	// them. Without their bounds they would be culled out by Control::Paint /
+	// Control::AlphaPaint and never drawn.
+	if (m_pVerticalScrollBar) {
+		m_pVerticalScrollBar->UpdatePaintBounds();
+		if (!m_pVerticalScrollBar->GetPaintBounds().IsRectEmpty())
+			m_rcPaintBounds.Union(m_pVerticalScrollBar->GetPaintBounds());
+	}
+	if (m_pHorizontalScrollBar) {
+		m_pHorizontalScrollBar->UpdatePaintBounds();
+		if (!m_pHorizontalScrollBar->GetPaintBounds().IsRectEmpty())
+			m_rcPaintBounds.Union(m_pHorizontalScrollBar->GetPaintBounds());
+	}
+}
+
 void ScrollableBox::SetPosInternally(UiRect rc)
 {
 	Control::SetPos(rc);

@@ -689,6 +689,13 @@ LRESULT MenuWndEx::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 BOOL MenuWndEx::OnNotify(ContextMenuParam param)
 {
+	// 菜单项激活回调执行期间（m_bItemActivating，可能正在跑模态对话框）不允许关闭菜单：
+	// 此时 Close 投递的 WM_CLOSE 会在对话框的模态消息循环里被处理并销毁菜单窗口，
+	// 回调返回后继续访问已释放的 MenuElement/Window 会崩溃。
+	// 回调返回后由 MenuElement::ButtonUp 重新发起 kRemoveAllMenu 完成正常关闭。
+	if (m_bItemActivating) {
+		return TRUE;
+	}
 	switch (param.type)
 	{
 	case ContextMenuParam::kRemoveAllMenu:
@@ -949,6 +956,13 @@ bool MenuElement::MouseLeave(EventArgs& msg)
 bool MenuElement::ButtonUp(EventArgs& msg)
 {
 	if (IsEnabled()) {
+		// 菜单项激活回调（kEventClick / kEventSelect）执行期间，回调里可能弹出模态对话框。
+		// 对话框消息循环期间收到的重入抬起事件（如触摸释放后的 WM_POINTERCAPTURECHANGED）不能再次激活或关闭菜单，
+		// 否则菜单窗口会在回调栈尚未返回时被销毁，对话框关闭、回调返回后访问已释放的 MenuElement 崩溃。
+		MenuWndEx* pMenuWnd = dynamic_cast<MenuWndEx*>(m_pWindow);
+		if (pMenuWnd && pMenuWnd->m_bItemActivating) {
+			return false;
+		}
 		std::weak_ptr<nbase::WeakFlag> weakFlag = m_pWindow->GetWeakFlag();
 		bool ret = __super::ButtonUp(msg);
 		if (!weakFlag.expired()) {
@@ -975,6 +989,11 @@ void MenuElement::Activate()
 	// 激活过程中会同步触发 kEventClick / kEventSelect 回调，回调里可能弹出模态对话框。
 	// 标记所属菜单窗口，使其在回调执行期间收到 WM_KILLFOCUS 时只隐藏不销毁（见 MenuWndEx::OnKillFocus）。
 	MenuWndEx* pMenuWnd = dynamic_cast<MenuWndEx*>(m_pWindow);
+	// 回调执行期间（m_bItemActivating）不允许重入激活：否则会再次触发 kEventClick / kEventSelect
+	// （例如再弹一次模态对话框），或重复进入回调栈。
+	if (pMenuWnd && pMenuWnd->m_bItemActivating) {
+		return;
+	}
 	std::weak_ptr<nbase::WeakFlag> weakFlag;
 	if (pMenuWnd) {
 		weakFlag = pMenuWnd->GetWeakFlag();

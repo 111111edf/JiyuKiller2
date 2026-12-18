@@ -6,41 +6,41 @@ namespace ui
 class CComboWnd : public Window
 {
 public:
-    void Init(Combo* pOwner);
-    virtual std::wstring GetWindowClassName() const override;
+		void Init(Combo* pOwner);
+		virtual std::wstring GetWindowClassName() const override;
 	virtual void OnFinalMessage(HWND hWnd) override;
 	virtual LRESULT HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) override;
 
 	void OnSeleteItem();
 
 private:
-    Combo *m_pOwner = nullptr;
-    int m_iOldSel;
+		Combo *m_pOwner = nullptr;
+		int m_iOldSel;
 	bool m_bClosing = false;
 };
 
 
 void CComboWnd::Init(Combo* pOwner)
 {
-    m_pOwner = pOwner;
-    m_iOldSel = m_pOwner->GetCurSel();
+		m_pOwner = pOwner;
+		m_iOldSel = m_pOwner->GetCurSel();
 
-    // Position the popup window in absolute space
-    CSize szDrop = m_pOwner->GetDropBoxSize();
-    UiRect rcOwner = pOwner->GetPosWithScrollOffset();
-    UiRect rc = rcOwner;
-    rc.top = rc.bottom + 1;		// 父窗口left、bottom位置作为弹出窗口起点
-    rc.bottom = rc.top + szDrop.cy;	// 计算弹出窗口高度
-    if( szDrop.cx > 0 ) rc.right = rc.left + szDrop.cx;	// 计算弹出窗口宽度
+		// Position the popup window in absolute space
+		CSize szDrop = m_pOwner->GetDropBoxSize();
+		UiRect rcOwner = pOwner->GetPosWithScrollOffset();
+		UiRect rc = rcOwner;
+		rc.top = rc.bottom + 1;		// 父窗口left、bottom位置作为弹出窗口起点
+		rc.bottom = rc.top + szDrop.cy;	// 计算弹出窗口高度
+		if( szDrop.cx > 0 ) rc.right = rc.left + szDrop.cx;	// 计算弹出窗口宽度
 
-    CSize szAvailable(rc.right - rc.left, rc.bottom - rc.top);
-    int cyFixed = 0;
+		CSize szAvailable(rc.right - rc.left, rc.bottom - rc.top);
+		int cyFixed = 0;
 	for (int it = 0; it < pOwner->GetListBox()->GetCount(); it++) {
 		Control* pControl = pOwner->GetListBox()->GetItemAt(it);
-        if( !pControl->IsVisible() ) continue;
-        CSize sz = pControl->EstimateSize(szAvailable);
-        cyFixed += sz.cy;
-    }
+		if (!pControl || !pControl->IsVisible() ) continue;
+		CSize sz = pControl->EstimateSize(szAvailable);
+		cyFixed += sz.cy;
+	}
 
 	int padding = 2;
 	auto listBox = m_pOwner->GetListBox();
@@ -48,37 +48,37 @@ void CComboWnd::Init(Combo* pOwner)
 		padding = listBox->GetLayout()->GetPadding().top + listBox->GetLayout()->GetPadding().bottom;
 
 	cyFixed += padding; // VBox 默认的Padding 调整
-    rc.bottom = rc.top + MIN(cyFixed, szDrop.cy);
+		rc.bottom = rc.top + MIN(cyFixed, szDrop.cy);
+		HWND hWnd = pOwner->GetWindow()->GetHWND();
+		::MapWindowRect(hWnd, HWND_DESKTOP, &rc);
 
-    ::MapWindowRect(pOwner->GetWindow()->GetHWND(), HWND_DESKTOP, &rc);
-
-    MONITORINFO oMonitor = {};
-    oMonitor.cbSize = sizeof(oMonitor);
-    ::GetMonitorInfo(::MonitorFromWindow(GetHWND(), MONITOR_DEFAULTTOPRIMARY), &oMonitor);
-    UiRect rcWork = oMonitor.rcWork;
-    if( rc.bottom > rcWork.bottom || m_pOwner->IsPopupTop()) {
-        rc.left = rcOwner.left;
-        rc.right = rcOwner.right;
-        if( szDrop.cx > 0 ) rc.right = rc.left + szDrop.cx;
-        rc.top = rcOwner.top - MIN(cyFixed, szDrop.cy);
-        rc.bottom = rcOwner.top;
-        ::MapWindowRect(pOwner->GetWindow()->GetHWND(), HWND_DESKTOP, &rc);
-    }
-    Create(pOwner->GetWindow()->GetHWND(), NULL, WS_POPUP, WS_EX_TOOLWINDOW | WS_EX_TOPMOST, false, rc);
+		MONITORINFO oMonitor = {};
+		oMonitor.cbSize = sizeof(oMonitor);
+		::GetMonitorInfo(::MonitorFromWindow(hWnd, MONITOR_DEFAULTTOPRIMARY), &oMonitor);
+		UiRect rcWork = oMonitor.rcWork;
+		if( rc.bottom > rcWork.bottom || m_pOwner->IsPopupTop()) {
+				rc.left = rcOwner.left;
+				rc.right = rcOwner.right;
+				if( szDrop.cx > 0 ) rc.right = rc.left + szDrop.cx;
+				rc.top = rcOwner.top - MIN(cyFixed, szDrop.cy);
+				rc.bottom = rcOwner.top;
+				::MapWindowRect(pOwner->GetWindow()->GetHWND(), HWND_DESKTOP, &rc);
+		}
+		Create(pOwner->GetWindow()->GetHWND(), NULL, WS_POPUP, WS_EX_TOOLWINDOW | WS_EX_TOPMOST, false, rc);
 	
 	DWORD ClassLong = ::GetClassLongW(m_hWnd, GCL_STYLE);
 	::SetClassLongW(m_hWnd, GCL_STYLE, ClassLong | CS_DROPSHADOW);
-    // HACK: Don't deselect the parent's caption
-    HWND hWndParent = m_hWnd;
-    while( ::GetParent(hWndParent) != NULL ) 
+		// HACK: Don't deselect the parent's caption
+		HWND hWndParent = m_hWnd;
+		while( ::GetParent(hWndParent) != NULL ) 
 		hWndParent = ::GetParent(hWndParent);
-    ::ShowWindow(m_hWnd, SW_SHOW);
-    ::SendMessage(hWndParent, WM_NCACTIVATE, TRUE, 0L);
+		::ShowWindow(m_hWnd, SW_SHOW);
+		::SendMessage(hWndParent, WM_NCACTIVATE, TRUE, 0L);
 }
 
 std::wstring CComboWnd::GetWindowClassName() const
 {
-    return _T("ComboWnd");
+		return _T("ComboWnd");
 }
 
 void CComboWnd::OnFinalMessage(HWND hWnd)
@@ -88,9 +88,10 @@ void CComboWnd::OnFinalMessage(HWND hWnd)
 		m_pOwner->m_pWindow = NULL;
 		m_pOwner->m_uButtonState = kControlStateNormal;
 		m_pOwner->Invalidate();
+		m_pOwner = nullptr;
 	}
 	__super::OnFinalMessage(hWnd);
-    delete this;
+		delete this;
 }
 
 void CComboWnd::OnSeleteItem()
@@ -100,23 +101,23 @@ void CComboWnd::OnSeleteItem()
 
 LRESULT CComboWnd::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-    if( uMsg == WM_CREATE ) {
-        this->Window::Init(m_hWnd);
+		if( uMsg == WM_CREATE ) {
+				this->Window::Init(m_hWnd);
 		Box* pRoot = new Box;
 		pRoot->SetAutoDestroyChild(false);
 		pRoot->Add(m_pOwner->GetListBox());
 		this->AttachDialog(pRoot);
 		this->SetWindowResourcePath(m_pOwner->GetWindow()->GetWindowResourcePath());
 		this->SetShadowAttached(false);
-        return 0;
-    }
-    else if( uMsg == WM_CLOSE ) {
-        m_pOwner->SetWindow(m_pOwner->GetWindow(), m_pOwner->GetParent(), false);
-        m_pOwner->SetPos(m_pOwner->GetPos());
-        m_pOwner->SetFocus();
-        m_pOwner->GetListBox()->SetWindow(nullptr, nullptr, false);// by isdebug
-    }
-    else if( uMsg == WM_KILLFOCUS ) {
+				return 0;
+		}
+		else if( uMsg == WM_CLOSE ) {
+				m_pOwner->SetWindow(m_pOwner->GetWindow(), m_pOwner->GetParent(), false);
+				m_pOwner->SetPos(m_pOwner->GetPos());
+				m_pOwner->SetFocus();
+				m_pOwner->GetListBox()->SetWindow(nullptr, nullptr, false);// by isdebug
+		}
+		else if( uMsg == WM_KILLFOCUS ) {
 		if (m_hWnd != (HWND)wParam)	{ 
 			m_bClosing = true;
 			PostMessage(WM_CLOSE);
@@ -124,7 +125,7 @@ LRESULT CComboWnd::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 			((Box*)this->GetRoot())->RemoveAt(0);
 			m_pOwner->GetListBox()->PlaceHolder::SetWindow(nullptr, nullptr, false);
 		}
-    }
+		}
 
 	if (m_bClosing)	{
 		return CallWindowProc(uMsg, wParam, lParam);
@@ -144,7 +145,7 @@ LRESULT CComboWnd::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam)
 ////////////////////////////////////////////////////////
 
 Combo::Combo() :
-    m_pWindow(nullptr),
+		m_pWindow(nullptr),
 	m_iCurSel(-1),
 	m_szDropBox(0, 150),
 	m_uButtonState(kControlStateNormal),
@@ -214,12 +215,12 @@ void Combo::RemoveAll()
 
 void Combo::Activate()
 {
-    if( !IsActivatable() ) return;
+		if( !IsActivatable() ) return;
 	if (m_pWindow) return;
 
-    m_pWindow = new CComboWnd();
-    ASSERT(m_pWindow);
-    m_pWindow->Init(this);
+		m_pWindow = new CComboWnd();
+		ASSERT(m_pWindow);
+		m_pWindow->Init(this);
 	m_pWindow->AttachWindowClose(ToWeakCallback([this](ui::EventArgs* msg) {
 		auto callback = OnEvent.find(msg->Type);
 		if (callback != OnEvent.end()) {
@@ -229,7 +230,7 @@ void Combo::Activate()
 	}));
 
 	if (m_pWindow != NULL) m_pWindow->SendNotify(this, kEventClick);
-    Invalidate();
+		Invalidate();
 }
 
 void Combo::Deactivate()
@@ -317,7 +318,7 @@ void Combo::SetTextColor(const std::wstring& dwTextColor) {
 
 std::wstring Combo::GetText() const
 {
-    if( m_iCurSel < 0 ) return _T("");
+	if (m_iCurSel < 0 || m_iCurSel >= m_pLayout.get()->GetCount()) return _T("");
 	ListContainerElement* pControl = static_cast<ListContainerElement*>(m_pLayout->GetItemAt(m_iCurSel));
 	return pControl ? pControl->GetText() : _T("");
 }
@@ -336,24 +337,24 @@ void Combo::SetTextPadding(UiRect rc)
 
 std::wstring Combo::GetDropBoxAttributeList()
 {
-    return m_sDropBoxAttributes;
+		return m_sDropBoxAttributes;
 }
 
 void Combo::SetDropBoxAttributeList(const std::wstring& pstrList)
 {
-    m_sDropBoxAttributes = pstrList;
-    m_pLayout->ApplyAttributeList(pstrList);
+		m_sDropBoxAttributes = pstrList;
+		m_pLayout->ApplyAttributeList(pstrList);
 }
 
 CSize Combo::GetDropBoxSize() const
 {
-    return m_szDropBox;
+		return m_szDropBox;
 }
 
 void Combo::SetDropBoxSize(CSize szDropBox)
 {
 	DpiManager::GetInstance()->ScaleSize(szDropBox);
-    m_szDropBox = szDropBox;
+	m_szDropBox = szDropBox;
 }
 
 bool Combo::SelectItemInternal(int iIndex)
@@ -389,13 +390,14 @@ bool Combo::SelectItemInternal(int iIndex)
 
 bool Combo::SelectItem(int iIndex, bool bTrigger)
 {
-    m_pLayout->SelectItem(iIndex, false, false);
-    if (!SelectItemInternal(iIndex))
-        return false;
-    Invalidate();
-    if (m_pWindow != NULL && bTrigger) {
-        m_pWindow->SendNotify(this, kEventSelect, m_iCurSel, -1);
-    }
+		m_pLayout->SelectItem(iIndex, false, false);
+		if (!SelectItemInternal(iIndex))
+				return false;
+		Invalidate();
+		if (m_pWindow != NULL && bTrigger) {
+				m_pWindow->SendNotify(this, kEventSelect, m_iCurSel, -1);
+		}
+		return true;
 }
 
 Control* Combo::GetItemAt(int iIndex)
@@ -406,7 +408,7 @@ Control* Combo::GetItemAt(int iIndex)
 bool Combo::OnSelectItem(EventArgs* args)
 {
 	if (m_pWindow)
-        m_pWindow->OnSeleteItem();
+				m_pWindow->OnSeleteItem();
 	int iOldSel = m_iCurSel;
 	m_iCurSel = m_pLayout->GetCurSel();
 	auto pControl = m_pLayout->GetItemAt(m_iCurSel);

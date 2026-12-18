@@ -333,6 +333,7 @@ public:
 	virtual UIAControlProvider* GetUIAProvider() override;
 	virtual void SetAttribute(const std::wstring& pstrName, const std::wstring& pstrValue) override;
 	virtual void SetPos(UiRect rc) override;
+	virtual void UpdatePaintBounds() override;
 	virtual void HandleMessage(EventArgs& event) override;
 	virtual bool MouseEnter(EventArgs& msg) override;
 	virtual bool MouseLeave(EventArgs& msg) override;

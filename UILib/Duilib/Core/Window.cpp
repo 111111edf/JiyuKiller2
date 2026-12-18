@@ -1517,23 +1517,30 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 		case WM_POINTERUP:
 		case WM_POINTERLEAVE:
 		case WM_POINTERCAPTURECHANGED:
+		{
+			// 先取出并清空 m_pEventPointer，再释放捕获、派发抬起事件：
+			// ReleaseCapture()/窗口隐藏都会投递 WM_POINTERCAPTURECHANGED；若抬起回调里弹出模态对话框
+			// （如菜单项 kEventSelect 回调里的“打开”对话框），该消息会在对话框的模态消息循环里被处理，
+			// 若 m_pEventPointer 仍指向同一控件，会重入派发 kEventPointUp（触摸单击菜单、关闭对话框后崩溃的根因）。
+			Control* pPointer = m_pEventPointer;
+			m_pEventPointer = NULL;
 			ReleaseEventClick(true, wParam, lParam);
 			m_ptLastMousePos = pt;
 			// If no button is down, do not mark handled; convert to WM_BUTTON.
-			 if (uMsg != WM_POINTERLEAVE) {
-                		// Refer to LBUTTONUP and MOUSELEAVE锛孡BUTTOUP ReleaseCapture while MOUSELEAVE DONOT ReleaseCapture
-                		ReleaseCapture();
-                        }
-			if (m_pEventPointer == NULL) break;
+			if (uMsg != WM_POINTERLEAVE) {
+				// Refer to LBUTTONUP and MOUSELEAVE, LBUTTONUP ReleaseCapture while MOUSELEAVE DONOT ReleaseCapture
+				ReleaseCapture();
+			}
+			if (pPointer == NULL) break;
 
-			m_pEventPointer->HandleMessageTemplate(kEventPointUp, 0, lParam, 0, pt, pressure);
+			const bool bReceivePointer = pPointer->IsReceivePointerMsg();
+			pPointer->HandleMessageTemplate(kEventPointUp, 0, lParam, 0, pt, pressure);
 
-			// 濡傛灉鎺т欢涓嶆敮鎸佸鐞哤M_POINTERUPDATE娑堟伅锛屽垯涓嶈缃甴andled锛岀▼搴忎細杩涘叆WM_BUTTON澶勭悊娴佺▼
-			if (m_pEventPointer && m_pEventPointer->IsReceivePointerMsg()) {
+			if (bReceivePointer) {
 				handled = true;
 			}
-			m_pEventPointer = NULL;
 			break;
+		}
 		default:
 			break;
 		}
