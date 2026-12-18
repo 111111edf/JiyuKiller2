@@ -405,6 +405,7 @@ private:
     MenuBox*		m_pMenuRoot = nullptr;
 	int				m_nAlignment = kRight | kBottom;	//菜单对齐方式
 	int				m_nFlags = 0;;
+	bool			m_bItemActivating = false;			//菜单项激活回调执行中（可能弹出模态对话框）
 };
 
 class ListContainerElement;
@@ -468,6 +469,7 @@ protected:
 	virtual bool MouseEnter(EventArgs& msg) override;
 	virtual bool MouseLeave(EventArgs& msg) override;
 	virtual bool ButtonUp(EventArgs& msg) override;
+	virtual void Activate() override;
 	virtual void HandleMessage(EventArgs& event) override;
 	virtual void SetAttribute(const std::wstring& strName, const std::wstring& strValue) override;
 
