@@ -119,6 +119,12 @@ void MenuBox::RemoveAll()
 	Arrange();
 }
 
+void MenuBox::DetachItemsWithoutDestroy()
+{
+	// 不解引用任何子控件：这些指针可能已随父菜单销毁而悬空
+	m_items.clear();
+}
+
 void MenuBox::SetAttribute(const std::wstring& strName, const std::wstring& strValue)
 {
 	if (strName == _T("class")) {
@@ -223,6 +229,7 @@ void MenuWndEx::InitMenu(MenuElement* pOwner,
 	int flags)
 {
 	m_pOwner = pOwner;
+	m_ownerWeakFlag = pOwner ? pOwner->GetWeakFlag() : std::weak_ptr<nbase::WeakFlag>();
 	m_BasedPoint = point;
 	m_nAlignment = align;
 	m_nFlags = flags;
@@ -500,18 +507,26 @@ void MenuWndEx::OnFinalMessage(HWND hWnd)
 
 	RemoveSubject();
 	if (m_pOwner != NULL) {
-		for (int i = 0; i < m_pOwner->GetCount(); i++) {
-			auto pControl = m_pOwner->GetItemAt(i);
-			MenuElement* pMenuItem = dynamic_cast<MenuElement*>(pControl);
-			if (pMenuItem) {
-				pMenuItem->SetWindow(m_pOwner->GetWindow(), m_pOwner, false);
-				pMenuItem->SetOwner(dynamic_cast<MenuBox*>(m_pOwner->GetParent()));
-				pMenuItem->SetVisible(false);
-				pMenuItem->SetInternVisible(false);
+		if (!m_ownerWeakFlag.expired()) {
+			for (int i = 0; i < m_pOwner->GetCount(); i++) {
+				auto pControl = m_pOwner->GetItemAt(i);
+				MenuElement* pMenuItem = dynamic_cast<MenuElement*>(pControl);
+				if (pMenuItem) {
+					pMenuItem->SetWindow(m_pOwner->GetWindow(), m_pOwner, false);
+					pMenuItem->SetOwner(dynamic_cast<MenuBox*>(m_pOwner->GetParent()));
+					pMenuItem->SetVisible(false);
+					pMenuItem->SetInternVisible(false);
+				}
 			}
+			m_pOwner->m_pSubMenuWindow = NULL;
+			m_pOwner->MouseLeave(ui::EventArgs());
 		}
-		m_pOwner->m_pSubMenuWindow = NULL;
-		m_pOwner->MouseLeave(ui::EventArgs());
+		else if (m_pMenuRoot != NULL) {
+			// 父菜单先于子菜单销毁：m_pOwner 及其子菜单项已随父菜单释放，
+			// 不能再回写 m_pOwner，也不能在析构时遍历这些已悬空的子控件指针。
+			m_pMenuRoot->DetachItemsWithoutDestroy();
+		}
+		m_pOwner = NULL;
 	}
 	__super::OnFinalMessage(hWnd);
 }
@@ -668,7 +683,8 @@ LRESULT MenuWndEx::OnKillFocus(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bH
 
 LRESULT MenuWndEx::OnClose(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
 {
-	if (m_pOwner != NULL) {
+	// 父菜单可能已先于子菜单销毁，m_pOwner 悬空时不能回写
+	if (m_pOwner != NULL && !m_ownerWeakFlag.expired()) {
 		m_pOwner->SetWindow(m_pOwner->GetWindow(), m_pOwner->GetParent(), false);
 		m_pOwner->SetPos(m_pOwner->GetPos());
 		m_pOwner->SetFocus();
@@ -964,8 +980,10 @@ bool MenuElement::ButtonUp(EventArgs& msg)
 			return false;
 		}
 		std::weak_ptr<nbase::WeakFlag> weakFlag = m_pWindow->GetWeakFlag();
+		std::weak_ptr<nbase::WeakFlag> selfFlag = GetWeakFlag();
 		bool ret = __super::ButtonUp(msg);
-		if (!weakFlag.expired()) {
+		// 激活回调可能弹出模态对话框；期间菜单窗口或本菜单项本身都可能已被销毁
+		if (!weakFlag.expired() && !selfFlag.expired()) {
 			if (m_pSubMenuWindow) {
 				return false;
 			}

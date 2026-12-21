@@ -109,7 +109,12 @@ template<typename InheritType>
 void ButtonTemplate<InheritType>::Activate()
 {
     if (!this->IsActivatable()) return;
-    if (this->m_pWindow != NULL) this->m_pWindow->SendNotify(this, kEventClick);
+    if (this->m_pWindow != NULL) {
+        // kEventClick 回调可能销毁本控件或窗口（如关闭窗口、移除控件），返回后先校验再访问 this
+        std::weak_ptr<nbase::WeakFlag> weakFlag = this->GetWeakFlag();
+        this->m_pWindow->SendNotify(this, kEventClick);
+        if (weakFlag.expired()) return;
+    }
 #if defined(ENABLE_UIAUTOMATION)
     if (this->m_pUIAProvider != nullptr && UiaClientsAreListening())
         UiaRaiseAutomationEvent(this->m_pUIAProvider, UIA_Invoke_InvokedEventId);

@@ -1164,6 +1164,9 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 		// Generate mouse hover event
 		if (m_pEventHover != NULL) {
 			m_pEventHover->HandleMessageTemplate(kEventMouseHover, 0, 0, 0, pt);
+			// 悬停回调可能销毁/替换控件，重新命中一次，不能继续用回调前的 pHover
+			pHover = FindControl(pt);
+			if (pHover == NULL) break;
 		}
 		// Create tooltip information
 		std::wstring sToolTip = pHover->GetToolTipText();
@@ -1305,14 +1308,17 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 	break;
 	case WM_LBUTTONUP:
 	{
-		ReleaseEventClick(false, wParam, lParam);
 		POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		m_ptLastMousePos = pt;
+		ReleaseEventClick(false, wParam, lParam);
 		ReleaseCapture();
-		if (m_pEventClick == NULL) break;
-
-		m_pEventClick->HandleMessageTemplate(kEventMouseButtonUp, wParam, lParam, 0, pt);
+		// 先取出并清空 m_pEventClick 再派发：回调里可能弹出模态对话框，
+		// 期间到达的消息不能对同一控件重入派发，回调返回后也不能再写可能已释放的 this。
+		Control* pClick = m_pEventClick;
 		m_pEventClick = NULL;
+		if (pClick == NULL) break;
+
+		pClick->HandleMessageTemplate(kEventMouseButtonUp, wParam, lParam, 0, pt);
 	}
 	break;
 	case WM_RBUTTONUP:
@@ -1403,10 +1409,12 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 					ReleaseEventClick(true, wParam, lParam);
 					m_ptLastMousePos = pt;
 					ReleaseCapture();
-					if (m_pEventPointer == NULL) goto endtouch;
-
-					m_pEventPointer->HandleMessageTemplate(kEventTouchUp, 0, lParam, 0, pt);
+					// 与 WM_POINTERUP 同理：先清空再派发，避免模态循环里重入或回调返回后写已释放的 this
+					Control* pPointer = m_pEventPointer;
 					m_pEventPointer = NULL;
+					if (pPointer == NULL) goto endtouch;
+
+					pPointer->HandleMessageTemplate(kEventTouchUp, 0, lParam, 0, pt);
 				}
 			}
 		}
@@ -1433,38 +1441,43 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 
 		UINT32 pointerId = GET_POINTERID_WPARAM(wParam);
 		POINTER_INPUT_TYPE type;
-		if (!GetPointerTypeWrapper(pointerId, &type)) {
-			return 0;
-		}
-
-		POINT pt = { 0 };
+		POINT pt = m_ptLastMousePos;
 		FLOAT pressure = 0.0f;
-
-		switch (type)
-		{
-		case PT_TOUCH:
-			POINTER_TOUCH_INFO touchInfo;
-			if (!GetPointerTouchInfoWrapper(pointerId, &touchInfo)) {
-				return 0;
+		bool bInfoOk = false;
+		if (GetPointerTypeWrapper(pointerId, &type)) {
+			switch (type)
+			{
+			case PT_TOUCH:
+			{
+				POINTER_TOUCH_INFO touchInfo;
+				if (GetPointerTouchInfoWrapper(pointerId, &touchInfo)) {
+					pt = touchInfo.pointerInfo.ptPixelLocationRaw;
+					pressure = (float)touchInfo.pressure / 1024;
+					bInfoOk = true;
+				}
+				break;
 			}
-
-			pt = touchInfo.pointerInfo.ptPixelLocationRaw;
-			pressure = (float)touchInfo.pressure / 1024;
-			break;
-		case PT_PEN:
-			POINTER_PEN_INFO penInfo;
-			if (!GetPointerPenInfoWrapper(pointerId, &penInfo)) {
-				return 0;
+			case PT_PEN:
+			{
+				POINTER_PEN_INFO penInfo;
+				if (GetPointerPenInfoWrapper(pointerId, &penInfo)) {
+					pt = penInfo.pointerInfo.ptPixelLocationRaw;
+					pressure = (float)penInfo.pressure / 1024;
+					bInfoOk = true;
+				}
+				break;
 			}
-
-			pt = penInfo.pointerInfo.ptPixelLocationRaw;
-			pressure = (float)penInfo.pressure / 1024;
-			break;
-		default:
-			return 0;
-			break;
+			default:
+				break;
+			}
 		}
-		ScreenToClient(m_hWnd, &pt);
+		// 抬起/离开/捕获丢失时即使已取不到指针信息（如捕获丢失后指针已离开），也必须继续走清理流程：
+		// 否则 m_pEventPointer 残留，后续鼠标消息全部被忽略、控件停在按下态。
+		const bool bReleaseMsg = (uMsg == WM_POINTERUP || uMsg == WM_POINTERLEAVE || uMsg == WM_POINTERCAPTURECHANGED);
+		if (!bInfoOk && !bReleaseMsg) {
+			return 0;
+		}
+		if (bInfoOk) ScreenToClient(m_hWnd, &pt);
 
 		switch (uMsg)
 		{
@@ -1524,14 +1537,16 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 			// 若 m_pEventPointer 仍指向同一控件，会重入派发 kEventPointUp（触摸单击菜单、关闭对话框后崩溃的根因）。
 			Control* pPointer = m_pEventPointer;
 			m_pEventPointer = NULL;
-			ReleaseEventClick(true, wParam, lParam);
+			std::weak_ptr<nbase::WeakFlag> pointerWeakFlag;
+			if (pPointer != NULL) pointerWeakFlag = pPointer->GetWeakFlag();
 			m_ptLastMousePos = pt;
+			ReleaseEventClick(true, wParam, lParam);
 			// If no button is down, do not mark handled; convert to WM_BUTTON.
 			if (uMsg != WM_POINTERLEAVE) {
 				// Refer to LBUTTONUP and MOUSELEAVE, LBUTTONUP ReleaseCapture while MOUSELEAVE DONOT ReleaseCapture
 				ReleaseCapture();
 			}
-			if (pPointer == NULL) break;
+			if (pPointer == NULL || pointerWeakFlag.expired()) break;
 
 			const bool bReceivePointer = pPointer->IsReceivePointerMsg();
 			pPointer->HandleMessageTemplate(kEventPointUp, 0, lParam, 0, pt, pressure);
@@ -1556,6 +1571,9 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 	{
 		Control *pControl = m_pEventClick ? m_pEventClick : NULL;
 		pControl = m_pEventPointer ? m_pEventPointer : pControl;
+		// 先清空成员再派发：ButtonUp 回调里可能弹出模态对话框或销毁窗口
+		m_pEventClick = NULL;
+		m_pEventPointer = NULL;
 
 		POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		m_ptLastMousePos = pt;
@@ -1569,8 +1587,6 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 			// 普通控件收不到 ButtonUp：至少把"按下"状态取消，避免失焦后一直保持按下外观
 			pControl->CancelMouseDown();
 		}
-		m_pEventClick = NULL;
-		m_pEventPointer = NULL;
 	}
 	break;
 	case WM_CONTEXTMENU:
@@ -1579,11 +1595,12 @@ LRESULT Window::DoHandlMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& ha
 		POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 		::ScreenToClient(m_hWnd, &pt);
 		m_ptLastMousePos = pt;
-		if (m_pEventClick == NULL) break;
+		Control* pClick = m_pEventClick;
+		m_pEventClick = NULL;
+		if (pClick == NULL) break;
 		ReleaseCapture();
 
-		m_pEventClick->HandleMessageTemplate(kEventInternalMenu, wParam, (LPARAM)m_pEventClick, 0, pt);
-		m_pEventClick = NULL;
+		pClick->HandleMessageTemplate(kEventInternalMenu, wParam, (LPARAM)pClick, 0, pt);
 	}
 	break;
 	case WM_CHAR:
@@ -1708,14 +1725,17 @@ void Window::ReleaseEventClick(bool bClickOrPointer, WPARAM wParam, LPARAM lPara
 {
 	if (bClickOrPointer) {
 		if (m_pEventClick) {
-			m_pEventClick->HandleMessageTemplate(kEventMouseButtonUp, wParam, lParam, 0, m_ptLastMousePos);
+			// 先取出并清空再派发：回调里可能销毁控件或弹出模态对话框导致重入
+			Control* pClick = m_pEventClick;
 			m_pEventClick = NULL;
+			pClick->HandleMessageTemplate(kEventMouseButtonUp, wParam, lParam, 0, m_ptLastMousePos);
 		}
 	}
 	else {
 		if (m_pEventPointer) {
-			m_pEventPointer->HandleMessageTemplate(kEventPointUp, 0, lParam, 0, m_ptLastMousePos);
+			Control* pPointer = m_pEventPointer;
 			m_pEventPointer = NULL;
+			pPointer->HandleMessageTemplate(kEventPointUp, 0, lParam, 0, m_ptLastMousePos);
 		}
 	}
 }
@@ -1732,16 +1752,20 @@ void Window::SetFocus(Control* pControl)
 	if (hFocusWnd != m_hWnd && pControl != m_pFocus && pControl != NULL) ::SetFocus(m_hWnd);
 	// Already has focus?
 	if (pControl == m_pFocus) return;
+	// 失去焦点的回调（kEventKillFocus）可能销毁即将获得焦点的控件，先记弱引用
+	std::weak_ptr<nbase::WeakFlag> newFocusFlag;
+	if (pControl != NULL) newFocusFlag = pControl->GetWeakFlag();
 	// Remove focus from old control
 	if (m_pFocus != NULL) {
-		m_pFocus->HandleMessageTemplate(kEventInternalKillFocus);
 		Control* tmp = m_pFocus;
 		m_pFocus = NULL;
-		SendNotify(tmp, kEventKillFocus);
+		std::weak_ptr<nbase::WeakFlag> oldFocusFlag = tmp->GetWeakFlag();
+		tmp->HandleMessageTemplate(kEventInternalKillFocus);
+		if (!oldFocusFlag.expired()) SendNotify(tmp, kEventKillFocus);
 	}
 	if (pControl == NULL) return;
 	// Set focus to new control
-	if (pControl != NULL
+	if (!newFocusFlag.expired()
 		&& pControl->GetWindow() == this
 		&& pControl->IsVisible()
 		&& pControl->IsEnabled())
@@ -1762,9 +1786,11 @@ void Window::SetFocusNeeded(Control* pControl)
 	::SetFocus(m_hWnd);
 	if (pControl == NULL) return;
 	if (m_pFocus != NULL) {
-		m_pFocus->HandleMessageTemplate(kEventInternalKillFocus);
-		SendNotify(m_pFocus, kEventKillFocus);
+		Control* pOldFocus = m_pFocus;
 		m_pFocus = NULL;
+		std::weak_ptr<nbase::WeakFlag> oldFocusFlag = pOldFocus->GetWeakFlag();
+		pOldFocus->HandleMessageTemplate(kEventInternalKillFocus);
+		if (!oldFocusFlag.expired()) SendNotify(pOldFocus, kEventKillFocus);
 	}
 	FINDTABINFO info = { 0 };
 	info.pFocus = pControl;
@@ -1778,9 +1804,11 @@ void Window::KillFocus()
 {
 	if (m_pFocus != NULL)
 	{
-		m_pFocus->HandleMessageTemplate(kEventInternalKillFocus);
-		SendNotify(m_pFocus, kEventKillFocus);
+		Control* pOldFocus = m_pFocus;
 		m_pFocus = NULL;
+		std::weak_ptr<nbase::WeakFlag> oldFocusFlag = pOldFocus->GetWeakFlag();
+		pOldFocus->HandleMessageTemplate(kEventInternalKillFocus);
+		if (!oldFocusFlag.expired()) SendNotify(pOldFocus, kEventKillFocus);
 	}
 }
 
@@ -1968,6 +1996,7 @@ bool Window::SendNotify(EventType eventType, WPARAM wParam, LPARAM lParam)
 
 bool Window::SendNotify(Control* pControl, EventType msgType, WPARAM wParam, LPARAM lParam)
 {
+	if (pControl == NULL) return false;
 	EventArgs msg;
 	msg.pSender = pControl;
 	msg.Type = msgType;

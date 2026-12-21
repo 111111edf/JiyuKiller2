@@ -239,6 +239,11 @@ public:
 	virtual void SetAttribute(const std::wstring& strName, const std::wstring& strValue) override;
 	std::wstring GetClass() { return m_class; };
 
+	/** @brief 仅清空子控件列表、不销毁子控件，用于父菜单已销毁时避免遍历已释放的子控件指针
+	  * @return void 无返回值
+	  */
+	void DetachItemsWithoutDestroy();
+
 private:
 	std::wstring m_class;
 };
@@ -402,6 +407,7 @@ private:
 	std::wstring	m_skinFloder;
 	std::wstring	m_skinFile;
     MenuElement*	m_pOwner = nullptr;
+    std::weak_ptr<nbase::WeakFlag> m_ownerWeakFlag;	// 父菜单项的弱引用：父菜单先于子菜单销毁时 m_pOwner 会悬空
     MenuBox*		m_pMenuRoot = nullptr;
 	int				m_nAlignment = kRight | kBottom;	//菜单对齐方式
 	int				m_nFlags = 0;;

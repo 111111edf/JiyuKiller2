@@ -196,6 +196,9 @@ void CheckBoxTemplate<InheritType>::Selected(bool bSelected, bool bTriggerEvent)
     if (m_bSelected == bSelected) return;
     m_bSelected = bSelected;
 
+    // kEventSelect/kEventUnSelect 回调可能销毁本控件或窗口，回调返回后先校验再继续访问 this
+    std::weak_ptr<nbase::WeakFlag> weakFlag = this->GetWeakFlag();
+
     if (this->m_pWindow != NULL) {
         if (bTriggerEvent) {
             if (m_bSelected) {
@@ -204,6 +207,7 @@ void CheckBoxTemplate<InheritType>::Selected(bool bSelected, bool bTriggerEvent)
             else {
                 this->m_pWindow->SendNotify(this, kEventUnSelect);
             }
+            if (weakFlag.expired()) return;
         }
     }
 

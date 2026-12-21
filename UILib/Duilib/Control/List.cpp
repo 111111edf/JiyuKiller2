@@ -110,6 +110,9 @@ void ListBox::SelectNextWhenActiveRemoved(bool bSelectNextItem)
 bool ListBox::SelectItem(int iIndex, bool bTakeFocus, bool bTrigger)
 {
 	//if( iIndex == m_iCurSel ) return true;
+	// Selected 会同步派发 kEventSelect/kEventUnSelect 回调（如菜单项回调弹出模态对话框），
+	// 回调期间列表或条目可能被销毁；每次回调返回后先校验 this 是否仍有效。
+	std::weak_ptr<nbase::WeakFlag> weakFlag = GetWeakFlag();
 	int iOldSel = m_iCurSel;
 	// We should first unselect the currently selected item
 	if (m_iCurSel >= 0) {
@@ -118,6 +121,7 @@ bool ListBox::SelectItem(int iIndex, bool bTakeFocus, bool bTrigger)
 			ListContainerElement* pListItem = dynamic_cast<ListContainerElement*>(pControl);
 			if (pListItem != NULL) pListItem->OptionTemplate<Box>::Selected(false, bTrigger);
 		}
+		if (weakFlag.expired()) return false;
 
 		m_iCurSel = -1;
 	}
@@ -132,13 +136,16 @@ bool ListBox::SelectItem(int iIndex, bool bTakeFocus, bool bTrigger)
 	if (pListItem == NULL) return false;
 	m_iCurSel = iIndex;
 	pListItem->OptionTemplate<Box>::Selected(true, bTrigger);
+	if (weakFlag.expired()) return false;
 
-	if (GetItemAt(m_iCurSel)) {
-		UiRect rcItem = GetItemAt(m_iCurSel)->GetPos();
+	// 回调里可能已移除/重建条目，重新按当前索引取一次，不能再用回调前的指针
+	Control* pCurItem = GetItemAt(m_iCurSel);
+	if (pCurItem != NULL) {
+		UiRect rcItem = pCurItem->GetPos();
 		EnsureVisible(rcItem);
+		if (bTakeFocus) pCurItem->SetFocus();
 	}
 
-	if (bTakeFocus) pControl->SetFocus();
 	if (m_pWindow != NULL && bTrigger) {
 		m_pWindow->SendNotify(this, kEventSelect, m_iCurSel, iOldSel);
 	}
@@ -470,8 +477,12 @@ void ListContainerElement::HandleMessage(EventArgs& event)
 		}
 	}
 	else if (event.Type == kEventInternalMenu && IsEnabled()) {
+		// Selected 可能同步触发回调并销毁本控件/窗口，返回后先校验再继续访问 this
+		std::weak_ptr<nbase::WeakFlag> weakFlag = GetWeakFlag();
 		Selected(true, true);
-		m_pWindow->SendNotify(this, kEventMouseMenu);
+		if (weakFlag.expired()) return;
+		if (m_pWindow != NULL) m_pWindow->SendNotify(this, kEventMouseMenu);
+		if (weakFlag.expired()) return;
 		Invalidate();
 
 		return;
