@@ -486,3 +486,9 @@ Main/resources/Style.zip
 /cpltest/cpltest.vcxproj.filters
 *.md
 /Base/third_party/openssl/build_windows_static.cmd
+
+# 构建产物不入库：OpenSSL 静态库/符号文件、预编译工具（本地保留，OpenSSL 按 BUILDING.md 重建）
+Base/third_party/openssl/dist/**/lib/*.lib
+Base/third_party/openssl/dist/**/lib/*.pdb
+Main/tools/*.exe
+Main/tools/*.dll
