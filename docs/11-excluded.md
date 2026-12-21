@@ -143,7 +143,7 @@ msbuild 机房工具箱2.0.sln /t:Cpl-Test /p:Configuration=Debug /p:Platform=x6
 2. **`Public/ShareMemory.*`、`Logger/LiteLog.hpp`**：没有独立工程，但源码被编入 `Core.lib`/`Main.exe`，见 `docs/10-shared-source.md`。
 3. **`CommCtrlBoxes.lib`**：链接项仍在，但源码未调用；属于"参与链接、不参与逻辑"的遗留项。
 4. **`UILib/third_party/libxl`、`mini_blink`**：不是独立工程，但被 `ui_components` 的头文件包含（`grid/GridBody.cpp`、`mini_blink_control/web_view_base.h`），属于编译输入。
-5. **`Base/third_party/openssl`**：不是源码目录（预编译库 + 头），但 `Directory.Build.props` 把它加入所有工程的包含/库路径，`base` 的加密模块依赖它。
+5. **`Base/third_party/openssl`**：OpenSSL 3.5.9 源码树 + 按 CRT 预编译的静态库（`dist/<arch>/<release_mt|release_md|debug_mtd>`），`Directory.Build.props` 把它加入所有工程的包含/库路径，`base` 的加密模块依赖它。
 
 ---
 

@@ -14,15 +14,26 @@ include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/minizip-ng)
 include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/minizip-ng/compat)
 include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/json)
 
-# Vendored OpenSSL: static libraries for each platform/configuration.
+# Vendored OpenSSL: static libraries for each platform/CRT variant.
+#   release_mt (/MT), release_md (/MD), debug_mtd (/MTd)
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(OPENSSL_ARCH x64)
 else()
     set(OPENSSL_ARCH Win32)
 endif()
 set(OPENSSL_ROOT ${CMAKE_CURRENT_LIST_DIR}/third_party/openssl/dist/${OPENSSL_ARCH})
-set(OPENSSL_DEBUG_DIR ${OPENSSL_ROOT}/debug)
-set(OPENSSL_RELEASE_DIR ${OPENSSL_ROOT}/release)
+set(OPENSSL_VARIANT "" CACHE STRING "OpenSSL runtime variant override (release_mt, release_md, debug_mtd)")
+if(OPENSSL_VARIANT)
+    set(OPENSSL_INCLUDE_DIR ${OPENSSL_ROOT}/${OPENSSL_VARIANT}/include)
+    set(OPENSSL_LIB_DIR ${OPENSSL_ROOT}/${OPENSSL_VARIANT}/lib)
+else()
+    set(OPENSSL_INCLUDE_DIR
+        $<$<CONFIG:Debug>:${OPENSSL_ROOT}/debug_mtd/include>
+        $<$<NOT:$<CONFIG:Debug>>:${OPENSSL_ROOT}/release_mt/include>)
+    set(OPENSSL_LIB_DIR
+        $<$<CONFIG:Debug>:${OPENSSL_ROOT}/debug_mtd/lib>
+        $<$<NOT:$<CONFIG:Debug>>:${OPENSSL_ROOT}/release_mt/lib>)
+endif()
 
 aux_source_directory(${CMAKE_CURRENT_LIST_DIR}/encrypt ENCRYPT_SRC)
 aux_source_directory(${CMAKE_CURRENT_LIST_DIR}/file FILE_SRC)
@@ -81,12 +92,8 @@ add_library(base
 target_compile_definitions(base PRIVATE
 	HAVE_ZLIB ZLIB_COMPAT HAVE_PKCRYPT HAVE_WZAES _CRT_SECURE_NO_WARNINGS)
 
-target_include_directories(base PRIVATE
-	$<$<CONFIG:Debug>:${OPENSSL_DEBUG_DIR}/include>
-	$<$<NOT:$<CONFIG:Debug>>:${OPENSSL_RELEASE_DIR}/include>)
-target_link_directories(base INTERFACE
-	$<$<CONFIG:Debug>:${OPENSSL_DEBUG_DIR}/lib>
-	$<$<NOT:$<CONFIG:Debug>>:${OPENSSL_RELEASE_DIR}/lib>)
+target_include_directories(base PRIVATE ${OPENSSL_INCLUDE_DIR})
+target_link_directories(base INTERFACE ${OPENSSL_LIB_DIR})
 target_link_libraries(base INTERFACE
 	libssl.lib libcrypto.lib
 	ws2_32.lib crypt32.lib advapi32.lib user32.lib gdi32.lib bcrypt.lib)

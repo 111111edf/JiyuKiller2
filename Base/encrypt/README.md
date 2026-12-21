@@ -113,7 +113,7 @@ key.Encrypt(plain.data(), plain.size(), cipher,
 
 ## 依赖与构建
 
-- OpenSSL 静态库位于 `Base/third_party/openssl/dist/<Platform>/<debug|release>`；
+- OpenSSL 静态库位于 `Base/third_party/openssl/dist/<Platform>/<release_mt|release_md|debug_mtd>`（按运行库 `/MT`、`/MD`、`/MTd` 各一份，均启用函数级链接 `/Gy`）；
 - MSVC 工程通过 `openssl_link.h` 的 `#pragma comment(lib, ...)` 自动链接
   `libssl` / `libcrypto` 及系统依赖；
 - CMake 构建通过 `CMakeLists.txt` 的 `target_link_libraries(base INTERFACE ...)`

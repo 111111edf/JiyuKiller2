@@ -3,7 +3,7 @@ setlocal
 
 set "JK2=%~dp0.."
 set "BASE=%JK2%\Base"
-set "OPENSSL=%BASE%\third_party\openssl\dist\x64\release"
+set "OPENSSL=%BASE%\third_party\openssl\dist\x64\release_mt"
 
 call "F:\Program\MSVS\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (

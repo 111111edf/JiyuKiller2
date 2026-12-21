@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | MSVC v143 + Windows SDK | `10.0.22621.0` | `Base\base.vcxproj:236`、`:243` |
 | C++ 标准库 / CRT | C++17，静态 CRT | `/MTd`（Debug）、`/MT`（Release） |
-| OpenSSL | 3.5.9（vendored，静态库） | `Base\third_party\openssl\dist\<Platform>\<debug 或 release>`；版本见 `opensslv.h:90` |
+| OpenSSL | 3.5.9（vendored，静态库） | `Base\third_party\openssl\dist\<Platform>\<release_mt 或 release_md 或 debug_mtd>`；版本见 `opensslv.h:90` |
 | zlib / minizip-ng / nlohmann json | 1.3.2 / 4.2.2 / 3.12.0 | `zlib.h:44`、`mz.h:17`、`json.hpp:62` |
 | chrome atomicops / convert_utf / modp_b64 | 源码内嵌 | `Base\third_party\` 下同名目录 |
 | Windows 系统库 | `ws2_32`、`iphlpapi`、`snmpapi`、`Netapi32`、`ntdll`、`Gdi32`、`Shell32`、`Comdlg32`、`Psapi`、`Ole32`、`OleAut32`、`Advapi32` | `Base\base.vcxproj:328` |
@@ -74,7 +74,7 @@
 | 中间目录 | `$(SolutionDir)Temp\base\<Configuration>_<Platform>\` | `:290`、`:296`、`:303`、`:307` |
 | 规模 | 105 个 `ClInclude`、102 个 `ClCompile`（其中 `third_party` 32 个） | `:21-231` |
 
-`$(OpenSslIncludeDir)` / `$(OpenSslLibDir)` 由仓库根 `Directory.Build.props:9-14` 按平台与配置计算，Debug 配置取 `dist\<Platform>\debug`。
+`$(OpenSslIncludeDir)` / `$(OpenSslLibDir)` 由仓库根 `Directory.Build.props` 按平台与配置计算：`OpenSslVariant` 在 Debug 取 `debug_mtd`，其余取 `release_mt`（`/MD` 工程用 `/p:OpenSslVariant=release_md`）。
 
 ## 4. 目录结构
 
@@ -198,7 +198,7 @@
 
 - `base.vcxproj` 的 `<Link>`/`<Lib>` 段（`:325-334`）对静态库**不产生传播效果**，系统库清单必须由最终链接方自己声明（`Main`、`Hook`、`cpltest`、`examples` 各自列了一遍）。
 - 真正会传播的是 `openssl_link.h:10-19` 的 `#pragma comment(lib, ...)`，它记录在 `digest.obj`/`encrypt.obj`/`rsa.obj`/`symmetric_cipher.obj` 中并随 `base.lib` 传递；因此消费方还需在库搜索路径中包含 `$(OpenSslLibDir)`（`Directory.Build.props:21-23`）。
-- 静态 CRT（`/MT`、`/MTd`）要求消费方同样使用静态 CRT，否则在 `LIBCMT`/`MSVCRT` 上冲突；OpenSSL 也按 `debug`/`release` 目录区分，Debug 配置链接其调试版静态库。
+- OpenSSL 静态库按 CRT 分三份：`release_mt`（`/MT`）、`release_md`（`/MD`）、`debug_mtd`（`/MTd`），均以函数级链接 `/Gy`（Release 另加 `/GL`）编译且不再带 `/Zl`，对象自带对应 CRT 的默认库指令；消费方必须链接与自身运行库一致的变体，否则链接器会报 `LIBCMT`/`MSVCRT`/`LIBCMTD` 冲突。
 
 **运行期**：Winsock 由 `EnsureNetworkInitialized()` 按需初始化（可重复调用），`CustomSocket` 另提供 `WSAGlobalInit`/`WSAGlobalCleanUp`；进程枚举依赖 `ntdll`，服务操作依赖 SCM（`Advapi32`），`OpenFolderAndSelectItems` 依赖 `Shell32`/`Ole32` 且调用方应已完成 COM 初始化；TLS/HTTPS 依赖 OpenSSL 与证书路径（`caFile`/`caPath`，缺省用 OpenSSL 默认路径），ZIP 密码同样依赖 OpenSSL；单例与退出回调依赖 `AtExitManager` 先于使用构造（通常在 `main` 栈上）。
 
@@ -251,7 +251,7 @@ CMake 侧另有 `Base\CMakeLists.txt`：`add_library(base ...)` 收集 `encrypt/
 
 | 文件 | 用途 |
 | --- | --- |
-| `Base\base.vcxproj`、`Directory.Build.props` | 工程定义与 OpenSSL 目录选择（四配置属性、源文件清单） |
+| `Base\base.vcxproj`、`Directory.Build.props` | 工程定义与 OpenSSL 目录选择（`OpenSslVariant` 选 `release_mt`/`release_md`/`debug_mtd`、源文件清单） |
 | `Base\base.h`、`base_types.h`、`base_export.h`、`base_config.h`、`port.h`、`macros.h` | 聚合头、基础类型、导出宏、容量常量、移植宏 |
 | `Base\build\build_config.h`、`build\winsdk_config.h`、`build\stdafx.h` | 平台 / SDK 基线 |
 | `Base\framework\message_loop.h`、`message_loop.cpp`、`message_pump.h`、`win_ui_message_pump.cpp` | 消息循环与消息泵实现 |

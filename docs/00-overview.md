@@ -80,7 +80,7 @@
 | 位置 | 内容 |
 | --- | --- |
 | `Lib/Win32`、`Lib/Win32_d`、`Lib/x64`、`Lib/x64_d` | 各工程产物 + FFmpeg 导入库 + WebP/zlib/OpenSSL/`CommCtrlBoxes` 等 |
-| `Base/third_party/openssl/dist/<Platform>/<debug|release>/` | OpenSSL 头文件与 `libcrypto.lib`/`libssl.lib` |
+| `Base/third_party/openssl/dist/<Platform>/<release_mt|release_md|debug_mtd>/` | OpenSSL 头文件与 `libcrypto.lib`/`libssl.lib`（按 CRT 分三份） |
 | `UILib/third_party/cef_wrapper/bin/<config>/<platform>/` | `libcef.dll`、`libcef.lib`、`chrome_elf.dll` 等 |
 | `UILib/third_party/cef_wrapper/Resources/` | `resources.pak`、`icudtl.dat`、`locales/` |
 | `UILib/third_party/mini_blink/dll/` | MiniBlink 运行时 DLL |
