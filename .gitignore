@@ -485,3 +485,4 @@ Main/resources/Style.zip
 /cpltest/cpltest.vcxproj
 /cpltest/cpltest.vcxproj.filters
 *.md
+/Base/third_party/openssl/build_windows_static.cmd
