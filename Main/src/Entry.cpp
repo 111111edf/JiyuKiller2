@@ -29,12 +29,8 @@ int LoadWindow(IN PWSTR lpCmdLine) {
 #ifdef _CPL_MODE
 	IsLoaded = true;
 #endif
-	if (FAILED(CoInitialize(NULL))) {
-		LOG_WARN("CoInitialize failed!");
-	}
 	MainThread thread;
 	thread.RunOnCurrentThreadWithLoop(MessageLoop::kUIMessageLoop);
-	CoUninitialize();
 	return 0;
 }
 // 控制面板项模式

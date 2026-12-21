@@ -74,6 +74,10 @@ struct MFPlayer::Impl {
 	std::atomic<bool> loop{false};
 	std::atomic<uint64_t> seek_generation{0};
 	std::atomic<int64_t> seek_target{0};
+	// 各线程已经处理到的 seek 代次；Start() 据此补做启动前的 seek。
+	std::atomic<uint64_t> video_applied_generation{0};
+	std::atomic<uint64_t> audio_applied_generation{0};
+	std::atomic<int64_t> audio_start_seek{-1};
 
 	std::thread read_thread;
 	std::thread audio_thread;
@@ -105,6 +109,17 @@ struct MFPlayer::Impl {
 	int external_stride = 0;
 	size_t external_size = 0;
 	std::vector<unsigned char> frame_buffer;
+	// letterbox 黑边缓存：只在布局或缓冲变化时填充一次，避免每帧整屏清零。
+	bool border_cache_valid = false;
+	const unsigned char* border_cache_base = nullptr;
+	int border_cache_stride = 0;
+	int border_cache_bpp = 0;
+	int border_cache_cw = 0;
+	int border_cache_ch = 0;
+	int border_cache_x = 0;
+	int border_cache_y = 0;
+	int border_cache_w = 0;
+	int border_cache_h = 0;
 
 	std::atomic<bool> resize_pending{false};
 	std::mutex pending_mtx;
@@ -119,6 +134,7 @@ struct MFPlayer::Impl {
 	FFPlayer::AudioSampleFormat audio_source_format =
 		FFPlayer::AudioSampleFormat::S16;
 	std::vector<uint8_t> audio_planar;
+	std::vector<uint8_t> audio_interleaved;
 	std::vector<int16_t> audio_scratch;
 	std::unique_ptr<DirectSoundPlayer> audio_output;
 	std::atomic<bool> audio_output_failed{false};
@@ -136,6 +152,7 @@ struct MFPlayer::Impl {
 	bool clock_started = false;
 	int64_t base_pts_ms = 0;
 	int64_t base_wall_ms = 0;
+	uint64_t clock_epoch = 0;
 
 	void SetErrorText(const std::string& text) {
 		std::lock_guard<std::mutex> lock(err_mtx);
@@ -251,6 +268,23 @@ struct MFPlayer::Impl {
 			frame_rate = static_cast<double>(rate_num) / rate_den;
 		}
 		actual->Release();
+		if (width == 0 || height == 0) {
+			SetErrorText("Media Foundation negotiated an empty video output");
+			return false;
+		}
+		if (frame_rate <= 0.0) {
+			IMFMediaType* native = nullptr;
+			if (SUCCEEDED(reader->GetNativeMediaType(
+					MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &native)) &&
+				native != nullptr) {
+				if (SUCCEEDED(MFGetAttributeRatio(native, MF_MT_FRAME_RATE,
+												  &rate_num, &rate_den)) &&
+					rate_den != 0) {
+					frame_rate = static_cast<double>(rate_num) / rate_den;
+				}
+				native->Release();
+			}
+		}
 
 		out_w = static_cast<int>(width);
 		out_h = static_cast<int>(height);
@@ -260,7 +294,7 @@ struct MFPlayer::Impl {
 			(opt.out_fmt == PixelFmt::BGR24 ||
 			 opt.out_fmt == PixelFmt::RGB24)) {
 			// 容器尺寸已由 ComputeLayout 设置；实际内框可能被 MF 对齐，
-			// 重新居中。
+			// 重新居中。内框大于容器时由 DispatchSample 裁剪，避免越界写。
 			offset_x = (container_w - out_w) / 2;
 			offset_y = (container_h - out_h) / 2;
 			if (offset_x < 0) offset_x = 0;
@@ -268,6 +302,12 @@ struct MFPlayer::Impl {
 		} else {
 			container_w = out_w;
 			container_h = out_h;
+			offset_x = 0;
+			offset_y = 0;
+		}
+		if (container_w <= 0 || container_h <= 0) {
+			SetErrorText("Media Foundation negotiated an empty video layout");
+			return false;
 		}
 
 		const int bpp = Bpp();
@@ -280,38 +320,64 @@ struct MFPlayer::Impl {
 		external_buf = opt.external_buf;
 		external_stride = opt.external_stride;
 		external_size = opt.external_size;
-		if (!external_active) {
-			if (opt.out_fmt == PixelFmt::YUV420P) {
+		if (opt.out_fmt == PixelFmt::YUV420P) {
+			if (!external_active) {
 				const int y_stride = src_stride > 0 ? src_stride : out_w;
 				const int uv_stride = (y_stride + 1) / 2;
 				frame_buffer.assign(
 					static_cast<size_t>(y_stride) * out_h +
 						static_cast<size_t>(uv_stride) * (out_h / 2) * 2,
 					0);
-			} else {
-				const int stride_bytes = (container_w * bpp + 3) & ~3;
-				frame_buffer.assign(
-					static_cast<size_t>(stride_bytes) * container_h, 0);
 			}
+		} else {
+			// RGB 输出始终保留内部帧缓冲：既做无外部缓冲时的输出，也做
+			// letterbox 合成与整块拷贝的暂存区。
+			const int stride_bytes = (container_w * bpp + 3) & ~3;
+			frame_buffer.assign(
+				static_cast<size_t>(stride_bytes) * container_h, 0);
 		}
 
+		ReadDuration(reader);
+		return true;
+	}
+
+	void ReadDuration(IMFSourceReader* source) {
+		if (source == nullptr) return;
 		PROPVARIANT duration;
 		PropVariantInit(&duration);
-		hr = reader->GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE,
-											  MF_PD_DURATION, &duration);
+		const HRESULT hr = source->GetPresentationAttribute(
+			MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &duration);
 		if (SUCCEEDED(hr) && duration.vt == VT_UI8) {
 			duration_sec =
 				static_cast<double>(duration.uhVal.QuadPart) / 10000000.0;
 		}
 		PropVariantClear(&duration);
-		return true;
 	}
 
 	void SetOutput(int w, int h, int stride, size_t size, void* buf) {
 		// 由 ResizeGuard 持独占锁调用。
 		const int bpp = Bpp();
+		if (bpp == 0) {
+			// YUV 不使用外部缓冲；尺寸变化仍走 pending，由视频线程重协商。
+			if (w == container_w && h == container_h) {
+				std::lock_guard<std::mutex> lock(pending_mtx);
+				resize_pending.store(false);
+				return;
+			}
+			{
+				std::lock_guard<std::mutex> lock(pending_mtx);
+				pending_w = w;
+				pending_h = h;
+				pending_stride = stride;
+				pending_size = size;
+				pending_buf = buf;
+				resize_pending.store(true);
+			}
+			return;
+		}
 		if (w == container_w && h == container_h) {
-			if (bpp == 0) return;  // YUV 不使用外部缓冲
+			std::lock_guard<std::mutex> lock(pending_mtx);
+			resize_pending.store(false);
 			// 同尺寸：只换外部缓冲，立即生效。
 			external_buf = buf;
 			external_stride = stride;
@@ -320,9 +386,10 @@ struct MFPlayer::Impl {
 			external_active =
 				bpp == 3 && buf != nullptr && stride == expected_stride &&
 				size >= static_cast<size_t>(stride) * container_h;
-			if (!external_active) {
+			if (!external_active && container_w > 0 && container_h > 0) {
+				const int stride_bytes = (container_w * bpp + 3) & ~3;
 				frame_buffer.assign(
-					static_cast<size_t>(expected_stride) * container_h, 0);
+					static_cast<size_t>(stride_bytes) * container_h, 0);
 			}
 			return;
 		}
@@ -336,6 +403,18 @@ struct MFPlayer::Impl {
 			pending_size = size;
 			pending_buf = buf;
 			resize_pending.store(true);
+		}
+		// 旧的外部缓冲（如共享内存 DIB）可能已被调用方释放，立即停用外部
+		// 缓冲，在重协商完成前先写内部缓冲，避免 DispatchSample 写野指针。
+		external_buf = buf;
+		external_stride = stride;
+		external_size = size;
+		external_active = false;
+		if (container_w > 0 && container_h > 0) {
+			const int stride_bytes = (container_w * bpp + 3) & ~3;
+			const size_t needed =
+				static_cast<size_t>(stride_bytes) * container_h;
+			if (frame_buffer.size() < needed) frame_buffer.assign(needed, 0);
 		}
 	}
 
@@ -361,12 +440,18 @@ struct MFPlayer::Impl {
 		const bool rgb = Bpp() == 3;
 		int inner_w = w;
 		int inner_h = h;
-		int ox = 0;
-		int oy = 0;
+		int inner_ox = 0;
+		int inner_oy = 0;
 		if (opt.letterbox && rgb) {
-			ComputeLetterbox(src_w, src_h, w, h, &inner_w, &inner_h, &ox, &oy);
+			ComputeLetterbox(src_w, src_h, w, h, &inner_w, &inner_h, &inner_ox,
+							 &inner_oy);
+			(void)inner_ox;
+			(void)inner_oy;
 		}
-		if (!SetOutputSize(inner_w, inner_h)) {
+		// 与 ConfigureOutput 一致：缩放协商失败时退回源尺寸，letterbox 下
+		// 仍居中写入新的容器尺寸。
+		if (!SetOutputSize(inner_w, inner_h) &&
+			!SetOutputSize(src_w, src_h)) {
 			SetErrorText("MF backend runtime resize failed");
 			return;
 		}
@@ -386,7 +471,13 @@ struct MFPlayer::Impl {
 			st = opt.out_fmt == PixelFmt::YUV420P ? aw : aw * 4;
 		}
 		actual->Release();
+		if (aw == 0 || ah == 0) {
+			SetErrorText("MF backend runtime resize negotiated empty output");
+			return;
+		}
 
+		// 独占锁：避免与 DispatchSample 并发读写外部缓冲/内部帧缓冲状态。
+		std::unique_lock<std::shared_mutex> write_lock(frame_write_mtx);
 		opt.out_width = w;
 		opt.out_height = h;
 		out_w = static_cast<int>(aw);
@@ -404,6 +495,7 @@ struct MFPlayer::Impl {
 			offset_y = 0;
 		}
 
+		const int bpp = Bpp();
 		external_buf = buf;
 		external_stride = stride;
 		external_size = size;
@@ -411,18 +503,19 @@ struct MFPlayer::Impl {
 		external_active =
 			rgb && buf != nullptr && stride == expected_stride &&
 			size >= static_cast<size_t>(stride) * container_h;
-		if (!external_active) {
-			if (opt.out_fmt == PixelFmt::YUV420P) {
+		if (opt.out_fmt == PixelFmt::YUV420P) {
+			if (!external_active) {
 				const int y_stride = src_stride > 0 ? src_stride : out_w;
 				const int uv_stride = (y_stride + 1) / 2;
 				frame_buffer.assign(
 					static_cast<size_t>(y_stride) * out_h +
 						static_cast<size_t>(uv_stride) * (out_h / 2) * 2,
 					0);
-			} else {
-				frame_buffer.assign(
-					static_cast<size_t>(expected_stride) * container_h, 0);
 			}
+		} else {
+			const int stride_bytes = (container_w * bpp + 3) & ~3;
+			frame_buffer.assign(
+				static_cast<size_t>(stride_bytes) * container_h, 0);
 		}
 	}
 
@@ -460,6 +553,8 @@ struct MFPlayer::Impl {
 		volume.store(std::max(0.0f, std::min(8.0f, opt.audio_volume)));
 		muted.store(false);
 
+		// RPC_E_CHANGED_MODE 表示当前线程已按其它套间模型初始化过 COM，
+		// 可以直接使用，但不能由本对象调用 CoUninitialize。
 		HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 		if (SUCCEEDED(hr)) {
 			com_initialized = true;
@@ -476,17 +571,28 @@ struct MFPlayer::Impl {
 			return false;
 		}
 		mf_started = true;
-		
+
 		source_url = win32::MBCSToUnicode(url);
 		if (source_url.empty()) {
 			SetErrorText("url is not valid UTF-8");
 			Close();
 			return false;
 		}
+		// 本地相对路径转绝对路径，MFCreateSourceReaderFromURL 对相对路径不可靠。
+		if (source_url.find(L"://") == std::wstring::npos) {
+			wchar_t full_path[4096] = {};
+			const DWORD full_length = GetFullPathNameW(
+				source_url.c_str(), 4096, full_path, nullptr);
+			if (full_length > 0 && full_length < 4096) {
+				source_url.assign(full_path, full_length);
+			}
+		}
 
 		IMFAttributes* attrs = nullptr;
-		MFCreateAttributes(&attrs, 2);
+		MFCreateAttributes(&attrs, 3);
 		if (attrs != nullptr) {
+			// Windows 7 只认基础视频处理；Windows 8+ 由高级视频处理接管。
+			attrs->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);
 			attrs->SetUINT32(
 				MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
 		}
@@ -511,9 +617,22 @@ struct MFPlayer::Impl {
 			native->Release();
 		}
 		if (native_w == 0 || native_h == 0) {
-			SetErrorText("no video stream found");
-			Close();
-			return false;
+			// 没有视频流：支持纯音频文件（MF 后端只要求至少有一条可读流）。
+			reader->Release();
+			reader = nullptr;
+			if (!opt.enable_audio) {
+				SetErrorText("no video stream found");
+				Close();
+				return false;
+			}
+			OpenAudio();
+			if (audio_reader == nullptr) {
+				SetErrorText("no playable stream found");
+				Close();
+				return false;
+			}
+			ReadDuration(audio_reader);
+			return true;
 		}
 		src_w = static_cast<int>(native_w);
 		src_h = static_cast<int>(native_h);
@@ -613,12 +732,16 @@ struct MFPlayer::Impl {
 		UINT32 rate = 0;
 		UINT32 channels = 0;
 		UINT32 bits = 0;
+		GUID subtype = {};
 		actual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate);
 		actual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &channels);
 		actual->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &bits);
+		actual->GetGUID(MF_MT_SUBTYPE, &subtype);
 		actual->Release();
+		const bool is_float = subtype == MFAudioFormat_Float && bits == 32;
+		const bool is_pcm16 = subtype == MFAudioFormat_PCM && bits == 16;
 		if (rate == 0 || channels == 0 || channels > 8 ||
-			(bits != 16 && bits != 32)) {
+			(!is_float && !is_pcm16)) {
 			audio_reader->Release();
 			audio_reader = nullptr;
 			return true;
@@ -626,9 +749,8 @@ struct MFPlayer::Impl {
 
 		audio_rate = static_cast<int>(rate);
 		audio_channels = static_cast<int>(channels);
-		audio_source_format =
-			bits == 32 ? FFPlayer::AudioSampleFormat::Float
-					   : FFPlayer::AudioSampleFormat::S16;
+		audio_source_format = is_float ? FFPlayer::AudioSampleFormat::Float
+									   : FFPlayer::AudioSampleFormat::S16;
 		if (opt.enable_audio_output && !HasAudioCallback()) OpenAudioOutput();
 		return true;
 	}
@@ -697,7 +819,9 @@ struct MFPlayer::Impl {
 	}
 
 	bool WriteAudioOutput(const FFPlayer::AudioFrame& frame) {
-		if (audio_output == nullptr || !audio_output->IsOpen()) return false;
+		if (audio_output == nullptr || audio_output_failed.load() ||
+			!audio_output->IsOpen())
+			return false;
 		if (frame.samples <= 0 || frame.channels <= 0) return true;
 
 		const size_t total =
@@ -783,6 +907,8 @@ struct MFPlayer::Impl {
 
 	void DispatchAudio(IMFSample* sample, LONGLONG timestamp) {
 		if (sample == nullptr || audio_channels <= 0) return;
+		const int64_t pts_ms = static_cast<int64_t>(timestamp / 10000);
+		if (!WaitForPts(pts_ms)) return;
 		IMFMediaBuffer* buffer = nullptr;
 		HRESULT hr = sample->ConvertToContiguousBuffer(&buffer);
 		if (FAILED(hr) || buffer == nullptr) {
@@ -808,72 +934,104 @@ struct MFPlayer::Impl {
 				muted.load()
 					? 0.0f
 					: std::max(0.0f, std::min(8.0f, volume.load()));
-			if (source_float) {
-				ApplyGainFloat(reinterpret_cast<float*>(data),
-							   samples * audio_channels, gain);
-			} else {
-				ApplyGain(reinterpret_cast<int16_t*>(data),
-						  samples * audio_channels, gain);
-			}
+			const bool want_float =
+				opt.audio_format == FFPlayer::AudioSampleFormat::Float ||
+				opt.audio_format == FFPlayer::AudioSampleFormat::FloatP;
+			const bool want_planar =
+				opt.audio_format == FFPlayer::AudioSampleFormat::S16P ||
+				opt.audio_format == FFPlayer::AudioSampleFormat::FloatP;
+			const int total = samples * audio_channels;
 
 			FFPlayer::AudioFrame frame;
 			frame.samples = samples;
 			frame.sample_rate = audio_rate;
 			frame.channels = audio_channels;
-			frame.pts_ms = static_cast<int64_t>(timestamp / 10000);
+			frame.pts_ms = pts_ms;
+			frame.format = opt.audio_format;
 
-			const bool want_s16p =
-				opt.audio_format == FFPlayer::AudioSampleFormat::S16P &&
-				!source_float;
-			const bool want_floatp =
-				opt.audio_format == FFPlayer::AudioSampleFormat::FloatP &&
-				source_float;
-			if (want_s16p || want_floatp) {
-				const int plane_bytes = samples * bytes_per_sample;
-				audio_planar.resize(
-					static_cast<size_t>(plane_bytes) * audio_channels);
-				for (int channel = 0; channel < audio_channels; ++channel) {
-					uint8_t* plane =
-						audio_planar.data() +
-						static_cast<size_t>(channel) * plane_bytes;
-					for (int index = 0; index < samples; ++index) {
-						std::memcpy(
-							plane + static_cast<size_t>(index) *
-										bytes_per_sample,
-							data + (static_cast<size_t>(index) *
-										audio_channels +
-									channel) *
-									   bytes_per_sample,
-							bytes_per_sample);
-					}
-					frame.data[channel] = plane;
-					frame.linesize[channel] = plane_bytes;
+			if (!want_planar && want_float == source_float) {
+				// 源格式与目标一致：原地加增益后直接回调。
+				if (source_float) {
+					ApplyGainFloat(reinterpret_cast<float*>(data), total,
+								   gain);
+				} else {
+					ApplyGain(reinterpret_cast<int16_t*>(data), total, gain);
 				}
-				frame.format = want_s16p
-								   ? FFPlayer::AudioSampleFormat::S16P
-								   : FFPlayer::AudioSampleFormat::FloatP;
-			} else {
 				frame.data[0] = data;
-				frame.linesize[0] = static_cast<int>(length);
-				frame.format = source_float
-								   ? FFPlayer::AudioSampleFormat::Float
-								   : FFPlayer::AudioSampleFormat::S16;
-			}
-
-			if (WaitForPts(frame.pts_ms)) {
-				AudioCallback callback;
-				{
-					std::lock_guard<std::mutex> lock(cb_mtx);
-					callback = audio_cb;
-				}
-				if (callback) {
-					try {
-						callback(frame, frame.pts_ms);
-					} catch (...) {
+				frame.linesize[0] = total * bytes_per_sample;
+			} else {
+				// 源为交错 S16 / Float，按请求的格式（含平面格式与 S16<->Float
+				// 转换）写入临时缓冲，保证回调拿到的始终是 opt.audio_format。
+				const int dst_bps = want_float ? 4 : 2;
+				const auto* src_s16 = reinterpret_cast<const int16_t*>(data);
+				const auto* src_f32 = reinterpret_cast<const float*>(data);
+				const auto store = [&](uint8_t* dst, size_t index) {
+					if (want_float) {
+						const double value =
+							source_float
+								? static_cast<double>(src_f32[index]) * gain
+								: static_cast<double>(src_s16[index]) *
+									  (1.0 / 32768.0) * gain;
+						const float out = static_cast<float>(value);
+						std::memcpy(dst, &out, sizeof(out));
+					} else if (source_float) {
+						double value =
+							static_cast<double>(src_f32[index]) * gain;
+						value = std::max(-1.0, std::min(1.0, value));
+						const int16_t out =
+							static_cast<int16_t>(std::lrint(value * 32767.0));
+						std::memcpy(dst, &out, sizeof(out));
+					} else {
+						long value = std::lrint(
+							static_cast<double>(src_s16[index]) * gain);
+						value = std::max<long>(-32768,
+											   std::min<long>(32767, value));
+						const int16_t out = static_cast<int16_t>(value);
+						std::memcpy(dst, &out, sizeof(out));
+					}
+				};
+				if (want_planar) {
+					const size_t plane_bytes =
+						static_cast<size_t>(samples) * dst_bps;
+					audio_planar.resize(plane_bytes * audio_channels);
+					for (int channel = 0; channel < audio_channels;
+						 ++channel) {
+						uint8_t* plane =
+							audio_planar.data() + channel * plane_bytes;
+						for (int index = 0; index < samples; ++index) {
+							store(plane + static_cast<size_t>(index) * dst_bps,
+								  static_cast<size_t>(index) * audio_channels +
+									  channel);
+						}
+						frame.data[channel] = plane;
+						frame.linesize[channel] = static_cast<int>(plane_bytes);
 					}
 				} else {
-					WriteAudioOutput(frame);
+					audio_interleaved.resize(static_cast<size_t>(total) *
+											 dst_bps);
+					for (int index = 0; index < total; ++index) {
+						store(audio_interleaved.data() +
+								  static_cast<size_t>(index) * dst_bps,
+							  static_cast<size_t>(index));
+					}
+					frame.data[0] = audio_interleaved.data();
+					frame.linesize[0] =
+						static_cast<int>(audio_interleaved.size());
 				}
+			}
+
+			AudioCallback callback;
+			{
+				std::lock_guard<std::mutex> lock(cb_mtx);
+				callback = audio_cb;
+			}
+			if (callback) {
+				try {
+					callback(frame, frame.pts_ms);
+				} catch (...) {
+				}
+			} else {
+				WriteAudioOutput(frame);
 			}
 		}
 
@@ -884,15 +1042,20 @@ struct MFPlayer::Impl {
 	void AudioLoop() {
 		HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 		const bool thread_com = SUCCEEDED(hr);
-		uint64_t applied_generation = seek_generation.load();
+		const int64_t start_seek = audio_start_seek.exchange(-1);
+		if (start_seek >= 0 && !SeekAudioTo(start_seek)) {
+			abort.store(true);
+		}
 		while (!abort.load() && audio_reader != nullptr) {
 			const uint64_t generation = seek_generation.load();
-			if (generation != applied_generation) {
-				applied_generation = generation;
+			if (generation != audio_applied_generation.load()) {
 				if (!SeekAudioTo(seek_target.load())) {
 					abort.store(true);
 					break;
 				}
+				audio_applied_generation.store(generation);
+				// 纯音频没有视频线程重置时钟，这里自己重置。
+				if (reader == nullptr) ResetClock();
 			}
 			if (paused.load()) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -916,14 +1079,25 @@ struct MFPlayer::Impl {
 					sample->Release();
 					sample = nullptr;
 				}
-				if (loop.load() && !abort.load()) {
+				if (!loop.load() || abort.load()) break;
+				if (reader == nullptr) {
+					// 纯音频循环：自己回到开头。
 					if (!SeekAudioTo(0)) {
 						abort.store(true);
 						break;
 					}
+					ResetClock();
 					continue;
 				}
-				break;
+				// 音视频循环：等视频线程在 EOF 时递增 seek 代次并统一回卷，
+				// 再由上面的代次检查把音频一起 seek 到 0，避免两边各自回卷
+				// 造成音画错位或重复播放。
+				while (!abort.load() && loop.load() &&
+					   seek_generation.load() == generation) {
+					std::this_thread::sleep_for(std::chrono::milliseconds(5));
+				}
+				if (abort.load() || !loop.load()) break;
+				continue;
 			}
 
 			if (sample != nullptr) {
@@ -932,7 +1106,9 @@ struct MFPlayer::Impl {
 			}
 		}
 
-		if (audio_output != nullptr && !audio_output_failed.load()) {
+		// 主动 Stop/Close/出错时 abort 为 true，不等待尾音，避免关闭被阻塞。
+		if (!abort.load() && audio_output != nullptr &&
+			!audio_output_failed.load()) {
 			std::lock_guard<std::mutex> lock(audio_write_mtx);
 			if (!loop.load()) {
 				audio_output->Drain(1000);
@@ -994,16 +1170,28 @@ struct MFPlayer::Impl {
 		external_stride = 0;
 		external_size = 0;
 		frame_buffer.clear();
+		border_cache_valid = false;
+		border_cache_base = nullptr;
+		border_cache_stride = border_cache_bpp = 0;
+		border_cache_cw = border_cache_ch = 0;
+		border_cache_x = border_cache_y = 0;
+		border_cache_w = border_cache_h = 0;
 		clock_started = false;
 		base_pts_ms = 0;
 		base_wall_ms = 0;
 		source_url.clear();
 		seek_generation.store(0);
 		seek_target.store(0);
+		video_applied_generation.store(0);
+		audio_applied_generation.store(0);
+		audio_start_seek.store(-1);
 		resize_pending.store(false);
 		pending_w = pending_h = pending_stride = 0;
 		pending_size = 0;
 		pending_buf = nullptr;
+		audio_source_format = FFPlayer::AudioSampleFormat::S16;
+		audio_planar.clear();
+		audio_interleaved.clear();
 	}
 
 	void ResetClock() {
@@ -1011,6 +1199,7 @@ struct MFPlayer::Impl {
 		clock_started = false;
 		base_pts_ms = 0;
 		base_wall_ms = 0;
+		++clock_epoch;
 		clock_cv.notify_all();
 	}
 
@@ -1033,12 +1222,15 @@ struct MFPlayer::Impl {
 	bool WaitForPts(int64_t pts_ms) {
 		if (!opt.sync_to_pts) return true;
 		std::unique_lock<std::mutex> lock(clock_mtx);
+		const uint64_t epoch = clock_epoch;
 		if (!clock_started) {
 			clock_started = true;
 			base_pts_ms = pts_ms;
 			base_wall_ms = NowMs();
 		}
 		while (!abort.load()) {
+			// seek / 回卷重置了时钟：正在等待的旧帧直接丢弃。
+			if (clock_epoch != epoch) return false;
 			if (paused.load()) {
 				clock_cv.wait_for(lock, std::chrono::milliseconds(5));
 				continue;
@@ -1052,9 +1244,10 @@ struct MFPlayer::Impl {
 		return false;
 	}
 
-	void DispatchYuv(BYTE* data, DWORD length, LONGLONG timestamp) {
+	void DispatchYuv(BYTE* data, DWORD length, int64_t pts_ms) {
 		if (data == nullptr || out_w <= 0 || out_h <= 0) return;
-		const int y_stride = src_stride > 0 ? src_stride : out_w;
+		int y_stride = src_stride > 0 ? src_stride : out_w;
+		if (y_stride < out_w) y_stride = out_w;
 		const int uv_stride = (y_stride + 1) / 2;
 		const size_t y_size = static_cast<size_t>(y_stride) * out_h;
 		const size_t uv_size = static_cast<size_t>(uv_stride) * (out_h / 2);
@@ -1079,9 +1272,8 @@ struct MFPlayer::Impl {
 		output.native_format = static_cast<int>(MFVideoFormat_I420.Data1);
 		output.hardware = false;
 		output.hardware_frame = nullptr;
-		output.pts_ms = static_cast<int64_t>(timestamp / 10000);
+		output.pts_ms = pts_ms;
 
-		if (!WaitForPts(output.pts_ms)) return;
 		FrameCallback callback;
 		{
 			std::lock_guard<std::mutex> lock(cb_mtx);
@@ -1095,8 +1287,57 @@ struct MFPlayer::Impl {
 		}
 	}
 
+	// 仅把图像矩形之外的 letterbox 区域填黑；同一布局下只执行一次。
+	void EnsureLetterboxBorders(unsigned char* base, int stride, int bpp,
+								int cw, int ch, int x, int y, int w, int h) {
+		if (border_cache_valid && border_cache_base == base &&
+			border_cache_stride == stride && border_cache_bpp == bpp &&
+			border_cache_cw == cw && border_cache_ch == ch &&
+			border_cache_x == x && border_cache_y == y &&
+			border_cache_w == w && border_cache_h == h) {
+			return;
+		}
+		const int right = std::min(cw, x + w);
+		const int bottom = std::min(ch, y + h);
+		if (y > 0) {
+			const int rows = std::min(y, ch);
+			std::memset(base, 0, static_cast<size_t>(stride) * rows);
+		}
+		if (bottom < ch) {
+			const int start = std::max(0, bottom);
+			std::memset(base + static_cast<size_t>(start) * stride, 0,
+						static_cast<size_t>(stride) * (ch - start));
+		}
+		const int row_begin = std::max(0, y);
+		const int row_end = std::min(ch, bottom);
+		for (int row = row_begin; row < row_end; ++row) {
+			unsigned char* line = base + static_cast<size_t>(row) * stride;
+			if (x > 0) {
+				std::memset(line, 0,
+							static_cast<size_t>(std::min(x, cw)) * bpp);
+			}
+			if (right < cw) {
+				std::memset(line + static_cast<size_t>(right) * bpp, 0,
+							static_cast<size_t>(cw - right) * bpp);
+			}
+		}
+		border_cache_valid = true;
+		border_cache_base = base;
+		border_cache_stride = stride;
+		border_cache_bpp = bpp;
+		border_cache_cw = cw;
+		border_cache_ch = ch;
+		border_cache_x = x;
+		border_cache_y = y;
+		border_cache_w = w;
+		border_cache_h = h;
+	}
+
 	void DispatchSample(IMFSample* sample, LONGLONG timestamp) {
 		if (sample == nullptr) return;
+		const int64_t pts_ms = static_cast<int64_t>(timestamp / 10000);
+		if (!WaitForPts(pts_ms)) return;
+
 		IMFMediaBuffer* buffer = nullptr;
 		HRESULT hr = sample->ConvertToContiguousBuffer(&buffer);
 		if (FAILED(hr) || buffer == nullptr) {
@@ -1114,46 +1355,74 @@ struct MFPlayer::Impl {
 		}
 
 		if (opt.out_fmt == PixelFmt::YUV420P) {
-			DispatchYuv(data, length, timestamp);
+			DispatchYuv(data, length, pts_ms);
 			buffer->Unlock();
 			buffer->Release();
 			return;
 		}
 
-		std::shared_lock<std::shared_mutex> write_lock(frame_write_mtx);
 		const int bpp = Bpp();
-		const int container_stride =
-			external_active ? external_stride : ((container_w * bpp + 3) & ~3);
-		unsigned char* base = external_active
-								  ? static_cast<unsigned char*>(external_buf)
-								  : frame_buffer.data();
-		if (base == nullptr ||
-			length < static_cast<DWORD>(out_w * out_h * 4)) {
+		const int source_stride_abs = src_stride >= 0 ? src_stride : -src_stride;
+		const int source_stride =
+			source_stride_abs > 0 ? source_stride_abs : out_w * 4;
+		if (out_w <= 0 || out_h <= 0 ||
+			length < static_cast<size_t>(source_stride) * out_h) {
 			SetErrorText("invalid MF sample buffer size");
 			buffer->Unlock();
 			buffer->Release();
 			return;
 		}
 
-		std::memset(base, 0,
-					static_cast<size_t>(container_stride) * container_h);
-		const int source_stride = src_stride >= 0 ? src_stride : -src_stride;
-		for (int y = 0; y < out_h; ++y) {
-			const int source_row = src_stride >= 0 ? y : (out_h - 1 - y);
-			const unsigned char* source = data +
-				static_cast<size_t>(source_row) * source_stride;
+		// 持共享锁完成拷贝与回调：防止运行期 resize 在回调期间释放/替换
+		// 外部缓冲或内部帧缓冲。WaitForPts 放在加锁之前，避免等待时阻塞 resize。
+		std::shared_lock<std::shared_mutex> write_lock(frame_write_mtx);
+		if (container_w <= 0 || container_h <= 0 || offset_x < 0 ||
+			offset_y < 0 || offset_x >= container_w ||
+			offset_y >= container_h) {
+			buffer->Unlock();
+			buffer->Release();
+			return;
+		}
+		const int copy_w = std::min(out_w, container_w - offset_x);
+		const int copy_h = std::min(out_h, container_h - offset_y);
+		if (copy_w <= 0 || copy_h <= 0) {
+			buffer->Unlock();
+			buffer->Release();
+			return;
+		}
+		const int container_stride = (container_w * bpp + 3) & ~3;
+		const size_t needed =
+			static_cast<size_t>(container_stride) * container_h;
+		// 先在内部帧缓冲拼出完整一帧（黑边只在布局变化时填一次），再整块
+		// 拷到外部缓冲；不再每帧整屏清零，避免 UI 读到清零中间态出现黑条闪动。
+		if (frame_buffer.size() < needed) frame_buffer.assign(needed, 0);
+		unsigned char* stage = frame_buffer.data();
+		if (stage == nullptr) {
+			SetErrorText("invalid MF output buffer");
+			buffer->Unlock();
+			buffer->Release();
+			return;
+		}
+		EnsureLetterboxBorders(stage, container_stride, bpp, container_w,
+							   container_h, offset_x, offset_y, copy_w, copy_h);
+
+		const bool bottom_up = src_stride < 0;
+		for (int y = 0; y < copy_h; ++y) {
+			const int source_row = bottom_up ? (out_h - 1 - y) : y;
+			const unsigned char* source =
+				data + static_cast<size_t>(source_row) * source_stride;
 			unsigned char* target =
-				base + static_cast<size_t>(offset_y + y) * container_stride +
+				stage + static_cast<size_t>(offset_y + y) * container_stride +
 				static_cast<size_t>(offset_x) * bpp;
 			if (bpp == 3) {
 				if (opt.out_fmt == PixelFmt::BGR24) {
-					for (int x = 0; x < out_w; ++x) {
+					for (int x = 0; x < copy_w; ++x) {
 						target[x * 3 + 0] = source[x * 4 + 0];
 						target[x * 3 + 1] = source[x * 4 + 1];
 						target[x * 3 + 2] = source[x * 4 + 2];
 					}
 				} else {
-					for (int x = 0; x < out_w; ++x) {
+					for (int x = 0; x < copy_w; ++x) {
 						target[x * 3 + 0] = source[x * 4 + 2];
 						target[x * 3 + 1] = source[x * 4 + 1];
 						target[x * 3 + 2] = source[x * 4 + 0];
@@ -1161,15 +1430,20 @@ struct MFPlayer::Impl {
 				}
 			} else {
 				std::memcpy(target, source,
-							static_cast<size_t>(out_w) * 4);
+							static_cast<size_t>(copy_w) * 4);
 			}
 		}
 		buffer->Unlock();
 		buffer->Release();
-		write_lock.unlock();
 
-		const int64_t pts_ms = static_cast<int64_t>(timestamp / 10000);
-		if (!WaitForPts(pts_ms)) return;
+		unsigned char* base = stage;
+		if (external_active && external_buf != nullptr &&
+			external_stride == container_stride &&
+			external_size >= needed) {
+			// 整块一次拷贝：UI 并发读取时最多看到一次水平撕裂，不会出现黑条。
+			std::memcpy(external_buf, stage, needed);
+			base = static_cast<unsigned char*>(external_buf);
+		}
 
 		VideoFrame output;
 		output.data[0] = base;
@@ -1201,16 +1475,15 @@ struct MFPlayer::Impl {
 	void ReadLoop() {
 		HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 		const bool thread_com = SUCCEEDED(hr);
-		uint64_t applied_generation = seek_generation.load();
 		while (!abort.load() && reader != nullptr) {
 			ApplyPendingResize();
 			const uint64_t generation = seek_generation.load();
-			if (generation != applied_generation) {
-				applied_generation = generation;
+			if (generation != video_applied_generation.load()) {
 				if (!SeekTo(seek_target.load())) {
 					abort.store(true);
 					break;
 				}
+				video_applied_generation.store(generation);
 			}
 			if (paused.load()) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -1234,10 +1507,16 @@ struct MFPlayer::Impl {
 					sample = nullptr;
 				}
 				if (loop.load() && !abort.load()) {
+					// ReadSample 期间若有用户 seek，让上面的代次检查处理。
+					if (seek_generation.load() != generation) continue;
+					// 先写目标再递增代次：音频线程看到新代次时读到的目标已是 0。
+					seek_target.store(0);
+					const uint64_t next = seek_generation.fetch_add(1) + 1;
 					if (!SeekTo(0)) {
 						abort.store(true);
 						break;
 					}
+					video_applied_generation.store(next);
 					continue;
 				}
 				break;
@@ -1253,15 +1532,34 @@ struct MFPlayer::Impl {
 	}
 
 	bool Start() {
-		if (reader == nullptr) return false;
+		if (reader == nullptr && audio_reader == nullptr) return false;
 		if (running.load()) return true;
 		JoinThread();
 		abort.store(false);
 		paused.store(false);
+		// 启动前调用过 Seek：视频在这里同步 seek，音频交给音频线程启动时执行。
+		const uint64_t generation = seek_generation.load();
+		const int64_t target = seek_target.load();
+		if (reader != nullptr &&
+			generation != video_applied_generation.load()) {
+			if (!SeekTo(target)) return false;
+			video_applied_generation.store(generation);
+		}
+		if (audio_reader != nullptr &&
+			generation != audio_applied_generation.load()) {
+			audio_start_seek.store(target);
+			audio_applied_generation.store(generation);
+		}
+		ResetClock();
+		const int thread_count = (reader != nullptr ? 1 : 0) +
+								 (audio_reader != nullptr ? 1 : 0);
+		if (thread_count <= 0) return false;
 		running.store(true);
-		active_threads.store(audio_reader != nullptr ? 2 : 1);
+		active_threads.store(thread_count);
 		try {
-			read_thread = std::thread(&Impl::ReadLoop, this);
+			if (reader != nullptr) {
+				read_thread = std::thread(&Impl::ReadLoop, this);
+			}
 			if (audio_reader != nullptr) {
 				audio_thread = std::thread(&Impl::AudioLoop, this);
 			}
@@ -1272,7 +1570,8 @@ struct MFPlayer::Impl {
 			SetErrorText("failed to create MF read threads");
 			return false;
 		}
-		if (audio_output != nullptr && !audio_output_failed.load()) {
+		if (audio_output != nullptr && !audio_output_failed.load() &&
+			!HasAudioCallback()) {
 			audio_output->Play();
 		}
 		return true;
@@ -1354,7 +1653,10 @@ void MFPlayer::Pause() {
 	if (impl_ != nullptr) {
 		impl_->paused.store(true);
 		impl_->clock_cv.notify_all();
-		if (impl_->audio_output != nullptr) impl_->audio_output->Pause();
+		if (impl_->audio_output != nullptr &&
+			!impl_->audio_output_failed.load()) {
+			impl_->audio_output->Pause();
+		}
 	}
 }
 
@@ -1362,7 +1664,10 @@ void MFPlayer::Resume() {
 	if (impl_ != nullptr) {
 		impl_->paused.store(false);
 		impl_->clock_cv.notify_all();
-		if (impl_->audio_output != nullptr) impl_->audio_output->Play();
+		if (impl_->audio_output != nullptr &&
+			!impl_->audio_output_failed.load() && impl_->running.load()) {
+			impl_->audio_output->Play();
+		}
 	}
 }
 

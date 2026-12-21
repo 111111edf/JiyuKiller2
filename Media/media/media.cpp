@@ -1,3 +1,8 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include "Media/media/media.h"
 
 #include <algorithm>
@@ -40,6 +45,36 @@ int64_t now_ms() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch())
         .count();
+}
+
+// 随程序分发的 FFmpeg 运行库（与 Main.vcxproj 的 DelayLoadDLLs 保持一致）。
+// 缺任何一个都不能调用任何 FFmpeg 函数，否则延迟加载会抛 0xC0000135。
+constexpr const char* kFfmpegDlls[] = {
+    "avcodec-61.dll", "avformat-61.dll", "avutil-59.dll",
+    "swscale-8.dll",  "swresample-5.dll"};
+
+bool CheckFfmpegLibraries(std::string* missing) {
+    wchar_t module_path[MAX_PATH] = {};
+    std::wstring dir;
+    const DWORD length = GetModuleFileNameW(nullptr, module_path, MAX_PATH);
+    if (length > 0 && length < MAX_PATH) {
+        dir.assign(module_path, length);
+        const size_t slash = dir.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) dir.resize(slash + 1);
+    }
+    for (const char* name : kFfmpegDlls) {
+        const std::wstring wide(name, name + std::strlen(name));
+        HMODULE handle = nullptr;
+        // 先查程序目录（随程序分发的位置），再按系统搜索路径查找。
+        if (!dir.empty()) handle = LoadLibraryW((dir + wide).c_str());
+        if (handle == nullptr) handle = LoadLibraryW(wide.c_str());
+        if (handle == nullptr) {
+            if (missing != nullptr) *missing = name;
+            return false;
+        }
+        FreeLibrary(handle);
+    }
+    return true;
 }
 
 // 按容器扩展名决定首选后端：MF 原生支持的容器优先 MF，其余优先 FFmpeg。
@@ -684,6 +719,13 @@ bool FFPlayer::Impl::Open(const char* url, const FFPlayer::Options& options) {
                 "external_stride must be 4-byte aligned to DIB stride");
             return false;
         }
+    }
+
+    // 使用 FFmpeg 前先确认运行库齐全，缺失时直接失败，不触碰任何 FFmpeg API。
+    std::string missing_lib;
+    if (!CheckFfmpegLibraries(&missing_lib)) {
+        SetErrorText("FFmpeg library not found: " + missing_lib);
+        return false;
     }
 
     Close();
@@ -2217,6 +2259,8 @@ void FFPlayer::ResizeGuard::set_output(int w,
 FFPlayer::ResizeGuard FFPlayer::begin_resize() {
     return ResizeGuard(this);
 }
+
+bool FFPlayer::ffmpeg_available() { return CheckFfmpegLibraries(nullptr); }
 
 FFPlayer::FFPlayer() : backend_(std::make_unique<Impl>()) {}
 

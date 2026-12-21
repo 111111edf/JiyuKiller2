@@ -140,6 +140,9 @@ public:
     };
 
     ResizeGuard begin_resize();
+    // 随程序分发的 FFmpeg 运行库是否齐全；缺失时 FFmpeg 后端 open() 直接失败，
+    // 不会触发延迟加载异常，可由 Auto 回退到其它后端。
+    static bool ffmpeg_available();
     FFPlayer();
     ~FFPlayer();
 

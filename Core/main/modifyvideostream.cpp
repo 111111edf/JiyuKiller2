@@ -191,13 +191,6 @@ bool SetEnableModifyVideoStream(bool val) {
 	if (val) {
 		// 重复启用时复用已有状态：重新 new 会丢掉 loaded 标记并泄漏上一份 Video
 		if (!VideoInfo) VideoInfo = new Video;
-		// 只探测解码插件是否随程序分发，探测完立即释放，不长期持有句柄
-		HMODULE hDecoder = LoadLibraryW((win32::GetCurrentModuleDirectory() + std::wstring(L"avcodec-61.dll")).c_str());
-		bDecoderAllExist = hDecoder != NULL;
-		if (hDecoder) FreeLibrary(hDecoder);
-		if (!bDecoderAllExist) {
-			LOG_WARN("未安装解码插件！视频、GIF动画将无法被载入");
-		}
 	}
 	else {
 		DestroyModifyVideoStreamVideo();
@@ -257,13 +250,9 @@ bool SetModifyVideoStreamVideoFromFile(const std::string& src) {
 		Lasterr = CORE_FEATURE_NOT_ENABLED;
 		return false;
 	}
-	if (!bDecoderAllExist) {
-		LOG_WARN("未安装解码插件！视频、GIF动画将无法被载入");
-		Lasterr = CORE_MISSING_DECODER;
-		return SetModifyVideoStreamFromFile(src);
-	}
 	VideoSrc.clear();
 	player.stop();
+	opt.backend = FFPlayer::Backend::Auto;	// 所有可用后端依次尝试（FFmpeg / MediaFoundation）
 	opt.out_fmt = FFPlayer::PixelFmt::BGR24;
 	opt.out_width = pShareProps->Width;
 	opt.out_height = pShareProps->Height;
@@ -277,12 +266,25 @@ bool SetModifyVideoStreamVideoFromFile(const std::string& src) {
 	opt.external_stride = ShareFrameStride(pShareProps->Width);
 	opt.external_size = opt.external_stride * pShareProps->Height;
 	player.set_frame_callback(OnModifyVideoStreamVideoFrame);
+	// FFmpeg 库是否存在由 Media 内部检查；缺失时 FFmpeg 后端直接失败并回退到
+	// 其它后端，不会触发延迟加载异常。所有后端都打不开时才报错，
+	// Lasterr 交给界面层弹出原先的错误提示框。
 	if (!player.open(src.c_str(), opt)) {
-		Lasterr = CORE_FFMPEG_ERROR;
-		LOG_WARN("解码器错误，原因：%s", player.last_error());
+		if (!FFPlayer::ffmpeg_available()) {
+			Lasterr = CORE_MISSING_DECODER;
+			LOG_WARN("解码器错误：缺少 FFmpeg 运行库，原因：%s", player.last_error());
+		} else {
+			Lasterr = CORE_FFMPEG_ERROR;
+			LOG_WARN("解码器错误，原因：%s", player.last_error());
+		}
 		return false;
 	}
-	player.start();
+	if (!player.start()) {
+		player.close();
+		Lasterr = CORE_FFMPEG_ERROR;
+		LOG_WARN("播放器启动失败，原因：%s", player.last_error());
+		return false;
+	}
 	// 视频帧会持续覆盖共享内存，静态图片缓存不再需要
 	ReleaseStaticImage();
 	VideoInfo->loaded = true;

@@ -65,7 +65,6 @@ extern bool UseDifferenthKey;				  // 使用不同快捷键
 extern bool DontCapture;					  // 阻止窗口被捕获
 extern bool AllowTop;						  // 窗口总在最前
 extern int Lasterr;							  // 错误信息
-extern bool bDecoderAllExist;				  // 解码库可用状态
 extern std::vector<UINT> SelectedIP;		  // 选择的IP地址
 extern WORD DestPort;							  // 端口号
 extern std::vector<std::wstring> ServiceList;

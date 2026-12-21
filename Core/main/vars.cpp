@@ -27,7 +27,6 @@ bool					UseDifferenthKey		  =	false;
 bool					DontCapture				  =	false;
 bool					AllowTop				  =	false;
 int						Lasterr					  =	CORE_SUCCESS;
-bool					bDecoderAllExist		  =	false;
 std::vector<UINT>		SelectedIP;
 WORD					DestPort				  =	0;
 FFPlayer				player;

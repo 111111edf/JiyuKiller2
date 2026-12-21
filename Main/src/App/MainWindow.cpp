@@ -17,7 +17,6 @@
 #include "Base/win32/path_util.h"
 #include "Base/win32/picture_util.h"
 #include "Base/win32/Shell_util.h"
-#include "Base/win32/display_util.h"
 #include "Base/win32/win_util.h"
 #include "Base/file/file_util.h"
 #include "Base/util/string_util.h"

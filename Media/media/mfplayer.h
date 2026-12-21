@@ -6,7 +6,7 @@
 // 调用方仍然只使用 FFPlayer。公共头不暴露 IMFSourceReader / IMFSample 等
 // 类型；输出契约与 FFmpeg 后端一致（VideoFrame::data/linesize 像素指针）。
 //
-// 第一版只做视频；音频/ZeroCopy/YUV420P/begin_resize 等限制见 README。
+// 视频 / 音频 / 纯音频都支持；ZeroCopy、硬解等限制见 README。
 
 #include "Media/media/media.h"
 #include "Media/media/player_backend.h"
